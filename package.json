@@ -19,7 +19,7 @@
     "typecheck": "tsc --noEmit -p tsconfig.json"
   },
   "dependencies": {
-    "@agentsmarket/pipeline-runtime": "^0.9.0"
+    "@agentsmarket/pipeline-runtime": "^0.9.4"
   },
   "devDependencies": {
     "@types/node": "^22.20.5",
