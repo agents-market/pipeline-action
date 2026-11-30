@@ -1,5 +1,12 @@
 # Changelog — `@agentsmarket/pipeline-action`
 
+## [0.4.15](https://github.com/agents-market/main/compare/pipeline-action-v0.4.14...pipeline-action-v0.4.15) (2026-11-30)
+
+
+### Bug Fixes
+
+* **pipeline-action:** the bundle must carry the runtime — the CI build left it outside ([713d166](https://github.com/agents-market/main/commit/713d166e15cab756ef447610d91abcc36de685bc))
+
 ## [0.4.14](https://github.com/agents-market/main/compare/pipeline-action-v0.4.13...pipeline-action-v0.4.14) (2026-11-25)
 
 
