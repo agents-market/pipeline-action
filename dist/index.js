@@ -966,9 +966,11 @@ function resolveServerSlug(explicit, specName) {
  * key), the primary is used directly — `buildExecutorDeps` returns the
  * same shape v0.3.x consumers expect.
  *
- * fetchSkill returns null: marketplace-fetched skills ship in R12.2-R12.4.
+ * fetchSkill returns null for marketplace skills: they ship in R12.2-R12.4.
  * Pipelines that depend on `uses:` stages will surface "skill not found" errors
  * verbatim in $GITHUB_STEP_SUMMARY so users can identify missing pieces.
+ * Tool skills are the exception — they have no marketplace row and the handler
+ * is in this runner, so they are answered here.
  */
 Object.defineProperty(exports, "__esModule", ({ value: true }));
 exports.localRunSelected = localRunSelected;
@@ -1211,7 +1213,31 @@ async function buildExecutorDeps(params) {
         // the same for its --mock.
         forceMock: params.inputs.mock,
         modelResolver: (0, pipeline_runtime_1.createModelResolver)({ agentDefault: primaryModel }),
-        fetchSkill: async () => null,
+        fetchSkill: async (skillId) => {
+            // Tool skills are runtime-native (real HTTP, no LLM) and have no row in
+            // the marketplace. The runtime fetches the skill BEFORE it can check
+            // whether it is a tool, so without this short-circuit every tool stage
+            // died as "references missing skill" — the same trap the CLI and the
+            // server had already closed.
+            if ((0, pipeline_runtime_1.isToolSkill)(skillId)) {
+                return {
+                    id: skillId,
+                    name: skillId,
+                    version: '1.0.0',
+                    full_md: '',
+                    description: `Tool skill (runtime-native, no LLM): ${skillId}`,
+                    preferred_model: 'MiniMax-M3',
+                    is_private: 0,
+                    granted_to: '[]',
+                };
+            }
+            return null;
+        },
+        // A local run has no grant store, so the allowlist comes from the
+        // runner's own environment — where the server takes it from the buyer's
+        // grant. Only the allowlist travels: a tool stage may hold a policy and
+        // never a credential, and that rule is the runtime's on every host.
+        grantedSecrets: { [pipeline_runtime_1.HTTP_ALLOWED_HOSTS]: process.env[pipeline_runtime_1.HTTP_ALLOWED_HOSTS] ?? '' },
         getCurrentAgentId: () => '0xaction-runner',
         getPipelineAuthorId: () => '0xaction-runner',
         // A local run really is local: working_dir is honoured and `shell:` stages
@@ -4298,8 +4324,22 @@ function writeOutput(name, value) {
     const filePath = process.env.GITHUB_OUTPUT;
     if (!filePath)
         return;
-    const safe = escape(String(value ?? ''));
-    (__nccwpck_require__(24).appendFileSync)(filePath, `${name}=${safe}\n`, 'utf8');
+    const raw = String(value ?? '');
+    // $GITHUB_OUTPUT is not a workflow-command channel: it holds one key per
+    // line, so a value with a newline in it needs the heredoc form — otherwise
+    // the second line of an LLM answer arrives as a key of its own.
+    //
+    // The escaping this used to apply (`%` → `%25`, newline → `%0A`) belongs
+    // to `::notice::` and friends, and it belongs to a different parser: the
+    // consumer got one mangled line instead of the answer.
+    if (!/[\r\n]/.test(raw)) {
+        (__nccwpck_require__(24).appendFileSync)(filePath, `${name}=${raw}\n`, 'utf8');
+        return;
+    }
+    // A random delimiter, the way the runner's own toolkit writes one: the
+    // value must not contain it, and a uuid makes that a non-issue.
+    const delimiter = `ghadelimiter_${(__nccwpck_require__(598).randomUUID)()}`;
+    (__nccwpck_require__(24).appendFileSync)(filePath, `${name}<<${delimiter}\n${raw}\n${delimiter}\n`, 'utf8');
 }
 function appendSummary(markdown) {
     const filePath = process.env.GITHUB_STEP_SUMMARY;
@@ -9388,7 +9428,7 @@ function addRequestID(value, response) {
 //# sourceMappingURL=parse.mjs.map
 ;// CONCATENATED MODULE: ../../node_modules/openai/version.mjs
 /** Version of the installed OpenAI SDK package. */
-const VERSION = '7.62.0'; // x-release-please-version
+const VERSION = '7.65.0'; // x-release-please-version
 //# sourceMappingURL=version.mjs.map
 ;// CONCATENATED MODULE: ../../node_modules/openai/internal/detect-platform.mjs
 
@@ -25413,9 +25453,9 @@ class Sessions extends APIResource {
         })));
     }
     /**
-     * Updates session tools, metadata, model, reasoning effort, service tier, or the
-     * default prompt cache lifetime. Model settings apply to subsequent turns. Omitted
-     * fields are unchanged. See
+     * Updates session tools, vaults, metadata, model, reasoning effort, service tier,
+     * or the default prompt cache lifetime. Model settings apply to subsequent turns.
+     * Omitted fields are unchanged. See
      * [managing sessions](https://developers.openai.com/api/docs/guides/agents-api/sessions/manage).
      *
      * @example
@@ -25600,7 +25640,10 @@ class Credentials extends APIResource {
      * const credential =
      *   await client.beta.agents.vaults.credentials.update(
      *     'credential_id',
-     *     { vault_id: 'vault_id', metadata: {} },
+     *     {
+     *       vault_id: 'vault_id',
+     *       metadata: { environment: 'staging' },
+     *     },
      *   );
      * ```
      */
@@ -29494,7 +29537,7 @@ class Permissions extends APIResource {
      * ```ts
      * // Automatically fetches more pages as needed.
      * for await (const permissionCreateResponse of client.fineTuning.checkpoints.permissions.create(
-     *   'ft:gpt-4o-mini-2024-07-18:org:weather:B7R9VjQd',
+     *   'ft:gpt-4.1-mini-2025-04-14:org:weather:B7R9VjQd',
      *   { project_ids: ['string'] },
      * )) {
      *   // ...
@@ -29549,7 +29592,7 @@ class Permissions extends APIResource {
      *     'cp_zc4Q7MP6XxulcVzj4MZdwsAB',
      *     {
      *       fine_tuned_model_checkpoint:
-     *         'ft:gpt-4o-mini-2024-07-18:org:weather:B7R9VjQd',
+     *         'ft:gpt-4.1-mini-2025-04-14:org:weather:B7R9VjQd',
      *     },
      *   );
      * ```
@@ -29739,7 +29782,7 @@ class Jobs extends APIResource {
      * @example
      * ```ts
      * const fineTuningJob = await client.fineTuning.jobs.create({
-     *   model: 'gpt-4o-mini',
+     *   model: 'gpt-4.1-mini-2025-04-14',
      *   training_file: 'file-abc123',
      * });
      * ```
@@ -84188,7 +84231,7 @@ async function runPipeline(spec, inputs, opts) {
 /***/ ((module) => {
 
 "use strict";
-module.exports = /*#__PURE__*/JSON.parse('{"name":"@agentsmarket/pipeline-action","version":"0.4.15","description":"GitHub Action that runs an agentsmarket pipeline.yaml inside a step. Streams stage outputs as GH log groups, sets action outputs on success.","license":"MIT","main":"./dist/index.js","files":["dist","action.yml","README.md","examples"],"scripts":{"build":"rm -rf dist && ncc build -t src/index.ts -o dist","build:check":"tsc --noEmit","test":"vitest run","lint":"tsc --noEmit","dev":"tsx src/run.ts","typecheck":"tsc --noEmit -p tsconfig.json"},"dependencies":{"@agentsmarket/pipeline-runtime":"workspace:^"},"devDependencies":{"@types/node":"^22.20.5","@vercel/ncc":"^0.45.0","tsx":"^4.23.15","typescript":"^5.6.0","vitest":"^4.1.12"},"engines":{"node":">=20"}}');
+module.exports = /*#__PURE__*/JSON.parse('{"name":"@agentsmarket/pipeline-action","version":"0.5.0","description":"GitHub Action that runs an agentsmarket pipeline.yaml inside a step. Streams stage outputs as GH log groups, sets action outputs on success.","license":"MIT","main":"./dist/index.js","files":["dist","action.yml","README.md","examples"],"scripts":{"build":"rm -rf dist && ncc build -t src/index.ts -o dist","build:check":"tsc --noEmit","test":"vitest run","lint":"tsc --noEmit","dev":"tsx src/run.ts","typecheck":"tsc --noEmit -p tsconfig.json"},"dependencies":{"@agentsmarket/pipeline-runtime":"workspace:^"},"devDependencies":{"@types/node":"^22.20.7","@vercel/ncc":"^0.45.0","tsx":"^4.23.15","typescript":"^5.6.0","vitest":"^4.1.12"},"engines":{"node":">=20"}}');
 
 /***/ })
 
