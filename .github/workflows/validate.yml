@@ -97,3 +97,26 @@ jobs:
       # examples is the same bug one release later.
       - name: The README pins a commit SHA that exists
         run: python3 scripts/check-readme-refs.py README.md
+
+      # The package page is where a consumer looks for the source, and the
+      # tarball is the only thing they get. Until 03.12 the page had no
+      # source link and the tarball carried only the bundle: the code of the
+      # action was nowhere a consumer could read it. `npm pack --dry-run`
+      # answers exactly what npm would ship.
+      - name: The tarball carries the sources and the metadata
+        run: |
+          set -euo pipefail
+          files=$(npm pack --dry-run --json | node -e "
+            let s='';process.stdin.on('data',d=>s+=d).on('end',()=>{
+              const j=JSON.parse(s.slice(s.indexOf('[')));
+              console.log(j[0].files.map(f=>f.path).join('\n'));
+            });")
+          if ! printf '%s\n' "$files" | grep -qx 'src/index.ts'; then
+            echo "::error::the tarball has no src/index.ts — the sources are the only public copy of the code"
+            exit 1
+          fi
+          node -e "
+            const pkg=require('./package.json');
+            if(!pkg.repository||!pkg.homepage){console.error('::error::package.json has no repository/homepage — the package page has no source link');process.exit(1);}
+          "
+          echo "tarball OK — sources and metadata are in it"

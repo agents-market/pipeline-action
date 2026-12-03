@@ -1,0 +1,558 @@
+/**
+ * v0.3.3 — PR Review deduplication (TASKS row 102).
+ *
+ * Replaces the prior "Post PR comment" workflow that created a new issue
+ * comment per pipeline run. On every push to the PR (i.e. every new commit),
+ * the AI re-runs and would otherwise post N separate review comments —
+ * accumulating noise in the PR timeline.
+ *
+ * Strategy: a single PR Review per commit, edited on subsequent runs by
+ * anchor in the review body. We embed a hidden HTML comment marker
+ * `<!-- ai-review-session:{commit_sha} -->` plus a JSON-encoded snapshot of
+ * the findings inside the review body. On the next run we list existing
+ * reviews, find the one carrying our marker, and either:
+ *
+ *   - update it via `octokit.rest.pulls.updateReview` (PATCH) when found, or
+ *   - create a fresh one via `octokit.rest.pulls.createReview` when missing.
+ *
+ * We deliberately use the PR Review API (`pulls.createReview` /
+ * `pulls.updateReview`) — NOT the issue-comment API (`issues.createComment`).
+ * Review edits are bounded (a single mutable record), the review anchors to
+ * a specific commit, and inline comments can ride along on creation. Issue
+ * comments have no edit body in the dedup sense — every "create" is permanent.
+ *
+ * Inline comment dedup:
+ *   - On CREATION: inline comments (one per finding with file + line) are
+ *     passed in the `comments` payload, scoped to the review.
+ *   - On UPDATE: the GitHub REST API does NOT allow changing inline comments
+ *     via `updateReview` (only the body is mutable). The body summary in
+ *     edit mode carries the NEW / RESOLVED / CHANGED-SEVERITY counts so the
+ *     PR author can see diff state without scrolling inline comments. Inline
+ *     comment dedup is tracked as v0.3.4 follow-up work.
+ *
+ * Marker format is part of the contract — changing it requires a major
+ * version bump (existing reviews would be orphaned, treated as "no marker
+ * found" and left in place).
+ *
+ * No external deps. Caller supplies the octokit client (typically from
+ * `actions/github-script`'s pre-authenticated `github` global). Pure
+ * module-level pure functions + one async I/O function (`postReview`).
+ */
+
+import type {
+  ReviewFinding,
+  SeverityLevel,
+} from './output-formatter.js';
+import { ACTION_VERSION } from './version.js';
+import {
+  isSeverity,
+  severityRank,
+} from './output-formatter.js';
+
+// ---------------------------------------------------------------------------
+// Public types
+// ---------------------------------------------------------------------------
+
+/**
+ * Minimal structural type for the octokit client surface we actually use.
+ * Intentionally narrower than `@octokit/rest`'s full type — keeps this module
+ * free of an octokit dependency (the workflow caller already holds the
+ * client). Matches the methods exposed by `actions/github-script@7`'s
+ * `github.rest.pulls.*` namespace.
+ */
+export interface OctokitLike {
+  rest: {
+    pulls: {
+      listReviews(params: {
+        owner: string;
+        repo: string;
+        pull_number: number;
+        per_page?: number;
+      }): Promise<{ data: Array<ReviewListEntry> }>;
+      createReview(params: {
+        owner: string;
+        repo: string;
+        pull_number: number;
+        commit_id: string;
+        event?: 'COMMENT' | 'APPROVE' | 'REQUEST_CHANGES' | 'PENDING';
+        body?: string;
+        comments?: ReadonlyArray<ReviewInlineComment>;
+      }): Promise<{ data: { id: number } }>;
+      updateReview(params: {
+        owner: string;
+        repo: string;
+        pull_number: number;
+        review_id: number;
+        body: string;
+      }): Promise<unknown>;
+    };
+  };
+}
+
+/** Subset of the GitHub `Review` object — only fields we read. */
+export interface ReviewListEntry {
+  id: number;
+  body?: string | null;
+  commit_id?: string | null;
+  user?: { login?: string | null } | null;
+  state?: string | null;
+}
+
+/** Inline-comment payload shape accepted by `pulls.createReview`. */
+export interface ReviewInlineComment {
+  path: string;
+  line: number;
+  body: string;
+}
+
+export interface PostReviewOpts {
+  octokit: OctokitLike;
+  owner: string;
+  repo: string;
+  pull_number: number;
+  /** SHA the review anchors to (PR head SHA on creation). */
+  commit_sha: string;
+  /** Normalized findings from `formatFindings`. */
+  findings: ReadonlyArray<ReviewFinding>;
+  /**
+   * Severity floor for inline-comment generation — only findings above the
+   * threshold become inline review comments on creation. Body summary always
+   * lists every finding (no threshold). Treated as informational for v0.3.3;
+   * unused when `findings` is empty.
+   */
+  severity_threshold: SeverityLevel;
+  /**
+   * Severity floor for the status row in the review body. Mirrors the
+   * `fail_on` action input. Body summary includes the decision
+   * (passed / failed) so the PR author sees the gate without scrolling.
+   */
+  fail_on: SeverityLevel;
+}
+
+export interface PostReviewResult {
+  review_id: number;
+  action: 'created' | 'updated';
+  /** SHA that ended up in the session marker (matches `commit_sha` on success). */
+  marker_sha: string;
+}
+
+// ---------------------------------------------------------------------------
+// Session marker (contract — do not change without major version bump)
+// ---------------------------------------------------------------------------
+
+/**
+ * HTML comment embedded in the review body. Anchors us to a specific
+ * commit so subsequent runs (new push / re-run) can find the existing
+ * review and PATCH it instead of POSTing a duplicate.
+ *
+ * GitHub's parser strips hidden HTML comments in PR review bodies for
+ * rendering, so it never appears to humans. The leading/trailing whitespace
+ * is intentional — `<!-- ... -->` with no surrounding content renders as
+ * a true comment node, not as part of the visible Markdown.
+ */
+export const SESSION_MARKER_PREFIX = '<!-- ai-review-session:';
+
+/** Build the marker for a given commit SHA. */
+export function buildSessionMarker(commitSha: string): string {
+  return `${SESSION_MARKER_PREFIX}${commitSha} -->`;
+}
+
+/**
+ * Extract the commit SHA from a review body that contains our marker.
+ *
+ * Returns `null` when:
+ *   - body is empty / missing,
+ *   - the marker is absent (foreign review),
+ *   - the marker is malformed (corrupted truncation, wrong SHA length, etc.).
+ *
+ * The malformed-fallback is load-bearing — TASKS row 102 demands a fresh
+ * review in that case so we never silently overwrite a stranger's review.
+ */
+export function parseSessionMarker(body: string | null | undefined): string | null {
+  if (typeof body !== 'string' || body.length === 0) return null;
+  const match = body.match(/<!-- ai-review-session:([a-f0-9]+) -->/);
+  if (!match || !match[1]) return null;
+  const sha = match[1];
+  // GitHub SHAs are always 40 hex chars (SHA-1). Reject anything else
+  // (12-char, 7-char, non-hex) as malformed — it's almost certainly
+  // manual editing or a corrupted truncation.
+  if (!/^[a-f0-9]{40}$/.test(sha)) return null;
+  return sha;
+}
+
+// ---------------------------------------------------------------------------
+// Body rendering
+// ---------------------------------------------------------------------------
+
+/**
+ * Render the review body — Markdown summary + JSON snapshot of findings
+ * embedded after the marker so subsequent runs can compute a set-diff.
+ *
+ * The JSON snapshot is wrapped in a fenced code block; Markdown renders it
+ * as a collapsible view in the GH PR UI. We keep it short and parseable.
+ */
+export function renderReviewBody(opts: {
+  commitSha: string;
+  findings: ReadonlyArray<ReviewFinding>;
+  failOn: SeverityLevel;
+  diff?: ReviewFindingsDiff;
+}): string {
+  const { commitSha, findings, failOn, diff } = opts;
+  const counts = countBySeverity(findings);
+  const status = computeBodyStatus(findings, failOn);
+
+  const lines: string[] = [];
+  lines.push(`## AI Code Review (agents-market pipeline-action v${ACTION_VERSION})`);
+  lines.push('');
+  lines.push(`**Status:** ${status.badge} ${status.label}`);
+  lines.push(`**Findings:** ${findings.length} total · `
+    + `🔴 ${counts.critical} critical · 🟠 ${counts.high} high · 🟡 ${counts.medium} medium · 🔵 ${counts.low} low`);
+  lines.push(`**Commit:** \`${commitSha.slice(0, 12)}\``);
+
+  if (diff) {
+    lines.push('');
+    lines.push(`**Diff vs. previous run on this PR:**`);
+    lines.push(`- 🆕 ${diff.newFindings.length} new finding(s)`);
+    lines.push(`- ✅ ${diff.resolvedFindings.length} resolved (no longer present)`);
+    lines.push(`- 🔁 ${diff.changedSeverity.length} severity change(s)`);
+  }
+
+  lines.push('');
+  lines.push(buildSessionMarker(commitSha));
+  lines.push('');
+
+  // Embedded snapshot — must be valid JSON, fenced so GH renders it as a
+  // collapsible block instead of inline. Empty array serializes to `[]`.
+  lines.push('```json');
+  lines.push(JSON.stringify(findings));
+  lines.push('```');
+
+  return lines.join('\n');
+}
+
+/** Render a single inline-comment body for a finding. Stable, deterministic. */
+export function renderInlineCommentBody(f: ReviewFinding): string {
+  const emoji = severityEmoji(f.severity);
+  const cwe = f.cwe ? ` \`${f.cwe}\`` : '';
+  const conf = Math.round(f.confidence * 100);
+  const head = `${emoji} **${f.severity.toUpperCase()}**${cwe} (conf ${conf}%): ${f.message}`;
+  if (f.recommendation && f.recommendation.length > 0) {
+    return `${head}\n\n💡 ${f.recommendation}`;
+  }
+  return head;
+}
+
+// ---------------------------------------------------------------------------
+// Diff logic
+// ---------------------------------------------------------------------------
+
+export interface ReviewFindingsDiff {
+  /** Findings present in the new set but not in the previous one. */
+  newFindings: ReviewFinding[];
+  /** Findings present in the previous set but no longer in the new one. */
+  resolvedFindings: ReviewFinding[];
+  /** Findings present in both but with different severity. */
+  changedSeverity: Array<{ before: ReviewFinding; after: ReviewFinding }>;
+  /** Count of unchanged findings (for the row "X unchanged"). */
+  unchanged: number;
+}
+
+/**
+ * Compute the set-diff between two finding arrays. Identity key is
+ * `(file, line, cwe, message)` — same key across runs with different
+ * severity registers as a severity change (not new + resolved).
+ *
+ * Order in the output:
+ *   - `newFindings`     — in input order of `next`.
+ *   - `resolvedFindings` — in input order of `prev`.
+ *   - `changedSeverity` — in input order of `next`.
+ */
+export function diffFindings(
+  prev: ReadonlyArray<ReviewFinding>,
+  next: ReadonlyArray<ReviewFinding>,
+): ReviewFindingsDiff {
+  const prevByKey = new Map<string, ReviewFinding>();
+  const nextByKey = new Map<string, ReviewFinding>();
+  for (const f of prev) prevByKey.set(findingKey(f), f);
+  for (const f of next) nextByKey.set(findingKey(f), f);
+
+  const newFindings: ReviewFinding[] = [];
+  const resolvedFindings: ReviewFinding[] = [];
+  const changedSeverity: Array<{ before: ReviewFinding; after: ReviewFinding }> = [];
+  let unchanged = 0;
+
+  for (const [key, nextF] of nextByKey.entries()) {
+    const prevF = prevByKey.get(key);
+    if (prevF === undefined) {
+      newFindings.push(nextF);
+      continue;
+    }
+    if (prevF.severity !== nextF.severity) {
+      changedSeverity.push({ before: prevF, after: nextF });
+    } else {
+      unchanged += 1;
+    }
+  }
+
+  for (const [key, prevF] of prevByKey.entries()) {
+    if (!nextByKey.has(key)) {
+      resolvedFindings.push(prevF);
+    }
+  }
+
+  return { newFindings, resolvedFindings, changedSeverity, unchanged };
+}
+
+/** Stable identity key for a finding — used by `diffFindings`. */
+export function findingKey(f: ReviewFinding): string {
+  return [
+    f.file,
+    f.line !== undefined ? String(f.line) : '',
+    f.cwe ?? '',
+    f.message,
+  ].join('::');
+}
+
+// ---------------------------------------------------------------------------
+// Public entry point
+// ---------------------------------------------------------------------------
+
+/**
+ * Idempotent: posts a new review when no existing review carries our
+ * session marker, otherwise edits the matching review (PATCH). The
+ * resulting `review_id` is stable across runs and suitable for downstream
+ * correlation (e.g. analytics, test assertions).
+ *
+ * When `findings` is empty AND no existing review is found, this STILL
+ * posts a fresh "no issues found" review — preserves a single-record-per-PR
+ * contract. Returns `{ action: 'created' }` so the caller can distinguish.
+ *
+ * Implementation contract:
+ *   - Always uses `octokit.rest.pulls.{createReview,updateReview}` —
+ *     never `issues.createComment`.
+ *   - Never silently overwrites a stranger's review: parse failures fall
+ *     through to fresh-create (test 3 covers this).
+ *   - Reads first page only (`per_page: 100`). For PRs with >100 prior
+ *     reviews (unusual for AI reviews), fallback path is fresh-create.
+ *     Documented as a v0.3.4 follow-up if it ever bites.
+ */
+export async function postReview(opts: PostReviewOpts): Promise<PostReviewResult> {
+  const {
+    octokit,
+    owner,
+    repo,
+    pull_number,
+    commit_sha,
+    findings,
+    fail_on,
+  } = opts;
+
+  // 1. List existing reviews on the PR. First page only — covers >99% of
+  //    realistic usage. Marker search runs over the returned array; on hit
+  //    we short-circuit (no second API call).
+  const reviewsResponse = await octokit.rest.pulls.listReviews({
+    owner,
+    repo,
+    pull_number,
+    per_page: 100,
+  });
+
+  const existingReview = findExistingReview(reviewsResponse.data);
+
+  if (existingReview !== null) {
+    // 2. EDIT path — updateReview. Embed the new findings as JSON and
+    //    stamp the marker with the current commit SHA. The body diff is
+    //    computed against the previous embedded snapshot.
+    const previousSnapshot = parseEmbeddedFindings(existingReview.body);
+    const diff = diffFindings(previousSnapshot, [...findings]);
+
+    const newBody = renderReviewBody({
+      commitSha: commit_sha,
+      findings,
+      failOn: fail_on,
+      diff,
+    });
+
+    await octokit.rest.pulls.updateReview({
+      owner,
+      repo,
+      pull_number,
+      review_id: existingReview.id,
+      body: newBody,
+    });
+
+    return {
+      review_id: existingReview.id,
+      action: 'updated',
+      marker_sha: commit_sha,
+    };
+  }
+
+  // 3. CREATE path — fresh review with inline comments for every finding
+  //    that has a (file, line) location. We do NOT rely on the runtime
+  //    deduping for inline comments in v0.3.3 — body-level dedup is the
+  //    primary mechanism. Inline comments stay with the original review
+  //    until the next CREATE (i.e. when the marker is gone, e.g. user
+  //    resolved the thread manually).
+  const inlineComments = buildInlineComments(findings);
+  const body = renderReviewBody({
+    commitSha: commit_sha,
+    findings,
+    failOn: fail_on,
+  });
+
+  const created = await octokit.rest.pulls.createReview({
+    owner,
+    repo,
+    pull_number,
+    commit_id: commit_sha,
+    event: 'COMMENT',
+    body,
+    ...(inlineComments.length > 0 ? { comments: inlineComments } : {}),
+  });
+
+  return {
+    review_id: created.data.id,
+    action: 'created',
+    marker_sha: commit_sha,
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Internal helpers (exported for tests; not part of the public API surface)
+// ---------------------------------------------------------------------------
+
+/**
+ * Locate the existing PR review carrying our session marker.
+ *
+ * Returns `null` when no review carries a parseable marker. Foreign reviews
+ * (no marker) are ignored — never edited, never replaced. If multiple
+ * reviews carry the marker (defensive — should not happen in practice),
+ * the most recent one wins (last in the listing, which is newest-first
+ * per GitHub's `listReviews` ordering).
+ */
+export function findExistingReview(
+  reviews: ReadonlyArray<ReviewListEntry>,
+): ReviewListEntry | null {
+  // Iterate from the end — GitHub returns reviews newest-first. The most
+  // recent match wins if duplicates somehow accumulated.
+  for (let i = reviews.length - 1; i >= 0; i--) {
+    const r = reviews[i];
+    if (r === undefined) continue;
+    const sha = parseSessionMarker(r.body);
+    if (sha !== null) return r;
+  }
+  return null;
+}
+
+/**
+ * Parse the embedded ` ```json ... ``` ` findings snapshot out of a review
+ * body. Returns `[]` on parse failure — never throws. Caller treats empty
+ * as "previous run had no findings" (so the next diff will report every
+ * current finding as `new`).
+ */
+export function parseEmbeddedFindings(body: string | null | undefined): ReviewFinding[] {
+  if (typeof body !== 'string' || body.length === 0) return [];
+  // The fenced block is always rendered last by `renderReviewBody`.
+  const match = body.match(/```json\n([\s\S]*?)\n```/);
+  if (!match || !match[1]) return [];
+  try {
+    const parsed: unknown = JSON.parse(match[1]);
+    if (!Array.isArray(parsed)) return [];
+    const out: ReviewFinding[] = [];
+    for (const entry of parsed) {
+      if (!entry || typeof entry !== 'object') continue;
+      const obj = entry as Record<string, unknown>;
+      // Defensive normalization — we don't trust our own persisted JSON
+      // blindly (handles a future case where the schema drifts).
+      const severity = obj['severity'];
+      const message = obj['message'];
+      if (!isSeverity(severity) || typeof message !== 'string') continue;
+      const finding: ReviewFinding = {
+        severity,
+        message,
+        file: typeof obj['file'] === 'string' ? obj['file'] : '',
+        confidence:
+          typeof obj['confidence'] === 'number' && Number.isFinite(obj['confidence'])
+            ? obj['confidence']
+            : 0,
+      };
+      if (typeof obj['line'] === 'number' && Number.isFinite(obj['line'])) {
+        finding.line = Math.trunc(obj['line']);
+      }
+      if (typeof obj['cwe'] === 'string') finding.cwe = obj['cwe'];
+      if (typeof obj['recommendation'] === 'string') {
+        finding.recommendation = obj['recommendation'];
+      }
+      out.push(finding);
+    }
+    return out;
+  } catch {
+    return [];
+  }
+}
+
+/** Build the inline-comment array for `createReview`. Filters to findings with locations. */
+export function buildInlineComments(
+  findings: ReadonlyArray<ReviewFinding>,
+): ReviewInlineComment[] {
+  const out: ReviewInlineComment[] = [];
+  for (const f of findings) {
+    if (typeof f.line !== 'number' || f.file.length === 0) continue;
+    out.push({
+      path: f.file,
+      line: f.line,
+      body: renderInlineCommentBody(f),
+    });
+  }
+  return out;
+}
+
+// ---------------------------------------------------------------------------
+// Tiny pure helpers (also exported for tests)
+// ---------------------------------------------------------------------------
+
+/** Per-severity aggregate count, in `{ critical, high, medium, low }` order. */
+export function countBySeverity(
+  findings: ReadonlyArray<ReviewFinding>,
+): { critical: number; high: number; medium: number; low: number } {
+  const out = { critical: 0, high: 0, medium: 0, low: 0 };
+  for (const f of findings) {
+    out[f.severity] += 1;
+  }
+  return out;
+}
+
+interface BodyStatus {
+  badge: '✅' | '❌';
+  label: 'passed' | 'failed';
+}
+
+/**
+ * Mirrors `computeStatus` from `status-check.ts` but kept inline to avoid
+ * a circular import (this module is consumed by the workflow, which may
+ * not have wired up `status-check.ts`). Logic identical to the action's
+ * canonical status computation.
+ */
+function computeBodyStatus(
+  findings: ReadonlyArray<ReviewFinding>,
+  failOn: SeverityLevel,
+): BodyStatus {
+  const threshold = isSeverity(failOn) ? failOn : 'critical';
+  const minRank = severityRank(threshold);
+  for (const f of findings) {
+    if (severityRank(f.severity) >= minRank) {
+      return { badge: '❌', label: 'failed' };
+    }
+  }
+  return { badge: '✅', label: 'passed' };
+}
+
+function severityEmoji(s: ReviewFinding['severity']): string {
+  switch (s) {
+    case 'critical': return '🔴';
+    case 'high': return '🟠';
+    case 'medium': return '🟡';
+    case 'low': return '🔵';
+  }
+}

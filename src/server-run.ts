@@ -1,0 +1,222 @@
+/**
+ * Execute a pipeline on the marketplace, by delegating to the CLI.
+ *
+ * Why delegate instead of reimplementing: the CLI already does the parts that
+ * are easy to get subtly wrong — resolve the slug (newest version when none is
+ * pinned), take the 402 challenge, sign the EIP-2612 permit with the buyer's
+ * key, retry with payment — and every one of those has already been wrong at
+ * least once in this repository's history. A second implementation inside the
+ * action would be a second copy of the payment path, and the copy would not get
+ * the fixes.
+ *
+ * The CLI is invoked at its latest published version, unpinned. Pinning is how
+ * a security release silently stops reaching users: the 0.11.0 rollout was held
+ * on a version that had already been superseded.
+ */
+
+import { execFile } from 'node:child_process';
+import { promisify } from 'node:util';
+
+const execFileAsync = promisify(execFile);
+
+/**
+ * npm package spec — latest, deliberately not pinned.
+ *
+ * The package is `@agentsmarket/cli`. Not `agentsmarket` (no such package) and
+ * not `agentsmarket/cli` (a scope needs the `@`; npx fails with enoent). I
+ * checked the unscoped name, got a 404, and wrote "the CLI is not published"
+ * into a comment and into an error message — the package has been on npm the
+ * whole time, at 26 versions.
+ */
+export const CLI_PACKAGE = '@agentsmarket/cli@latest';
+
+/** Environment variable that overrides how the CLI is invoked. */
+export const CLI_OVERRIDE_ENV = 'AGENTSMARKET_CLI';
+
+export interface CliInvocation { command: string; prefix: string[] }
+
+/**
+ * How to start the CLI: `AGENTSMARKET_CLI` when the step sets it, else npx.
+ *
+ * The override exists because the published CLI is what runs, and the published
+ * CLI is older than this repository: `--json` on `pipeline call` is in the
+ * working tree and unreleased, so `latest` does not speak the protocol this
+ * module parses until the next publish. The override is how a runner — and the
+ * live check — can point at a build that does.
+ */
+export function resolveCliInvocation(override: string | null | undefined): CliInvocation {
+  const explicit = (override ?? '').trim();
+  if (explicit.length > 0) {
+    // A bare `node /path/x.js` and `npx --yes pkg` both arrive as one string.
+    const parts = explicit.split(/\s+/);
+    return { command: parts[0]!, prefix: parts.slice(1) };
+  }
+  return { command: 'npx', prefix: ['--yes', CLI_PACKAGE] };
+}
+
+export const DEFAULT_SERVER_TIMEOUT_MS = 15 * 60_000;
+
+export interface ServerRunOptions {
+  /** Marketplace name, optionally `name@version`. Bare name takes the newest. */
+  slug: string;
+  inputs: Record<string, unknown>;
+  /** Buyer identity. Signs the permit and pays. */
+  privateKey: string;
+  /** Overrides the API host; defaults to whatever the CLI is configured with. */
+  baseUrl?: string | null;
+  timeoutMs?: number;
+  notice?: (message: string) => void;
+  /** Overrides how the CLI is started; defaults to the resolution chain. */
+  cliCommand?: string | null;
+  /** Seam for tests. Defaults to `npx --yes <CLI_PACKAGE>`. */
+  exec?: typeof execFileAsync;
+}
+
+export interface ServerStageTiming {
+  id: string;
+  ms: number;
+  costMicroUsdc: number;
+  /** The runtime reports it; empty when an older server omits it. */
+  model: string;
+}
+
+export interface ServerRunResult {
+  outputs: Record<string, unknown>;
+  stageTimings: ServerStageTiming[];
+  /** Micro-USDC that left the buyer's wallet — the charged figure, not the resource cost. */
+  totalCostMicroUsdc: number;
+  /** Resource cost alone, for the breakdown. `null` on an older server. */
+  resourceCostMicroUsdc: number | null;
+  runId: string | null;
+  pipeline: string;
+  version: string;
+}
+
+interface ServerResponse {
+  ok?: boolean;
+  error?: string;
+  code?: string;
+  pipeline?: string;
+  version?: string;
+  outputs?: Record<string, unknown>;
+  run_id?: string;
+  cost_actual_usdc?: number;
+  total_charged_usdc?: number;
+  provenance?: {
+    stages?: Array<{ id?: string; ms?: number; cost_usdc?: number; model?: string }>;
+  };
+}
+
+/**
+ * Run `agentsmarket pipeline call <slug> --inputs … --json` and read the answer.
+ *
+ * `--json` matters: without it the CLI writes a human report and the only way to
+ * get the stage outputs would be to scrape `── stage ──` headings.
+ */
+export async function runOnMarketplace(opts: ServerRunOptions): Promise<ServerRunResult> {
+  const exec = opts.exec ?? execFileAsync;
+  const notice = opts.notice ?? (() => undefined);
+
+  const { command, prefix } = resolveCliInvocation(
+    opts.cliCommand ?? process.env[CLI_OVERRIDE_ENV],
+  );
+
+  const args = [
+    ...prefix,
+    'pipeline',
+    'call',
+    opts.slug,
+    '--inputs',
+    JSON.stringify(opts.inputs ?? {}),
+    '--json',
+  ];
+
+  notice(`→ ${command} ${args.join(' ')}`);
+
+  let stdout = '';
+  let stderr = '';
+  let code = 0;
+  try {
+    const res = await exec(command, args, {
+      env: {
+        ...process.env,
+        AGENTSMARKET_PRIVATE_KEY: opts.privateKey,
+        ...(opts.baseUrl ? { AGENTSMARKET_URL: opts.baseUrl } : {}),
+      },
+      maxBuffer: 64 * 1024 * 1024,
+      timeout: opts.timeoutMs ?? DEFAULT_SERVER_TIMEOUT_MS,
+    });
+    stdout = res.stdout;
+    stderr = res.stderr;
+  } catch (e) {
+    const err = e as { code?: number; stdout?: string; stderr?: string };
+    code = err.code ?? 1;
+    stdout = err.stdout ?? '';
+    stderr = err.stderr ?? '';
+  }
+
+  const parsed = parseServerResponse(stdout);
+  if (!parsed) {
+    throw new Error(
+      `The CLI did not return JSON (exit ${code}). ` +
+      'If it printed a human report, the published CLI is older than `--json` ' +
+      `(set ${CLI_OVERRIDE_ENV} to a build that has it). ` +
+      (stderr.trim().slice(0, 400) || stdout.trim().slice(0, 400)),
+    );
+  }
+
+  if (code !== 0 || parsed.ok !== true) {
+    throw new Error(
+      `Marketplace run failed${parsed.code ? ` [${parsed.code}]` : ''}: ` +
+      (parsed.error ?? stderr.trim().slice(0, 400) ?? 'unknown error'),
+    );
+  }
+
+  const resourceCost = typeof parsed.cost_actual_usdc === 'number' ? parsed.cost_actual_usdc : null;
+  const charged = typeof parsed.total_charged_usdc === 'number' ? parsed.total_charged_usdc : resourceCost;
+
+  return {
+    outputs: parsed.outputs ?? {},
+    stageTimings: (parsed.provenance?.stages ?? []).map(s => ({
+      id: s.id ?? '?',
+      ms: s.ms ?? 0,
+      // Provenance reports DOLLARS under a `_usdc` name — the server writes
+      // `cost_usdc: costMicroUsdc / 1_000_000`. Verified by running this against
+      // production: a stage came back as 0.001244, and the run's own
+      // `cost_actual_usdc` was 5092 for three such stages. Reading it as
+      // micro-USDC understated each stage by a factor of a million.
+      costMicroUsdc: Math.round((s.cost_usdc ?? 0) * 1_000_000),
+      model: s.model ?? '',
+    })),
+    totalCostMicroUsdc: charged ?? 0,
+    resourceCostMicroUsdc: resourceCost,
+    runId: parsed.run_id ?? null,
+    pipeline: parsed.pipeline ?? opts.slug,
+    version: parsed.version ?? '',
+  };
+}
+
+/**
+ * The CLI prints the server response on stdout in `--json` mode, including on
+ * failure. Anything the runtime logs goes to stderr, so stdout alone is the
+ * document. A run that printed progress before the JSON is still recoverable:
+ * the last `{` that starts a complete object wins.
+ */
+export function parseServerResponse(stdout: string): ServerResponse | null {
+  const trimmed = stdout.trim();
+  if (trimmed.length === 0) return null;
+  try {
+    return JSON.parse(trimmed) as ServerResponse;
+  } catch { /* fall through to the salvage below */ }
+
+  const first = trimmed.indexOf('{');
+  if (first === -1) return null;
+  for (let end = trimmed.length; end > first; end--) {
+    const slice = trimmed.slice(first, end);
+    if (!slice.endsWith('}')) continue;
+    try {
+      return JSON.parse(slice) as ServerResponse;
+    } catch { /* keep shrinking */ }
+  }
+  return null;
+}
