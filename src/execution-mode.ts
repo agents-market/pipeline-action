@@ -1,0 +1,158 @@
+/**
+ * Who runs the pipeline: the marketplace, or this GitHub runner.
+ *
+ * Until now there was only one answer — the runner. `runPipelineV2` executed
+ * locally against the caller's own LLM key, so a workflow that installed a
+ * pipeline from the marketplace never called
+ * `POST /v1/pipelines/:id/invoke`. No execution on the server, no escrow, no
+ * settlement: the author of the pipeline earned nothing, and the buyer paid the
+ * model provider directly.
+ *
+ * The choice is carried by the keys, not by a flag, because the keys already say
+ * it:
+ *
+ *   - `AGENTSMARKET_PRIVATE_KEY` → pay the server, the author gets paid;
+ *   - a provider `*_API_KEY`     → run locally, you pay the tokens yourself.
+ *
+ * A separate `server_mode: true` boolean would be a fourth way to express the
+ * same thing and would eventually disagree with the keys.
+ */
+
+/** Which executor the action will use. */
+export type ExecutionMode = 'server' | 'local';
+
+export interface ExecutionModeInput {
+  /** Buyer identity for the marketplace. Null when the caller has none. */
+  marketplaceKey: string | null | undefined;
+  /** Provider key (explicit or from the provider's env var). Null when absent. */
+  providerKey: string | null | undefined;
+  /** `--mock` — a dry run must never spend money, so it always runs locally. */
+  mock?: boolean;
+}
+
+export type ExecutionModeDecision =
+  | { mode: ExecutionMode; reason: string }
+  | { mode: null; error: string };
+
+export function decideExecutionMode(input: ExecutionModeInput): ExecutionModeDecision {
+  const hasMarketplace = typeof input.marketplaceKey === 'string' && input.marketplaceKey.length > 0;
+  const hasProvider = typeof input.providerKey === 'string' && input.providerKey.length > 0;
+
+  if (input.mock === true) {
+    return {
+      mode: 'local',
+      reason: hasMarketplace
+        ? 'mock run: a dry run must not spend money, so the server is not called'
+        : 'mock run: no provider is called',
+    };
+  }
+
+  if (hasMarketplace && hasProvider) {
+    return {
+      mode: null,
+      error:
+        'Both AGENTSMARKET_PRIVATE_KEY and a provider API key are set, so it is not ' +
+        'clear who should pay. Drop the provider key to run on the marketplace (the ' +
+        'pipeline author is paid), or drop AGENTSMARKET_PRIVATE_KEY to run locally ' +
+        '(you pay the model tokens yourself).',
+    };
+  }
+
+  if (hasMarketplace) {
+    return {
+      mode: 'server',
+      reason: 'AGENTSMARKET_PRIVATE_KEY is set: the run is executed and billed by the marketplace',
+    };
+  }
+
+  if (hasProvider) {
+    return {
+      mode: 'local',
+      reason: 'a provider API key is set and no marketplace key: the run is executed on this runner',
+    };
+  }
+
+  return {
+    mode: null,
+    error:
+      'No credentials for either execution path. Set AGENTSMARKET_PRIVATE_KEY to run on ' +
+      'the marketplace (you pay the pipeline author and the marketplace), or set ' +
+      'MINIMAX_API_KEY / OPENAI_API_KEY / ANTHROPIC_API_KEY / OPENROUTER_API_KEY to run ' +
+      'locally (you pay the model tokens yourself).',
+  };
+}
+
+/**
+ * May this run execute the pipeline's `shell:` stages?
+ *
+ * A `shell:` stage runs a command the pipeline author chose, on this runner,
+ * with this runner's tokens, secrets and network. The author is a stranger
+ * until the buyer reads the YAML, so the buyer — not the author, not the
+ * action, not `allow_shell` being quietly true — has to consent.
+ *
+ *   - server mode: never. The server is not a command runner, and letting a
+ *     marketplace flag reach it would turn hosting into arbitrary execution.
+ *   - local mode: only with `allow_shell: true`.
+ *
+ * Returns the reason when the run may not proceed. Silently skipping the
+ * stage instead would leave the pipeline reporting success on work it never
+ * did, so both refusals are hard errors naming the stage and the command.
+ */
+export function checkShellConsent(input: {
+  mode: ExecutionMode;
+  pipelineName: string;
+  allowShell: boolean;
+  stages: Array<{ id?: string; shell?: unknown }>;
+  /** Used to render the command; the runtime owns the parsing rules. */
+  normalizeShell: (raw: unknown) => { cmd: string; args?: string[] } | null;
+}): { ok: true } | { error: string } {
+  const first = input.stages.find((s) => s.shell !== undefined && s.shell !== null);
+  if (!first) return { ok: true };
+
+  const stageId = first.id ?? '<no-id>';
+  const spec = input.normalizeShell(first.shell);
+  const command = spec
+    ? [spec.cmd, ...(spec.args ?? [])].join(' ')
+    : String(first.shell).trim();
+
+  if (input.mode === 'server') {
+    return {
+      error:
+        `pipeline "${input.pipelineName}" asks to run \`${command}\` (stage "${stageId}"), ` +
+        'but the server does not run commands. Run it locally instead: drop ' +
+        'AGENTSMARKET_PRIVATE_KEY so the pipeline executes on your own runner.',
+    };
+  }
+  if (!input.allowShell) {
+    return {
+      error:
+        `pipeline "${input.pipelineName}" asks to run \`${command}\` (stage "${stageId}"). ` +
+        'Set allow_shell: true if you trust the author — the command runs on this runner ' +
+        'with its tokens, secrets and network.',
+    };
+  }
+  return { ok: true };
+}
+
+/**
+ * Which pipeline the marketplace should run.
+ *
+ * An explicit `name@version` pins; a bare `name` takes the newest published
+ * version, which is `resolvePipelineId`'s own rule in the CLI — so the action
+ * does not need its own version comparison, and cannot disagree with it.
+ */
+export function resolveServerSlug(
+  explicit: string | null | undefined,
+  specName: string | undefined,
+): { slug: string } | { error: string } {
+  const value = (explicit ?? '').trim();
+  if (value.length > 0) return { slug: value };
+  const name = (specName ?? '').trim();
+  if (name.length > 0) return { slug: name };
+  return {
+    error:
+      'Server mode needs to know which marketplace pipeline to run. Pass the `pipeline` ' +
+      "input (e.g. `style-review` or `style-review@2.0.4`), or install the pipeline so its " +
+      'pipeline.yaml is available and carries a `name:`.',
+  };
+}

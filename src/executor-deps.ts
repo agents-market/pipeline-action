@@ -1,0 +1,357 @@
+/**
+ * Build a StageExecutorDeps for runPipelineV2 from action params.
+ *
+ * Provider selection (v0.2.0): the `provider` action input is the source of
+ * truth — no more model-name sniffing.
+ *   - mock=true         -> MockProvider (no real API)
+ *   - provider=minimax  -> MiniMaxProvider (default)
+ *   - provider=openai   -> OpenAIChatProvider
+ *   - provider=anthropic -> AnthropicProvider
+ *   - provider=openrouter -> OpenRouterProvider (multi-model gateway)
+ *
+ * Every failure path names the provider + model + expected env var so a red
+ * CI step is debuggable without opening the source.
+ *
+ * Provider fallback (v0.4.0 — TASKS row 105): when `inputs.fallback_provider`
+ * is configured AND its API key is available, the primary provider is
+ * wrapped in a `FallbackProvider` that catches transient errors (429, 408,
+ * 5xx) and retries the same prompt on the fallback. The wrapper exposes
+ * `provider_used` + per-provider cost, which `run.ts` reads after the
+ * pipeline completes and writes as action outputs.
+ *
+ * When fallback is disabled (empty `fallback_provider` OR no matching API
+ * key), the primary is used directly — `buildExecutorDeps` returns the
+ * same shape v0.3.x consumers expect.
+ *
+ * fetchSkill returns null for marketplace skills: they ship in R12.2-R12.4.
+ * Pipelines that depend on `uses:` stages will surface "skill not found" errors
+ * verbatim in $GITHUB_STEP_SUMMARY so users can identify missing pieces.
+ * Tool skills are the exception — they have no marketplace row and the handler
+ * is in this runner, so they are answered here.
+ */
+
+import {
+  MiniMaxProvider,
+  OpenRouterProvider,
+  OpenAIChatProvider,
+  AnthropicProvider,
+  MiniMaxPricingResolver,
+  OpenRouterPricingResolver,
+  CompositePricingResolver,
+  createModelResolver,
+  LLMProviderRegistry,
+  NodeShellExecutor,
+  mockStageAnswer,
+  isToolSkill,
+  HTTP_ALLOWED_HOSTS,
+  type LLMProvider,
+  type GenerateResult,
+  type TokenUsage,
+  type StageExecutorDeps,
+  type PricingResolver,
+  type TokenUsage as _TokenUsageAlias,
+} from '@agentsmarket/pipeline-runtime';
+
+import type { ActionParams } from './action-params.js';
+import {
+  PROVIDER_ENV_VARS,
+  resolveApiKeyForProvider,
+  type ProviderName,
+  type ContextMode,
+} from './inputs.js';
+import { decideExecutionMode } from './execution-mode.js';
+import {
+  FallbackProvider,
+  type MicroUsdcPricer,
+} from './fallback.js';
+
+class MockProvider implements LLMProvider {
+  readonly name = 'mock';
+  readonly models = ['mock'] as const;
+  readonly simpleModel = 'mock';
+  readonly complexModel = 'mock';
+
+  supports(model: string): boolean {
+    return (this.models as readonly string[]).includes(model);
+  }
+
+  async generateText(prompt: string, opts?: unknown): Promise<GenerateResult> {
+    // One mock answer for every path that runs a pipeline without a model
+    // (the runtime's `mockStageAnswer`): the schema first, then the fields,
+    // then a placeholder. The echo this replaced was never JSON, and every
+    // published spec answers in `structured_json` — so `mock: true` could
+    // not run a single one of them.
+    const o = opts as { outputFormat?: string; fields?: string[]; outputSchema?: unknown } | undefined;
+    const structured = mockStageAnswer({
+      outputFormat: o?.outputFormat,
+      fields: o?.fields,
+      outputSchema: o?.outputSchema,
+    });
+    if (structured !== undefined) {
+      return {
+        text: structured,
+        usage: { inputTokens: prompt.length, outputTokens: 50 } as TokenUsage,
+      };
+    }
+    return {
+      text: `[mock pipeline-action] echo: ${prompt.slice(0, 180)}`,
+      usage: { inputTokens: prompt.length, outputTokens: 50 } as TokenUsage,
+    };
+  }
+
+  /**
+   * The answer comes from `generateText`, so it is the same answer the stage
+   * would have got from a model — a JSON object that satisfies the schema.
+   *
+   * The old mock always answered `{mock_response: …}`, on the grounds that a
+   * mock must not invent a value that validates: a dry run would then prove
+   * nothing. That is true of the *check*, not of the *answer* — the check
+   * still runs, and the mock answer satisfies the schema by construction.
+   */
+  async generateJson<T>(prompt: string, _schema: unknown, opts?: unknown): Promise<T> {
+    const { text } = await this.generateText(prompt, opts);
+    try {
+      return JSON.parse(text) as T;
+    } catch {
+      return { mock_response: text } as T;
+    }
+  }
+}
+
+const zeroPricing: PricingResolver = {
+  async resolveCostMicroUsdc(_model: string, _usage: _TokenUsageAlias): Promise<number> {
+    return 0;
+  },
+  async resolveCostUsd(_model: string, _usage: _TokenUsageAlias): Promise<number> {
+    return 0;
+  },
+};
+
+function configuredProviderKeys(): ProviderName[] {
+  const names = Object.keys(PROVIDER_ENV_VARS) as ProviderName[];
+  return names.filter((name) => {
+    const value = process.env[PROVIDER_ENV_VARS[name]];
+    return value !== undefined && value.length > 0;
+  });
+}
+
+function missingKeyError(provider: ProviderName, model: string): Error {
+  const envVar = PROVIDER_ENV_VARS[provider];
+  const configured = configuredProviderKeys();
+  const hint =
+    configured.length > 0
+      ? ` Note: API keys are currently set for: ${configured
+          .map((name) => `${name} (${PROVIDER_ENV_VARS[name]})`)
+          .join(', ')} — none for '${provider}' (${envVar}). ` +
+        `Either switch 'provider' to one of those or add the ${envVar} secret.`
+      : ` No provider API keys found in env at all.`;
+  return new Error(
+    `Provider '${provider}' (model '${model}') requires an API key: ` +
+      `set the 'api_key' action input or the ${envVar} env var (GitHub secret).${hint}`,
+  );
+}
+
+function suggestProviderForModel(model: string): string | null {
+  const m = model.toLowerCase();
+  if (m.includes('gpt') || m.startsWith('o1')) return 'openai (or openrouter for gateway routing)';
+  if (m.includes('claude')) return 'anthropic (or openrouter for gateway routing)';
+  if (m.includes('minimax')) return 'minimax';
+  if (m.includes('mistral') || m.includes('llama')) return 'openrouter';
+  if (m.startsWith('openai/') || m.startsWith('anthropic/')) return 'openrouter';
+  return null;
+}
+
+function pickProvider(providerName: ProviderName, modelName: string, apiKey: string | null): LLMProvider {
+  if (!apiKey) {
+    throw missingKeyError(providerName, modelName);
+  }
+  let provider: LLMProvider;
+  switch (providerName) {
+    case 'minimax':
+      provider = new MiniMaxProvider({ apiKey });
+      break;
+    case 'openai':
+      provider = new OpenAIChatProvider({ apiKey });
+      break;
+    case 'anthropic':
+      provider = new AnthropicProvider({ apiKey });
+      break;
+    case 'openrouter':
+      provider = new OpenRouterProvider({ apiKey });
+      break;
+  }
+  if (!provider.supports(modelName)) {
+    const available = provider.models.join(', ');
+    const suggestion = suggestProviderForModel(modelName);
+    throw new Error(
+      `Provider '${providerName}' does not support model '${modelName}'. ` +
+        `Supported models for ${providerName}: ${available}.` +
+        (suggestion ? ` Hint: model '${modelName}' looks like it belongs to ${suggestion}.` : ''),
+    );
+  }
+  return provider;
+}
+
+function buildRuntimePricing(apiKey: string | null): PricingResolver {
+  if (!apiKey) return zeroPricing;
+  return new CompositePricingResolver([
+    new MiniMaxPricingResolver(),
+    new OpenRouterPricingResolver({ apiKey }),
+    zeroPricing,
+  ]);
+}
+
+function asMicroPricer(resolver: PricingResolver): MicroUsdcPricer {
+  return {
+    resolveCostMicroUsdc: (model, usage) => resolver.resolveCostMicroUsdc(model, usage),
+  };
+}
+
+/**
+ * Stand-in for the local provider on the marketplace execution path.
+ *
+ * `pickProvider` throws when there is no API key, which is correct for a local
+ * run — but the marketplace path has no provider key by design, because the
+ * server holds it. It also must not fall back to a mock: that would let a
+ * wiring mistake pass silently and post invented findings as if a model had
+ * produced them. Every call throws instead.
+ */
+function marketplaceOnlyProvider(providerName: string, modelName: string): LLMProvider {
+  const refuse = (): never => {
+    throw new Error(
+      `internal error: the marketplace execution path tried to call the local ` +
+      `${providerName} provider. No pipeline stage should run locally when ` +
+      `AGENTSMARKET_PRIVATE_KEY is set.`,
+    );
+  };
+  return {
+    name: providerName,
+    models: [modelName],
+    simpleModel: modelName,
+    complexModel: modelName,
+    supports: () => true,
+    generateText: refuse,
+    generateJson: refuse,
+  };
+}
+
+/**
+ * Where this run happens.
+ *
+ * The same `decideExecutionMode` the run loop uses, over the same keys, so the
+ * deps can never claim "local" for a run the loop then executes on the
+ * marketplace. `null` means undecidable — no local capability either.
+ */
+export function localRunSelected(params: ActionParams): boolean {
+  const decision = decideExecutionMode({
+    marketplaceKey: params.inputs.agent_key,
+    providerKey: resolveApiKeyForProvider(params.inputs.api_key, params.inputs.primary_provider),
+    mock: params.inputs.mock,
+  });
+  return decision.mode === 'local';
+}
+
+export async function buildExecutorDeps(params: ActionParams): Promise<StageExecutorDeps> {
+  const apiKey = params.inputs.api_key;
+  const primaryProviderName = params.inputs.primary_provider;
+  const primaryModel = params.inputs.primary_model;
+  const isLocal = localRunSelected(params);
+
+  const primary: LLMProvider = params.inputs.mock
+    ? new MockProvider()
+    : apiKey
+      ? pickProvider(primaryProviderName, primaryModel, apiKey)
+      : params.inputs.agent_key
+        ? marketplaceOnlyProvider(primaryProviderName, primaryModel)
+        : pickProvider(primaryProviderName, primaryModel, apiKey);
+
+  let effectiveProvider: LLMProvider = primary;
+  let fallbackProvider: LLMProvider | null = null;
+  if (!params.inputs.mock && params.inputs.fallback_provider) {
+    const fallbackName = params.inputs.fallback_provider;
+    const fallbackModel = params.inputs.fallback_model;
+    const fallbackKey =
+      apiKey && PROVIDER_ENV_VARS[fallbackName] === PROVIDER_ENV_VARS[primaryProviderName]
+        ? apiKey
+        : process.env[PROVIDER_ENV_VARS[fallbackName]] ?? null;
+    if (fallbackKey) {
+      try {
+        fallbackProvider = pickProvider(fallbackName, fallbackModel, fallbackKey);
+      } catch (err) {
+        // A fallback that does not exist must SAY so. The error used to be
+        // swallowed into `fallback = null`, so the run had no fallback and no
+        // message — the pipeline simply died on the primary's error, and the
+        // configuration mistake was invisible.
+        console.warn(
+          `[fallback] disabled: ${String((err as Error)?.message ?? err).replace(/\s+/g, ' ')}`,
+        );
+      }
+      const runtimePricing = buildRuntimePricing(apiKey);
+      effectiveProvider = new FallbackProvider(primary, fallbackProvider, {
+        hasFallback: true,
+        fallbackOnError: params.inputs.fallback_on_error,
+        pricing: asMicroPricer(runtimePricing),
+      });
+    }
+  }
+
+  const provider = effectiveProvider;
+  // The registry must know BOTH providers by their own names: the wrapper
+  // answers to the primary's name, and a stage that names the fallback
+  // provider ('provider: ${input.provider}' = openai) has to find it. A
+  // registry of one wrapper was why every spec that names its provider died
+  // with "Available providers: fallback".
+  const registry = new LLMProviderRegistry([
+    provider,
+    ...(fallbackProvider && fallbackProvider.name !== provider.name ? [fallbackProvider] : []),
+  ]);
+
+  const pricing = buildRuntimePricing(apiKey);
+
+  const deps: StageExecutorDeps & { context_mode: ContextMode } = {
+    provider,
+    registry,
+    pricing,
+    // A mock run calls the mock, whatever the stage declares. A stage that
+    // names a provider is resolved against the registry, and the registry
+    // holds only 'mock' — so a mock run of a real spec died with "Provider
+    // 'minimax' is not registered. Available providers: mock". The CLI does
+    // the same for its --mock.
+    forceMock: params.inputs.mock,
+    modelResolver: createModelResolver({ agentDefault: primaryModel }),
+    fetchSkill: async (skillId: string) => {
+      // Tool skills are runtime-native (real HTTP, no LLM) and have no row in
+      // the marketplace. The runtime fetches the skill BEFORE it can check
+      // whether it is a tool, so without this short-circuit every tool stage
+      // died as "references missing skill" — the same trap the CLI and the
+      // server had already closed.
+      if (isToolSkill(skillId)) {
+        return {
+          id: skillId,
+          name: skillId,
+          version: '1.0.0',
+          full_md: '',
+          description: `Tool skill (runtime-native, no LLM): ${skillId}`,
+          preferred_model: 'MiniMax-M3',
+          is_private: 0,
+          granted_to: '[]',
+        };
+      }
+      return null;
+    },
+    // A local run has no grant store, so the allowlist comes from the
+    // runner's own environment — where the server takes it from the buyer's
+    // grant. Only the allowlist travels: a tool stage may hold a policy and
+    // never a credential, and that rule is the runtime's on every host.
+    grantedSecrets: { [HTTP_ALLOWED_HOSTS]: process.env[HTTP_ALLOWED_HOSTS] ?? '' },
+    getCurrentAgentId: () => '0xaction-runner',
+    getPipelineAuthorId: () => '0xaction-runner',
+    // A local run really is local: working_dir is honoured and `shell:` stages
+    // have a runner. The marketplace path keeps none of that — the server
+    // executes, and refuses shell itself.
+    isLocal,
+    ...(isLocal ? { shellExecutor: new NodeShellExecutor() } : {}),
+    context_mode: params.inputs.context_mode,
+  };
+  return deps;
+}
