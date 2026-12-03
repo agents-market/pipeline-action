@@ -1,5 +1,17 @@
 # Changelog — `@agentsmarket/pipeline-action`
 
+## [0.5.0](https://github.com/agents-market/main/compare/pipeline-action-v0.4.15...pipeline-action-v0.5.0) (2026-12-02)
+
+
+### Features
+
+* **pipeline:** a tool stage works on every host, and the server path is tested ([1cef940](https://github.com/agents-market/main/commit/1cef9408acc94ee6e20536a0a9b5a987c6346891))
+
+
+### Bug Fixes
+
+* **action:** write the action outputs as they are, not escaped ([084fc93](https://github.com/agents-market/main/commit/084fc932c50108d2f514ed7d630526fd2b752a9a))
+
 ## [0.4.15](https://github.com/agents-market/main/compare/pipeline-action-v0.4.14...pipeline-action-v0.4.15) (2026-11-30)
 
 

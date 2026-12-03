@@ -966,14 +966,16 @@ function resolveServerSlug(explicit, specName) {
  * key), the primary is used directly — `buildExecutorDeps` returns the
  * same shape v0.3.x consumers expect.
  *
- * fetchSkill returns null: marketplace-fetched skills ship in R12.2-R12.4.
+ * fetchSkill returns null for marketplace skills: they ship in R12.2-R12.4.
  * Pipelines that depend on `uses:` stages will surface "skill not found" errors
  * verbatim in $GITHUB_STEP_SUMMARY so users can identify missing pieces.
+ * Tool skills are the exception — they have no marketplace row and the handler
+ * is in this runner, so they are answered here.
  */
 Object.defineProperty(exports, "__esModule", ({ value: true }));
 exports.localRunSelected = localRunSelected;
 exports.buildExecutorDeps = buildExecutorDeps;
-const pipeline_runtime_1 = __nccwpck_require__(749);
+const pipeline_runtime_1 = __nccwpck_require__(838);
 const inputs_js_1 = __nccwpck_require__(601);
 const execution_mode_js_1 = __nccwpck_require__(2);
 const fallback_js_1 = __nccwpck_require__(122);
@@ -1211,7 +1213,31 @@ async function buildExecutorDeps(params) {
         // the same for its --mock.
         forceMock: params.inputs.mock,
         modelResolver: (0, pipeline_runtime_1.createModelResolver)({ agentDefault: primaryModel }),
-        fetchSkill: async () => null,
+        fetchSkill: async (skillId) => {
+            // Tool skills are runtime-native (real HTTP, no LLM) and have no row in
+            // the marketplace. The runtime fetches the skill BEFORE it can check
+            // whether it is a tool, so without this short-circuit every tool stage
+            // died as "references missing skill" — the same trap the CLI and the
+            // server had already closed.
+            if ((0, pipeline_runtime_1.isToolSkill)(skillId)) {
+                return {
+                    id: skillId,
+                    name: skillId,
+                    version: '1.0.0',
+                    full_md: '',
+                    description: `Tool skill (runtime-native, no LLM): ${skillId}`,
+                    preferred_model: 'MiniMax-M3',
+                    is_private: 0,
+                    granted_to: '[]',
+                };
+            }
+            return null;
+        },
+        // A local run has no grant store, so the allowlist comes from the
+        // runner's own environment — where the server takes it from the buyer's
+        // grant. Only the allowlist travels: a tool stage may hold a policy and
+        // never a credential, and that rule is the runtime's on every host.
+        grantedSecrets: { [pipeline_runtime_1.HTTP_ALLOWED_HOSTS]: process.env[pipeline_runtime_1.HTTP_ALLOWED_HOSTS] ?? '' },
         getCurrentAgentId: () => '0xaction-runner',
         getPipelineAuthorId: () => '0xaction-runner',
         // A local run really is local: working_dir is honoured and `shell:` stages
@@ -3425,7 +3451,7 @@ async function withRetry(fn, opts = {}) {
 Object.defineProperty(exports, "__esModule", ({ value: true }));
 exports.ACTION_VERSION = void 0;
 exports.run = run;
-const pipeline_runtime_1 = __nccwpck_require__(749);
+const pipeline_runtime_1 = __nccwpck_require__(838);
 const streaming_js_1 = __nccwpck_require__(834);
 const inputs_js_1 = __nccwpck_require__(601);
 const retry_js_1 = __nccwpck_require__(464);
@@ -4298,8 +4324,22 @@ function writeOutput(name, value) {
     const filePath = process.env.GITHUB_OUTPUT;
     if (!filePath)
         return;
-    const safe = escape(String(value ?? ''));
-    (__nccwpck_require__(24).appendFileSync)(filePath, `${name}=${safe}\n`, 'utf8');
+    const raw = String(value ?? '');
+    // $GITHUB_OUTPUT is not a workflow-command channel: it holds one key per
+    // line, so a value with a newline in it needs the heredoc form — otherwise
+    // the second line of an LLM answer arrives as a key of its own.
+    //
+    // The escaping this used to apply (`%` → `%25`, newline → `%0A`) belongs
+    // to `::notice::` and friends, and it belongs to a different parser: the
+    // consumer got one mangled line instead of the answer.
+    if (!/[\r\n]/.test(raw)) {
+        (__nccwpck_require__(24).appendFileSync)(filePath, `${name}=${raw}\n`, 'utf8');
+        return;
+    }
+    // A random delimiter, the way the runner's own toolkit writes one: the
+    // value must not contain it, and a uuid makes that a non-issue.
+    const delimiter = `ghadelimiter_${(__nccwpck_require__(598).randomUUID)()}`;
+    (__nccwpck_require__(24).appendFileSync)(filePath, `${name}<<${delimiter}\n${raw}\n${delimiter}\n`, 'utf8');
 }
 function appendSummary(markdown) {
     const filePath = process.env.GITHUB_STEP_SUMMARY;
@@ -5463,7 +5503,7 @@ function checkMemorySyncInterval(ms, option) {
 
 /***/ }),
 
-/***/ 749:
+/***/ 838:
 /***/ ((__unused_webpack___webpack_module__, __webpack_exports__, __nccwpck_require__) => {
 
 "use strict";
@@ -5488,6 +5528,7 @@ __nccwpck_require__.d(__webpack_exports__, {
   DEFAULT_OUTPUT_DELIVERY: () => (/* reexport */ DEFAULT_OUTPUT_DELIVERY),
   DEFAULT_OUTPUT_EXPIRES_IN: () => (/* reexport */ DEFAULT_OUTPUT_EXPIRES_IN),
   DEFAULT_OUTPUT_FORMAT: () => (/* reexport */ DEFAULT_OUTPUT_FORMAT),
+  DEFAULT_QUALITY_FIELD: () => (/* reexport */ DEFAULT_QUALITY_FIELD),
   DEFAULT_RETRY: () => (/* reexport */ DEFAULT_RETRY),
   DEFAULT_RETRYABLE_STATUSES: () => (/* reexport */ DEFAULT_RETRYABLE_STATUSES),
   FallbackProvider: () => (/* reexport */ FallbackProvider),
@@ -5527,6 +5568,8 @@ __nccwpck_require__.d(__webpack_exports__, {
   ProviderMismatchError: () => (/* reexport */ ProviderMismatchError),
   ProviderModelMismatchError: () => (/* reexport */ ProviderModelMismatchError),
   ProviderSpecNotFoundError: () => (/* reexport */ ProviderSpecNotFoundError),
+  QualitySpecError: () => (/* reexport */ QualitySpecError),
+  QualityThresholdNotMetError: () => (/* reexport */ QualityThresholdNotMetError),
   R2CheckpointStorage: () => (/* reexport */ R2CheckpointStorage),
   R2MemoryStore: () => (/* reexport */ R2MemoryStore),
   R6_PROVIDER_REQUIRED: () => (/* reexport */ R6_PROVIDER_REQUIRED),
@@ -5582,6 +5625,7 @@ __nccwpck_require__.d(__webpack_exports__, {
   discoverTestFiles: () => (/* reexport */ discoverTestFiles),
   evaluateComparison: () => (/* reexport */ evaluateComparison),
   evaluateExitExpression: () => (/* reexport */ evaluateExitExpression),
+  evaluateStageQuality: () => (/* reexport */ evaluateStageQuality),
   evaluateWhen: () => (/* reexport */ evaluateWhen),
   executeLoop: () => (/* reexport */ executeLoop),
   executeStage: () => (/* reexport */ executeStage),
@@ -5621,16 +5665,19 @@ __nccwpck_require__.d(__webpack_exports__, {
   mockStageAnswer: () => (/* reexport */ mockStageAnswer),
   mockValueForField: () => (/* reexport */ mockValueForField),
   mockValueForSchema: () => (/* reexport */ mockValueForSchema),
+  normaliseStageCondition: () => (/* reexport */ normaliseStageCondition),
   normalizePipelineLimits: () => (/* reexport */ normalizePipelineLimits),
   normalizeShellStage: () => (/* reexport */ normalizeShellStage),
   parseComparison: () => (/* reexport */ parseComparison),
   parseExitExpression: () => (/* reexport */ parseExitExpression),
   parseMediaUrl: () => (/* reexport */ parseMediaUrl),
+  parseStageQuality: () => (/* reexport */ parseStageQuality),
   parseTestSpec: () => (/* reexport */ parseTestSpec),
   parseUsesEntry: () => (/* reexport */ parseUsesEntry),
   parseUsesList: () => (/* reexport */ parseUsesList),
   parseVariableSpec: () => (/* reexport */ parseVariableSpec),
   parseWhenLiteral: () => (/* reexport */ parseWhenLiteral),
+  readNumericField: () => (/* reexport */ readNumericField),
   redact: () => (/* reexport */ redact),
   renderCoverageText: () => (/* reexport */ renderCoverageText),
   renderJson: () => (/* reexport */ renderJson),
@@ -9388,7 +9435,7 @@ function addRequestID(value, response) {
 //# sourceMappingURL=parse.mjs.map
 ;// CONCATENATED MODULE: ../../node_modules/openai/version.mjs
 /** Version of the installed OpenAI SDK package. */
-const VERSION = '7.62.0'; // x-release-please-version
+const VERSION = '7.65.0'; // x-release-please-version
 //# sourceMappingURL=version.mjs.map
 ;// CONCATENATED MODULE: ../../node_modules/openai/internal/detect-platform.mjs
 
@@ -25413,9 +25460,9 @@ class Sessions extends APIResource {
         })));
     }
     /**
-     * Updates session tools, metadata, model, reasoning effort, service tier, or the
-     * default prompt cache lifetime. Model settings apply to subsequent turns. Omitted
-     * fields are unchanged. See
+     * Updates session tools, vaults, metadata, model, reasoning effort, service tier,
+     * or the default prompt cache lifetime. Model settings apply to subsequent turns.
+     * Omitted fields are unchanged. See
      * [managing sessions](https://developers.openai.com/api/docs/guides/agents-api/sessions/manage).
      *
      * @example
@@ -25600,7 +25647,10 @@ class Credentials extends APIResource {
      * const credential =
      *   await client.beta.agents.vaults.credentials.update(
      *     'credential_id',
-     *     { vault_id: 'vault_id', metadata: {} },
+     *     {
+     *       vault_id: 'vault_id',
+     *       metadata: { environment: 'staging' },
+     *     },
      *   );
      * ```
      */
@@ -29494,7 +29544,7 @@ class Permissions extends APIResource {
      * ```ts
      * // Automatically fetches more pages as needed.
      * for await (const permissionCreateResponse of client.fineTuning.checkpoints.permissions.create(
-     *   'ft:gpt-4o-mini-2024-07-18:org:weather:B7R9VjQd',
+     *   'ft:gpt-4.1-mini-2025-04-14:org:weather:B7R9VjQd',
      *   { project_ids: ['string'] },
      * )) {
      *   // ...
@@ -29549,7 +29599,7 @@ class Permissions extends APIResource {
      *     'cp_zc4Q7MP6XxulcVzj4MZdwsAB',
      *     {
      *       fine_tuned_model_checkpoint:
-     *         'ft:gpt-4o-mini-2024-07-18:org:weather:B7R9VjQd',
+     *         'ft:gpt-4.1-mini-2025-04-14:org:weather:B7R9VjQd',
      *     },
      *   );
      * ```
@@ -29739,7 +29789,7 @@ class Jobs extends APIResource {
      * @example
      * ```ts
      * const fineTuningJob = await client.fineTuning.jobs.create({
-     *   model: 'gpt-4o-mini',
+     *   model: 'gpt-4.1-mini-2025-04-14',
      *   training_file: 'file-abc123',
      * });
      * ```
@@ -67374,7 +67424,13 @@ class RetryAttemptError extends Error {
  *       - "stages.x.outputs.severity == 'P1'"
  *
  * Supported operators: ==, !=, <, >, <=, >=, in, not in. Anything else
- * rejected at validator time.
+ * rejected at validator time. A bare boolean is a condition of its own:
+ * `run_if: false` says the stage does not run.
+ *
+ * ONE GATE PER STAGE: `run_if` (the spelling the v0.3 ADR used) and `when`
+ * are the same predicate, so `normaliseStageCondition` folds `run_if` into
+ * `when` and everything downstream — the composition rewrite, the
+ * checkpoint, the skip — reads one field.
  *
  * DAG semantics: when-missed stages are SKIPPED at execution time. They
  * produce null outputs. The DAG topology itself is static — branch
@@ -67383,11 +67439,19 @@ class RetryAttemptError extends Error {
 class WhenParseError extends Error {
     expression;
     reason;
-    constructor(expression, reason) {
-        super(`Invalid when expression: '${expression}' — ${reason}`);
+    /** The field the author wrote the condition in: `when` or `run_if`. */
+    field;
+    /** The stage the condition belongs to, when the runtime knows it. */
+    stageId;
+    constructor(expression, reason, field = 'when', stageId) {
+        super(stageId
+            ? `Invalid ${field} expression in stage '${stageId}': '${expression}' — ${reason}`
+            : `Invalid ${field} expression: '${expression}' — ${reason}`);
         this.name = 'WHEN_PARSE_ERROR';
         this.expression = expression;
         this.reason = reason;
+        this.field = field;
+        this.stageId = stageId;
     }
 }
 const WHEN_OP_PATTERN = /^(.*?)\s*(==|!=|>=|<=|>|<|\bnot\s+in\b|\bin\b)\s*(.*)$/;
@@ -67460,6 +67524,10 @@ function evaluateMembership(parsed, resolve) {
     return parsed.op === 'in' ? contains : !contains;
 }
 function evaluateWhen(condition, resolve) {
+    // A bare boolean is the condition itself: `run_if: false` says the stage
+    // does not run. It is the one shape a comparison cannot express.
+    if (typeof condition === 'boolean')
+        return condition;
     if (typeof condition === 'string') {
         const parsed = parseComparison(condition);
         if (!parsed) {
@@ -67487,6 +67555,8 @@ function shouldSkipStage(condition, resolve) {
  * execute evaluation — just structural soundness.
  */
 function validateWhenShape(condition) {
+    if (typeof condition === 'boolean')
+        return null;
     if (typeof condition === 'string') {
         const parsed = parseComparison(condition);
         if (!parsed) {
@@ -67495,13 +67565,13 @@ function validateWhenShape(condition) {
         return null;
     }
     if (typeof condition !== 'object' || condition === null || Array.isArray(condition)) {
-        return 'when must be a string or object with all/any array';
+        return 'when must be a string, a boolean, or an object with all/any array';
     }
     const w = condition;
     if (Array.isArray(w.all)) {
         for (const c of w.all) {
-            if (typeof c !== 'string')
-                return 'when.all entries must be strings';
+            if (typeof c !== 'string' && typeof c !== 'boolean')
+                return 'when.all entries must be strings or booleans';
             const err = validateWhenShape(c);
             if (err)
                 return err;
@@ -67510,8 +67580,8 @@ function validateWhenShape(condition) {
     }
     if (Array.isArray(w.any)) {
         for (const c of w.any) {
-            if (typeof c !== 'string')
-                return 'when.any entries must be strings';
+            if (typeof c !== 'string' && typeof c !== 'boolean')
+                return 'when.any entries must be strings or booleans';
             const err = validateWhenShape(c);
             if (err)
                 return err;
@@ -67519,6 +67589,30 @@ function validateWhenShape(condition) {
         return null;
     }
     return 'when object must have all or any array';
+}
+/**
+ * One gate per stage.
+ *
+ * `run_if` is the spelling the v0.3 ADR used ("run this stage if"); `when`
+ * is the one the platform enforces ("continue with this stage"). They are the
+ * same predicate — the stage runs when the condition holds — so the runtime
+ * keeps ONE field and folds `run_if` into it. A stage that carries both gets
+ * both gates: all of them must hold.
+ *
+ * The author's own spelling is left on the stage (`run_if` stays a key), so
+ * the error a broken condition produces can name the field the author wrote
+ * instead of the field the runtime reads.
+ */
+function normaliseStageCondition(stage) {
+    const src = stage;
+    const runIf = src.run_if;
+    if (runIf === undefined || runIf === null)
+        return stage;
+    const when = src.when;
+    const combined = when === undefined || when === null
+        ? runIf
+        : { all: [when, runIf] };
+    return { ...stage, when: combined };
 }
 
 ;// CONCATENATED MODULE: ../pipeline-runtime/dist/streaming-events.js
@@ -67824,6 +67918,7 @@ function groupIndependentStages(stages) {
  * server endpoint accepts any pipeline.yaml; composition just normalizes local
  * refs for the executor).
  */
+
 const COMPOSITION_USES_PREFIX = 'pipeline:';
 const MAX_COMPOSITION_DEPTH = 4;
 function tryParsePipelineUses(uses) {
@@ -67984,7 +68079,12 @@ async function expandComposition(stages, fetcher, depth = 0, options = {}) {
         throw new CompositionDepthError(depth, maxDepth);
     }
     const expanded = [];
-    for (const stage of stages) {
+    for (const raw of stages) {
+        // One gate per stage: `run_if` becomes `when` before anything is
+        // inlined, so the parent's gate is inherited by the child's stages and
+        // the child's own gate is rewritten with the child's own references —
+        // whichever spelling each of them used.
+        const stage = normaliseStageCondition(raw);
         if (typeof stage.uses === 'string') {
             const ref = tryParsePipelineUses(stage.uses);
             if (ref) {
@@ -68321,6 +68421,7 @@ function buildCheckpoint(args) {
         inputs: args.inputs,
         completed: args.completed,
         pending: args.pending,
+        ...(args.counters ? { counters: args.counters } : {}),
     };
 }
 function restoreFromCheckpoint(checkpoint) {
@@ -68362,8 +68463,8 @@ function restoreFromCheckpoint(checkpoint) {
  * Cost of a stage is always based on the resolved model, regardless of who declared it.
  */
 /**
- * The stage fields the runtime reads, plus `run_if`, which the CLI
- * validator still checks although the runtime no longer acts on it.
+ * The stage fields the runtime reads, plus `run_if` — the other spelling of
+ * `when`, folded into it before the run starts.
  *
  * It is a list of names, not a schema: the runtime ignores an unknown
  * field rather than refusing the spec, so a spec that carries one is
@@ -68398,6 +68499,7 @@ const STAGE_FIELDS = [
     'loop',
     'when',
     'run_if',
+    'quality',
     'depends_on',
     'requires',
     'needs',
@@ -69785,6 +69887,12 @@ function normalizePipelineLimits(raw) {
     const timeout = Number(src.timeout_seconds);
     if (Number.isFinite(timeout) && timeout > 0)
         out.timeout_seconds = timeout;
+    const maxStages = Number(src.max_stages);
+    if (Number.isInteger(maxStages) && maxStages > 0)
+        out.max_stages = maxStages;
+    const maxModelCalls = Number(src.max_model_calls);
+    if (Number.isInteger(maxModelCalls) && maxModelCalls > 0)
+        out.max_model_calls = maxModelCalls;
     return Object.keys(out).length > 0 ? out : undefined;
 }
 
@@ -71321,6 +71429,169 @@ function isOutputValidationMode(value) {
     return value === 'none' || value === 'single' || value === 'loop';
 }
 
+;// CONCATENATED MODULE: ../pipeline-runtime/dist/quality.js
+/**
+ * The quality promise of a stage — enforced, not decorative (issue #199).
+ *
+ * `quality:` was parsed by the validator and read by nobody: a stage that
+ * promised a score got no check, and the run said `completed` with a number
+ * nobody looked at. The contract page said so out loud.
+ *
+ * The runtime now judges the promise. The block lives on the stage, because
+ * the promise is about that stage's own output:
+ *
+ *   stages:
+ *     - id: review
+ *       quality:
+ *         min_score: 0.8   # required, 0..1
+ *         field: score     # optional, default 'score'
+ *
+ * The named field is read from the stage's output and compared with the
+ * threshold. A promise that is not kept ends the run — and the error names
+ * the stage, the field, the threshold and the value, so nobody has to guess
+ * which number was too small.
+ *
+ * This is NOT `output_schema`. The schema checks the FORM of the output
+ * ("there is a field called score, and it is a number"); the threshold checks
+ * its VALUE ("the score is at least 0.8"). A stage can have both: the
+ * schema says the field is there, the threshold says it is big enough.
+ */
+/** The field the score is read from when the stage does not name one. */
+const DEFAULT_QUALITY_FIELD = 'score';
+/**
+ * The block cannot be read: a key nobody knows, a threshold outside 0..1, a
+ * field that is not a name.
+ *
+ * A typo is not a shrug — `min_scor` would leave the stage unchecked, which
+ * is the silence this block exists to end. The error names the stage and the
+ * key, so the author can see which promise went unread.
+ */
+class QualitySpecError extends Error {
+    stageId;
+    /** The key of the block that was wrong, when the wrongness is a key. */
+    key;
+    code = 'INVALID_QUALITY';
+    constructor(stageId, message, key) {
+        super(`stage '${stageId}': ${message}`);
+        this.name = 'INVALID_QUALITY';
+        this.stageId = stageId;
+        if (key !== undefined)
+            this.key = key;
+    }
+}
+/**
+ * The promise was not kept. The run ends — a stage that promised a score
+ * and produced a smaller one has failed, whatever it says about itself.
+ */
+class QualityThresholdNotMetError extends Error {
+    stageId;
+    /** The field the score was read from. */
+    field;
+    /** The threshold the stage promised. */
+    threshold;
+    /** The score the stage produced — null when the field was not a number. */
+    actual;
+    code = 'QUALITY_THRESHOLD_NOT_MET';
+    constructor(stageId, field, threshold, actual) {
+        const detail = actual === null
+            ? `${field} is missing or not a number (min_score ${threshold})`
+            : `${field} ${actual} < ${threshold}`;
+        super(`quality threshold not met: ${detail} at stage '${stageId}'`);
+        this.name = 'QUALITY_THRESHOLD_NOT_MET';
+        this.stageId = stageId;
+        this.field = field;
+        this.threshold = threshold;
+        this.actual = actual;
+    }
+}
+/**
+ * The promise as the spec states it, or null when the stage states none.
+ *
+ * An unknown key is an error, not a shrug: `min_scor` is a typo that would
+ * otherwise leave the stage unchecked — the same silence the issue is about.
+ */
+function parseStageQuality(raw, stageId) {
+    if (raw === undefined || raw === null)
+        return null;
+    if (typeof raw !== 'object' || Array.isArray(raw)) {
+        throw new QualitySpecError(stageId, 'quality must be an object with min_score');
+    }
+    const block = raw;
+    for (const key of Object.keys(block)) {
+        if (key !== 'min_score' && key !== 'field') {
+            throw new QualitySpecError(stageId, `unknown key '${key}' in quality (known keys: min_score, field)`, key);
+        }
+    }
+    const minScore = block['min_score'];
+    if (typeof minScore !== 'number' || !Number.isFinite(minScore) || minScore < 0 || minScore > 1) {
+        throw new QualitySpecError(stageId, 'quality.min_score must be a number between 0 and 1', 'min_score');
+    }
+    const field = block['field'] ?? DEFAULT_QUALITY_FIELD;
+    if (typeof field !== 'string' || field.length === 0) {
+        throw new QualitySpecError(stageId, 'quality.field must be a non-empty string', 'field');
+    }
+    return { min_score: minScore, field };
+}
+/**
+ * The number at a dotted path of a parsed JSON value, or null.
+ *
+ * `score` is a key; `verdict.score` walks into an object; `items.0.score`
+ * walks into an array. A path that does not resolve is null — the promise
+ * could not be judged, which is not the same as being kept.
+ */
+function readNumericField(value, path) {
+    const steps = path.replace(/^\$\.?/, '').split('.');
+    let current = value;
+    for (const step of steps) {
+        if (!step)
+            continue;
+        if (Array.isArray(current)) {
+            const index = Number(step);
+            if (!Number.isInteger(index))
+                return null;
+            current = current[index];
+            continue;
+        }
+        if (typeof current !== 'object' || current === null)
+            return null;
+        current = current[step];
+    }
+    if (typeof current === 'number' && Number.isFinite(current))
+        return current;
+    // Models answer with "0.82" as often as with 0.82 — a numeric string is a
+    // number the model wrote with quotes around it.
+    if (typeof current === 'string' && current.trim() !== '') {
+        const parsed = Number(current);
+        if (Number.isFinite(parsed))
+            return parsed;
+    }
+    return null;
+}
+/**
+ * Judge the promise against the stage's output.
+ *
+ * Throws `QualityThresholdNotMetError` when the score is below the
+ * threshold, or when it could not be read at all: a stage that promises
+ * "the score is at least 0.8" and answers with prose has not kept the
+ * promise, and a silent pass would be the lie this issue is about.
+ */
+function evaluateStageQuality(quality, output, stageId, parseJson) {
+    let parsed;
+    try {
+        parsed = parseJson(output);
+    }
+    catch {
+        throw new QualityThresholdNotMetError(stageId, quality.field, quality.min_score, null);
+    }
+    const actual = readNumericField(parsed, quality.field);
+    if (actual === null) {
+        throw new QualityThresholdNotMetError(stageId, quality.field, quality.min_score, null);
+    }
+    if (actual < quality.min_score) {
+        throw new QualityThresholdNotMetError(stageId, quality.field, quality.min_score, actual);
+    }
+}
+
 ;// CONCATENATED MODULE: ../pipeline-runtime/dist/shell-stage.js
 /**
  * P4 — Shell stages (CLI-only).
@@ -71610,6 +71881,7 @@ var external_node_crypto_ = __nccwpck_require__(598);
 
 
 
+
 /**
  * The secrets THIS stage declared, resolved out of the run's grants.
  *
@@ -71780,7 +72052,7 @@ function resolvePromptRefs(value, inputs, previousOutputs, onWarning) {
     }
     return value;
 }
-function makeWhenResolve(inputs, outputs) {
+function makeWhenResolve(inputs, outputs, knownStageIds) {
     // The stage id may carry dots: a composed child's stage is named
     // `<parentStage>.<childStage>`, and its `when:` must still resolve after
     // the inlining. The id group is lazy so that `stages.a.outputs.b` reads as
@@ -71801,6 +72073,14 @@ function makeWhenResolve(inputs, outputs) {
                 if (field)
                     return extractOutputField(whole, field) ?? whole;
                 return whole;
+            }
+            // A stage the pipeline does not have is a typo, not an empty value.
+            // Resolving it to '' made every comparison against it quietly wrong:
+            // `!= 'x'` was true (the stage ran), `== 'x'` was false (the stage
+            // did not). The author was told nothing. When the pipeline's stage ids
+            // are known, a name that is not among them ends the run here.
+            if (knownStageIds && !knownStageIds.has(stageId)) {
+                throw new WhenParseError(trimmed, `unknown stage '${stageId}' — the pipeline has no stage by that name`);
             }
             return '';
         }
@@ -72062,22 +72342,30 @@ async function priceStageCost(deps, stageId, model, usage) {
         return 0;
     }
 }
-async function invokeSkill(skill, input, previousContext, skillLabel, provider, retry, retryCtx, outputFormat, maxTokens) {
+async function invokeSkill(skill, input, previousContext, skillLabel, provider, retry, retryCtx, outputFormat, maxTokens, 
+/**
+ * Called before every attempt at the model. The run's ceiling counts the
+ * attempts, not the stages: a call that was retried was paid for twice.
+ */
+onModelCall) {
     const t0 = Date.now();
     const inputStr = JSON.stringify(input ?? {}, null, 2);
     const fullMd = skill.full_md ?? '';
     const description = skill.description ?? '';
     const composedPrompt = `${previousContext}${fullMd}\n\n---\n\nInput:\n${inputStr}`;
-    const ran = await runWithRetry(() => provider.generateText(composedPrompt, {
-        system: `${skillLabel}\n${description}`,
-        complexity: 'complex',
-        // Same reasoning-budget trap as the direct stage paths: a skill invoked
-        // from a stage has no way to declare its own budget, so it inherited the
-        // hardcoded 4096 and a reasoning model could spend all of it thinking,
-        // returning no text while the stage went on to validate it as JSON.
-        maxTokens: Number.isFinite(maxTokens) ? maxTokens : 4096,
-        ...(outputFormat ? { outputFormat } : {}),
-    }), retry, retryCtx);
+    const ran = await runWithRetry(() => {
+        onModelCall?.();
+        return provider.generateText(composedPrompt, {
+            system: `${skillLabel}\n${description}`,
+            complexity: 'complex',
+            // Same reasoning-budget trap as the direct stage paths: a skill invoked
+            // from a stage has no way to declare its own budget, so it inherited the
+            // hardcoded 4096 and a reasoning model could spend all of it thinking,
+            // returning no text while the stage went on to validate it as JSON.
+            maxTokens: Number.isFinite(maxTokens) ? maxTokens : 4096,
+            ...(outputFormat ? { outputFormat } : {}),
+        });
+    }, retry, retryCtx);
     return { result: ran.value, durationMs: Date.now() - t0, attempts: ran.attempts };
 }
 function readErrorStatus(e) {
@@ -72125,6 +72413,12 @@ async function runWithRetry(op, retry, retryCtx) {
             return { value, attempts: attempt };
         }
         catch (e) {
+            // A budget that ran out is not a provider failure: it must reach the
+            // caller as itself, not as "retry exhausted" — the difference between
+            // "the model refused" and "the run is out of money" is the whole
+            // point of the error.
+            if (e instanceof PipelineLimitExceededError)
+                throw e;
             lastError = e;
             lastStatus = readErrorStatus(e);
             if (attempt >= attempts)
@@ -72209,9 +72503,14 @@ async function executeLoopStage(stage, pipeline, ctx, deps) {
         memory: null,
         runBodyStage: async (bodyStage, iteration) => {
             const bodyId = typeof bodyStage['id'] === 'string' ? bodyStage['id'] : `stage_${iteration}`;
-            const body = bodyStage;
-            // A body stage may be conditional, like any other stage.
-            if (body.when && shouldSkipStage(body.when, makeWhenResolve(ctx.inputs, { ...ctx.previousOutputs, ...bodyOutputs }))) {
+            // One gate per stage, here as everywhere: `run_if` is folded into
+            // `when` before the body stage is looked at.
+            const body = normaliseStageCondition(bodyStage);
+            // A body stage may be conditional, like any other stage. The gate is
+            // checked for being there, not for being true: `when: false` is a
+            // gate that says no.
+            if (body.when !== undefined && body.when !== null
+                && shouldSkipStage(body.when, makeWhenResolve(ctx.inputs, { ...ctx.previousOutputs, ...bodyOutputs }))) {
                 return { outputs: {}, cost_micro_usdc: 0, duration_ms: 0 };
             }
             const result = await runStageWithOutputValidation(body, pipeline, {
@@ -72221,6 +72520,13 @@ async function executeLoopStage(stage, pipeline, ctx, deps) {
                 // run's output map is what the receipt hashes.
                 previousOutputs: { ...ctx.previousOutputs, ...bodyOutputs },
             }, deps);
+            // A body stage may promise that its own output is good enough, and the
+            // promise is judged here as everywhere else. A dry run does not judge
+            // it: a mock answer is a placeholder, not an output.
+            const bodyQuality = parseStageQuality(body.quality, bodyId);
+            if (bodyQuality && !deps.forceMock) {
+                evaluateStageQuality(bodyQuality, result.output, bodyId, parseJsonLenient);
+            }
             usage.inputTokens += result.usage.inputTokens;
             usage.outputTokens += result.usage.outputTokens;
             nestedCalls.push(...result.nestedCalls);
@@ -72476,7 +72782,10 @@ correctionHint) {
                     env: toolStageEnv(stage, deps.grantedSecrets),
                 }, deps.toolSkills);
                 const toolDurationMs = Date.now() - toolT0;
-                await deps.onLlmResponse?.(`${stage.id}:${use.id}`, toolResult.text, 'tool');
+                // A tool stage calls a connector, not a model: its cost is zero, and
+                // saying so is better than letting the listener estimate model prices
+                // out of the tool's output text (issue #220).
+                await deps.onLlmResponse?.(`${stage.id}:${use.id}`, toolResult.text, 'tool', 0);
                 lastResult = {
                     text: toolResult.text,
                     usage: toolResult.usage,
@@ -72490,8 +72799,13 @@ correctionHint) {
                 });
                 continue;
             }
-            const { result, durationMs } = await invokeSkill(skill, resolvedInput, previousContext, label, stageProvider, stage.retry, retryCtx, stage.output_format, stage.maxTokens);
-            await deps.onLlmResponse?.(`${stage.id}:${use.id}`, result.text, skillModel);
+            const { result, durationMs } = await invokeSkill(skill, resolvedInput, previousContext, label, stageProvider, stage.retry, retryCtx, stage.output_format, stage.maxTokens, 
+            // Every attempt is a call the buyer paid for — the ceiling counts them.
+            () => deps.onModelCall?.());
+            // The price is known BEFORE the hook fires, so the hook can be told the
+            // truth instead of estimating it from the text (issue #220).
+            const skillCost = await priceStageCost(deps, use.id, skillModel, result.usage);
+            await deps.onLlmResponse?.(`${stage.id}:${use.id}`, result.text, skillModel, skillCost);
             lastResult = result;
             chainedInput = { input_from_previous_skill: result.text };
             nestedCalls.push({
@@ -72500,7 +72814,6 @@ correctionHint) {
                 duration_ms: durationMs,
                 ok: true,
             });
-            const skillCost = await priceStageCost(deps, use.id, skillModel, result.usage);
             totalCost += skillCost;
             totalUsage = {
                 inputTokens: totalUsage.inputTokens + result.usage.inputTokens,
@@ -72554,34 +72867,11 @@ correctionHint) {
     const resolvedPromptMessages = isMultimodal
         ? resolvePromptRefs(rawPrompt, ctx.inputs, ctx.previousOutputs)
         : null;
-    const ran = await runWithRetry(() => isMultimodal
-        ? stageProvider.generateText('', {
-            model,
-            system: resolvedSystem,
-            complexity: stage.model?.includes('M3') || stage.model?.includes('opus') ? 'complex' : 'simple',
-            maxTokens: resolveMaxTokens(stage),
-            ...stageModelParams(stage),
-            fields: stage.fields,
-            outputFormat: stage.output_format,
-            outputSchema: stage.output_schema,
-            messages: correctionHint
-                ? [
-                    ...(ctxPrefix.length > 0 ? [{ role: 'user', content: ctxPrefix }] : []),
-                    { role: 'user', content: correctionHint },
-                    ...(resolvedPromptMessages ?? []),
-                ]
-                : ctxPrefix.length > 0
-                    ? [
-                        { role: 'user', content: ctxPrefix },
-                        ...(resolvedPromptMessages ?? []),
-                    ]
-                    : (resolvedPromptMessages ?? []),
-        })
-        : (() => {
-            const stringPrompt = typeof stage.prompt === 'string' ? stage.prompt : '';
-            const resolvedPrompt = resolvePromptRefs(stringPrompt, ctx.inputs, ctx.previousOutputs, onWarning);
-            const prompt = `${previousContext}Inputs:\n${inputsString}\n---\n\n${correctionHint ? `${correctionHint}\n\n` : ''}${resolvedPrompt}`;
-            return stageProvider.generateText(prompt, {
+    const ran = await runWithRetry(() => {
+        // Every attempt is a call the buyer paid for — the ceiling counts them.
+        deps.onModelCall?.();
+        return isMultimodal
+            ? stageProvider.generateText('', {
                 model,
                 system: resolvedSystem,
                 complexity: stage.model?.includes('M3') || stage.model?.includes('opus') ? 'complex' : 'simple',
@@ -72590,11 +72880,38 @@ correctionHint) {
                 fields: stage.fields,
                 outputFormat: stage.output_format,
                 outputSchema: stage.output_schema,
-            });
-        })(), stage.retry, retryCtx);
+                messages: correctionHint
+                    ? [
+                        ...(ctxPrefix.length > 0 ? [{ role: 'user', content: ctxPrefix }] : []),
+                        { role: 'user', content: correctionHint },
+                        ...(resolvedPromptMessages ?? []),
+                    ]
+                    : ctxPrefix.length > 0
+                        ? [
+                            { role: 'user', content: ctxPrefix },
+                            ...(resolvedPromptMessages ?? []),
+                        ]
+                        : (resolvedPromptMessages ?? []),
+            })
+            : (() => {
+                const stringPrompt = typeof stage.prompt === 'string' ? stage.prompt : '';
+                const resolvedPrompt = resolvePromptRefs(stringPrompt, ctx.inputs, ctx.previousOutputs, onWarning);
+                const prompt = `${previousContext}Inputs:\n${inputsString}\n---\n\n${correctionHint ? `${correctionHint}\n\n` : ''}${resolvedPrompt}`;
+                return stageProvider.generateText(prompt, {
+                    model,
+                    system: resolvedSystem,
+                    complexity: stage.model?.includes('M3') || stage.model?.includes('opus') ? 'complex' : 'simple',
+                    maxTokens: resolveMaxTokens(stage),
+                    ...stageModelParams(stage),
+                    fields: stage.fields,
+                    outputFormat: stage.output_format,
+                    outputSchema: stage.output_schema,
+                });
+            })();
+    }, stage.retry, retryCtx);
     const result = ran.value;
     const costMicroUsdc = await priceStageCost(deps, stage.id, model, result.usage);
-    await deps.onLlmResponse?.(stage.id, result.text, model);
+    await deps.onLlmResponse?.(stage.id, result.text, model, costMicroUsdc);
     // When output_schema is present this stage runs under
     // runStageWithOutputValidation, which performs this check inside its retry
     // loop so output_retry can recover a wrong-shaped answer. Throwing here
@@ -72642,6 +72959,10 @@ function evaluateLimits(shared, stageId) {
     if (typeof limits.timeout_seconds === 'number' && elapsedSeconds > limits.timeout_seconds) {
         return new PipelineLimitExceededError('timeout_seconds', elapsedSeconds, limits.timeout_seconds, stageId);
     }
+    const modelCalls = shared.modelCallRef.value;
+    if (typeof limits.max_model_calls === 'number' && modelCalls > limits.max_model_calls) {
+        return new PipelineLimitExceededError('max_model_calls', modelCalls, limits.max_model_calls, stageId);
+    }
     return null;
 }
 async function runOneStage(stage, shared) {
@@ -72658,13 +72979,30 @@ async function runOneStage(stage, shared) {
     }
     shared.opts.hooks?.onStageStart?.(stageId);
     shared.emit(makeStageStartedEvent(stageId));
-    if (stage.when && shouldSkipStage(stage.when, shared.whenResolve)) {
-        shared.outputs[stageId] = '';
-        shared.stageTimings.push({ id: stageId, ms: 0, costMicroUsdc: 0, model: 'skipped', skillIds: [] });
-        shared.stageProvenance[stageId] = { uses_details: [] };
-        shared.opts.hooks?.onStageComplete?.(stageId, 0, '');
-        shared.emit(makeStageSkippedEvent(stageId));
-        return { kind: 'skipped', stageId };
+    // The gate: one condition per stage, however it was spelled. `run_if` was
+    // folded into `when` before the run started, so the two are the same
+    // predicate and a stage that carries both is gated by both.
+    const gate = stage.when;
+    if (gate !== undefined && gate !== null) {
+        // The author wrote `run_if` — the error says so, not `when`.
+        const field = stage.run_if !== undefined ? 'run_if' : 'when';
+        let skip;
+        try {
+            skip = shouldSkipStage(gate, shared.whenResolve);
+        }
+        catch (e) {
+            if (e instanceof WhenParseError)
+                throw new WhenParseError(e.expression, e.reason, field, stageId);
+            throw e;
+        }
+        if (skip) {
+            shared.outputs[stageId] = '';
+            shared.stageTimings.push({ id: stageId, ms: 0, costMicroUsdc: 0, model: 'skipped', skillIds: [] });
+            shared.stageProvenance[stageId] = { uses_details: [] };
+            shared.opts.hooks?.onStageComplete?.(stageId, 0, '');
+            shared.emit(makeStageSkippedEvent(stageId));
+            return { kind: 'skipped', stageId };
+        }
     }
     const errs = validateRuntimeConstraints(stage, shared.constraints, shared.constraintCtx);
     if (errs.length > 0) {
@@ -72685,6 +73023,10 @@ async function runOneStage(stage, shared) {
     const effectiveStage = resolveStageMetaRefs(stage, shared.opts.inputs);
     const t0 = Date.now();
     try {
+        // The promise the stage makes about its own output is read BEFORE the
+        // stage runs: a block nobody can read (a typo in a key, a threshold
+        // outside 0..1) must not cost the buyer a model call.
+        const quality = parseStageQuality(stage.quality, stageId);
         const stageModel = effectiveStage.model ?? shared.opts.spec.defaults?.model ?? 'MiniMax-M3';
         const stageDeps = shared.opts.providerResolver
             ? { ...shared.opts.deps, provider: shared.opts.providerResolver(stageModel) }
@@ -72692,8 +73034,32 @@ async function runOneStage(stage, shared) {
         const stageDepsWithSink = shared.opts.eventSink
             ? { ...stageDeps, eventSink: shared.opts.eventSink }
             : stageDeps;
-        const result = await runStageWithOutputValidation(effectiveStage, shared.opts.spec, { inputs: shared.opts.inputs, previousOutputs: shared.outputs }, stageDepsWithSink);
+        // Every model call of the stage passes through here: the run counts them,
+        // and the `limits.max_model_calls` ceiling is checked before the call —
+        // not after the stage — so a loop cannot spend a whole iteration past
+        // the budget it was given.
+        const stageDepsWithCeiling = {
+            ...stageDepsWithSink,
+            onModelCall: () => {
+                const ceiling = shared.opts.spec.limits?.max_model_calls;
+                const next = shared.modelCallRef.value + 1;
+                if (ceiling !== undefined && next > ceiling) {
+                    // The call does not happen: the counter counts the calls the run
+                    // actually made, and the error says which call was refused.
+                    throw new PipelineLimitExceededError('max_model_calls', next, ceiling, stageId);
+                }
+                shared.modelCallRef.value = next;
+            },
+        };
+        const result = await runStageWithOutputValidation(effectiveStage, shared.opts.spec, { inputs: shared.opts.inputs, previousOutputs: shared.outputs }, stageDepsWithCeiling);
         const ms = Date.now() - t0;
+        // The promise is judged on the output that came back. A mock answers
+        // with a placeholder, not with an output: a dry run proves the spec is
+        // executable, not that the model scores well — so the promise is not
+        // judged against a mock.
+        if (quality && !shared.opts.deps.forceMock) {
+            evaluateStageQuality(quality, result.output, stageId, parseJsonLenient);
+        }
         shared.outputs[stageId] = result.output;
         shared.stageTimings.push({
             id: stageId,
@@ -72861,8 +73227,6 @@ async function runPipelineV2(opts) {
     const stageTimings = [];
     const stageProvenance = {};
     const nestedCalls = [];
-    const totalCostMicroUsdc = 0;
-    const whenResolve = makeWhenResolve(opts.inputs, outputs);
     const sink = opts.eventSink ?? new NoopEventSink();
     const constraints = opts.constraints ?? defaultRuntimeConstraints();
     const constraintCtx = {
@@ -72875,8 +73239,27 @@ async function runPipelineV2(opts) {
         ? await expandComposition(opts.spec.stages.map((s) => ({ ...s })), opts.deps.fetchPipeline, 0, opts.spec.composition?.max_depth !== undefined
             ? { maxDepth: opts.spec.composition.max_depth }
             : {})
-        : opts.spec.stages;
+        : opts.spec.stages.map(normaliseStageCondition);
+    // The gate's resolver knows the pipeline's stage ids, so a condition that
+    // names a stage the pipeline does not have ends the run instead of
+    // resolving to an empty string and quietly deciding the wrong way.
+    const whenResolve = makeWhenResolve(opts.inputs, outputs, new Set(baseStages.map((s) => s.id)));
     function emit(ev) { sink.emit(ev); }
+    // The plan itself can be over the author's own ceiling. The stages are
+    // counted after the nested pipelines are inlined — that is the plan the
+    // run would execute. A plan over its ceiling is refused before the first
+    // stage, so nothing is spent.
+    const stageCeiling = opts.spec.limits?.max_stages;
+    if (stageCeiling !== undefined && baseStages.length > stageCeiling) {
+        const over = new PipelineLimitExceededError('max_stages', baseStages.length, stageCeiling);
+        emit(makeFailedEvent({
+            pipelineName,
+            pipelineVersion,
+            totalMs: 0,
+            error: over.message,
+        }));
+        throw over;
+    }
     // R10.4 checkpoint lifecycle: assign runId (or use caller's), restore
     // any prior snapshot when `resume: true`, and remember which stage ids
     // already have snapshotted outputs (so the loop below skips them).
@@ -72890,6 +73273,15 @@ async function runPipelineV2(opts) {
     let startedAtMs = Date.now();
     const completedStageIds = new Set();
     let resumedFromCheckpoint = 0;
+    /**
+     * What the earlier attempt of a resumed run had already spent. Zero for a
+     * fresh run; the snapshot's own counters for a resumed one.
+     */
+    let resumedCounters = {
+        tokens: 0,
+        cost_micro_usdc: 0,
+        model_calls: 0,
+    };
     if (runId && opts.checkpointStorage && opts.resume) {
         const cp = await opts.checkpointStorage.load(runId);
         if (cp) {
@@ -72898,11 +73290,28 @@ async function runPipelineV2(opts) {
             const restoredMs = Date.parse(cp.started_at);
             if (Number.isFinite(restoredMs))
                 startedAtMs = restoredMs;
-            for (const id of Object.keys(restored.restored_outputs)) {
-                outputs[id] = restored.restored_outputs[id];
-                completedStageIds.add(id);
-                stageProvenance[id] = { uses_details: [] };
-                stageTimings.push({ id, ms: 0, costMicroUsdc: 0, model: 'restored', skillIds: [] });
+            // The budget of a resumed run is the budget of the RUN, not of the
+            // attempt: what the earlier attempt already spent is spent. A snapshot
+            // that predates the counters carries what it can prove — the cost of
+            // the stages it holds — and nothing more.
+            resumedCounters = cp.counters ?? {
+                tokens: 0,
+                cost_micro_usdc: restored.restored_cost,
+                model_calls: 0,
+            };
+            for (const record of cp.completed) {
+                if (!Object.prototype.hasOwnProperty.call(restored.restored_outputs, record.id))
+                    continue;
+                outputs[record.id] = restored.restored_outputs[record.id];
+                completedStageIds.add(record.id);
+                stageProvenance[record.id] = { uses_details: [] };
+                stageTimings.push({
+                    id: record.id,
+                    ms: record.ms,
+                    costMicroUsdc: record.costMicroUsdc,
+                    model: 'restored',
+                    skillIds: [],
+                });
             }
             resumedFromCheckpoint = Object.keys(restored.restored_outputs).length;
         }
@@ -72925,8 +73334,9 @@ async function runPipelineV2(opts) {
         stageTimings,
         stageProvenance,
         nestedCalls,
-        totalCostRef: { value: totalCostMicroUsdc },
-        totalTokensRef: { value: 0 },
+        totalCostRef: { value: resumedCounters.cost_micro_usdc },
+        totalTokensRef: { value: resumedCounters.tokens },
+        modelCallRef: { value: resumedCounters.model_calls },
         startedAtMs,
         emit,
     };
@@ -72947,6 +73357,13 @@ async function runPipelineV2(opts) {
             inputs: opts.inputs,
             completed,
             pending: pending,
+            // The counters travel with the snapshot: a run that resumes must not
+            // get its budget back.
+            counters: {
+                tokens: shared.totalTokensRef.value,
+                cost_micro_usdc: shared.totalCostRef.value,
+                model_calls: shared.modelCallRef.value,
+            },
         }));
     }
     function isStageRestored(stage) {
@@ -72981,6 +73398,12 @@ async function runPipelineV2(opts) {
         // firing, and the caller must see WHICH limit. The generic summary
         // below would hide it behind "2/3 parallel siblings failed".
         let limitError = null;
+        // The same for a broken gate: the condition is the spec's, so the
+        // parallel path must answer it the way the sequential path does.
+        let gateError = null;
+        // And the same for a promise that was not kept: the summary below would
+        // hide which stage was too small and by how much.
+        let qualityError = null;
         for (let i = 0; i < settled.length; i++) {
             const r = settled[i];
             const stage = liveStages[i];
@@ -72992,10 +73415,16 @@ async function runPipelineV2(opts) {
                 if (r.value.error instanceof PipelineLimitExceededError && !limitError) {
                     limitError = r.value.error;
                 }
+                if (r.value.error instanceof QualityThresholdNotMetError && !qualityError) {
+                    qualityError = r.value.error;
+                }
             }
             else if (r.status === 'rejected') {
                 const reason = r.reason instanceof Error ? r.reason.message : String(r.reason);
                 failedIds.push(`<rejected: ${reason}>`);
+                if (r.reason instanceof WhenParseError && !gateError) {
+                    gateError = r.reason;
+                }
             }
         }
         if (failedIds.length > 0) {
@@ -73008,6 +73437,24 @@ async function runPipelineV2(opts) {
                     error: limitError.message,
                 }));
                 throw limitError;
+            }
+            if (gateError) {
+                emit(makeFailedEvent({
+                    pipelineName,
+                    pipelineVersion,
+                    totalMs: Date.now() - pipelineT0,
+                    error: gateError.message,
+                }));
+                throw gateError;
+            }
+            if (qualityError) {
+                emit(makeFailedEvent({
+                    pipelineName,
+                    pipelineVersion,
+                    totalMs: Date.now() - pipelineT0,
+                    error: qualityError.message,
+                }));
+                throw qualityError;
             }
             const summary = `pipeline failed: ${failedIds.length}/${liveStages.length} parallel siblings failed (${failedIds.join(', ')})`;
             emit(makeFailedEvent({
@@ -84139,6 +84586,7 @@ async function runConformanceDir(dir, opts = {}) {
 
 
 
+
 async function runStage(stage, ctx) {
     const vars = [];
     for (const [key, val] of Object.entries(ctx.outputs)) {
@@ -84188,7 +84636,7 @@ async function runPipeline(spec, inputs, opts) {
 /***/ ((module) => {
 
 "use strict";
-module.exports = /*#__PURE__*/JSON.parse('{"name":"@agentsmarket/pipeline-action","version":"0.4.15","description":"GitHub Action that runs an agentsmarket pipeline.yaml inside a step. Streams stage outputs as GH log groups, sets action outputs on success.","license":"MIT","main":"./dist/index.js","files":["dist","action.yml","README.md","examples"],"scripts":{"build":"rm -rf dist && ncc build -t src/index.ts -o dist","build:check":"tsc --noEmit","test":"vitest run","lint":"tsc --noEmit","dev":"tsx src/run.ts","typecheck":"tsc --noEmit -p tsconfig.json"},"dependencies":{"@agentsmarket/pipeline-runtime":"workspace:^"},"devDependencies":{"@types/node":"^22.20.5","@vercel/ncc":"^0.45.0","tsx":"^4.23.15","typescript":"^5.6.0","vitest":"^4.1.12"},"engines":{"node":">=20"}}');
+module.exports = /*#__PURE__*/JSON.parse('{"name":"@agentsmarket/pipeline-action","version":"0.5.0","description":"GitHub Action that runs an agentsmarket pipeline.yaml inside a step. Streams stage outputs as GH log groups, sets action outputs on success.","license":"MIT","main":"./dist/index.js","repository":{"type":"git","url":"git+https://github.com/agents-market/pipeline-action.git"},"homepage":"https://github.com/agents-market/pipeline-action#readme","files":["dist","src","action.yml","README.md","examples"],"scripts":{"build":"rm -rf dist && ncc build -t src/index.ts -o dist","build:check":"tsc --noEmit","test":"vitest run","lint":"tsc --noEmit","dev":"tsx src/run.ts","typecheck":"tsc --noEmit -p tsconfig.json"},"dependencies":{"@agentsmarket/pipeline-runtime":"workspace:^"},"devDependencies":{"@types/node":"^22.20.7","@vercel/ncc":"^0.45.0","tsx":"^4.23.15","typescript":"^5.6.0","vitest":"^4.1.12"},"engines":{"node":">=20"}}');
 
 /***/ })
 
