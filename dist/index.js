@@ -975,7 +975,7 @@ function resolveServerSlug(explicit, specName) {
 Object.defineProperty(exports, "__esModule", ({ value: true }));
 exports.localRunSelected = localRunSelected;
 exports.buildExecutorDeps = buildExecutorDeps;
-const pipeline_runtime_1 = __nccwpck_require__(838);
+const pipeline_runtime_1 = __nccwpck_require__(950);
 const inputs_js_1 = __nccwpck_require__(601);
 const execution_mode_js_1 = __nccwpck_require__(2);
 const fallback_js_1 = __nccwpck_require__(122);
@@ -3451,7 +3451,7 @@ async function withRetry(fn, opts = {}) {
 Object.defineProperty(exports, "__esModule", ({ value: true }));
 exports.ACTION_VERSION = void 0;
 exports.run = run;
-const pipeline_runtime_1 = __nccwpck_require__(838);
+const pipeline_runtime_1 = __nccwpck_require__(950);
 const streaming_js_1 = __nccwpck_require__(834);
 const inputs_js_1 = __nccwpck_require__(601);
 const retry_js_1 = __nccwpck_require__(464);
@@ -4493,6 +4493,14 @@ exports.ACTION_VERSION = package_json_1.default.version;
 
 /***/ }),
 
+/***/ 407:
+/***/ ((module, __unused_webpack_exports, __nccwpck_require__) => {
+
+"use strict";
+module.exports = __nccwpck_require__.p + "6a4af6f7284d4579e158.js?../../skills/";
+
+/***/ }),
+
 /***/ 421:
 /***/ ((module) => {
 
@@ -4554,6 +4562,14 @@ module.exports = require("node:readline");
 
 "use strict";
 module.exports = require("node:stream");
+
+/***/ }),
+
+/***/ 136:
+/***/ ((module) => {
+
+"use strict";
+module.exports = require("node:url");
 
 /***/ }),
 
@@ -5503,7 +5519,7 @@ function checkMemorySyncInterval(ms, option) {
 
 /***/ }),
 
-/***/ 838:
+/***/ 950:
 /***/ ((__unused_webpack___webpack_module__, __webpack_exports__, __nccwpck_require__) => {
 
 "use strict";
@@ -5513,6 +5529,12 @@ __nccwpck_require__.r(__webpack_exports__);
 // EXPORTS
 __nccwpck_require__.d(__webpack_exports__, {
   ABSOLUTE_MAX_ITERATIONS: () => (/* reexport */ ABSOLUTE_MAX_ITERATIONS),
+  ADAPTER_FENCE: () => (/* reexport */ ADAPTER_FENCE),
+  ADAPTER_SKILL_PREFIX: () => (/* reexport */ ADAPTER_SKILL_PREFIX),
+  AUDIT_ID_PREFIX: () => (/* reexport */ AUDIT_ID_PREFIX),
+  AUDIT_LABEL_PREFIX: () => (/* reexport */ AUDIT_LABEL_PREFIX),
+  AgentAdapterContractError: () => (/* reexport */ AgentAdapterContractError),
+  AgentCliError: () => (/* reexport */ AgentCliError),
   AnthropicProvider: () => (/* reexport */ AnthropicProvider),
   CHECKPOINT_SCHEMA_VERSION: () => (/* reexport */ CHECKPOINT_SCHEMA_VERSION),
   COMPOSITION_USES_PREFIX: () => (/* reexport */ COMPOSITION_USES_PREFIX),
@@ -5546,6 +5568,7 @@ __nccwpck_require__.d(__webpack_exports__, {
   MAX_FILE_BYTES: () => (/* reexport */ MAX_FILE_BYTES),
   MAX_MEMORY_VALUE_BYTES: () => (/* reexport */ MAX_MEMORY_VALUE_BYTES),
   MAX_OUTPUT_EXPIRES_IN: () => (/* reexport */ MAX_OUTPUT_EXPIRES_IN),
+  MAX_PROMPT_CHARS: () => (/* reexport */ MAX_PROMPT_CHARS),
   MAX_TOTAL_BYTES: () => (/* reexport */ MAX_TOTAL_BYTES),
   MAX_VALIDATION_DEPTH: () => (/* reexport */ MAX_VALIDATION_DEPTH),
   MEMORY_SCHEMA_VERSION: () => (/* reexport */ MEMORY_SCHEMA_VERSION),
@@ -5575,6 +5598,7 @@ __nccwpck_require__.d(__webpack_exports__, {
   R6_PROVIDER_REQUIRED: () => (/* reexport */ R6_PROVIDER_REQUIRED),
   RetryAttemptError: () => (/* reexport */ RetryAttemptError),
   RetryExhaustedError: () => (/* reexport */ RetryExhaustedError),
+  SEVERITY_ORDER: () => (/* reexport */ SEVERITY_ORDER),
   SHELL_BIN: () => (/* reexport */ SHELL_BIN),
   SHELL_DEFAULT_TIMEOUT_MS: () => (/* reexport */ SHELL_DEFAULT_TIMEOUT_MS),
   SHELL_MAX_OUTPUT_BYTES: () => (/* reexport */ SHELL_MAX_OUTPUT_BYTES),
@@ -5599,15 +5623,22 @@ __nccwpck_require__.d(__webpack_exports__, {
   UnknownProviderError: () => (/* reexport */ UnknownProviderError),
   UnresolvedStageOutputRefError: () => (/* reexport */ UnresolvedStageOutputRefError),
   WhenParseError: () => (/* reexport */ WhenParseError),
+  adapterSkillSlug: () => (/* reexport */ adapterSkillSlug),
+  agentCliHandler: () => (/* reexport */ agentCliHandler),
   analyzeCapabilities: () => (/* reexport */ analyzeCapabilities),
   applyInputDefaults: () => (/* reexport */ applyInputDefaults),
   assertMultimodalSupported: () => (/* reexport */ assertMultimodalSupported),
+  auditCompareHandler: () => (/* reexport */ auditCompareHandler),
+  auditIssuesHandler: () => (/* reexport */ auditIssuesHandler),
+  auditNormalizeHandler: () => (/* reexport */ auditNormalizeHandler),
+  bodyFor: () => (/* reexport */ bodyFor),
   buildCheckpoint: () => (/* reexport */ buildCheckpoint),
   buildMockProvider: () => (/* reexport */ buildMockProvider),
   buildMockStructuredJson: () => (/* reexport */ buildMockStructuredJson),
   canonicalJson: () => (/* reexport */ canonicalJson),
   cappedArray: () => (/* reexport */ cappedArray),
   collectRuntimeWarnings: () => (/* reexport */ collectRuntimeWarnings),
+  compareFindings: () => (/* reexport */ compareFindings),
   computeBackoffMs: () => (/* reexport */ computeBackoffMs),
   computeCoverage: () => (/* reexport */ computeCoverage),
   computeHashFromValue: () => (/* reexport */ computeHashFromValue),
@@ -5615,6 +5646,7 @@ __nccwpck_require__.d(__webpack_exports__, {
   computeOutputsHash: () => (/* reexport */ computeOutputsHash),
   computeSkillContentHash: () => (/* reexport */ computeSkillContentHash),
   containsInputRef: () => (/* reexport */ containsInputRef),
+  coverageHash: () => (/* reexport */ coverageHash),
   createDefaultPricingResolver: () => (/* reexport */ createDefaultPricingResolver),
   createDefaultSink: () => (/* reexport */ createDefaultSink),
   createFallbackProvider: () => (/* reexport */ createFallbackProvider),
@@ -5634,6 +5666,8 @@ __nccwpck_require__.d(__webpack_exports__, {
   extractDepIds: () => (/* reexport */ extractDepIds),
   extractProducedFiles: () => (/* reexport */ extractProducedFiles),
   extractStage: () => (/* reexport */ extractStage),
+  findAdapter: () => (/* reexport */ findAdapter),
+  findingId: () => (/* reexport */ findingId),
   formatInputErrors: () => (/* reexport */ formatInputErrors),
   getPath: () => (/* reexport */ assertions_getPath),
   getProvider: () => (/* reexport */ getProvider),
@@ -5651,11 +5685,16 @@ __nccwpck_require__.d(__webpack_exports__, {
   isToolSkill: () => (/* reexport */ isToolSkill),
   isVideoMime: () => (/* reexport */ isVideoMime),
   isVisionCapable: () => (/* reexport */ isVisionCapable),
+  journalDir: () => (/* reexport */ journalDir),
+  journalPath: () => (/* reexport */ journalPath),
+  labelFor: () => (/* reexport */ labelFor),
   listProviders: () => (/* reexport */ listProviders),
   listSupportedModels: () => (/* reexport */ listSupportedModels),
   listVisionCapableModels: () => (/* reexport */ listVisionCapableModels),
   loadCoverageForPipeline: () => (/* reexport */ loadCoverageForPipeline),
   loadPipelineYaml: () => (/* reexport */ loadPipelineYaml),
+  loadShippedAdapters: () => (/* reexport */ loadShippedAdapters),
+  loadShippedSkill: () => (/* reexport */ loadShippedSkill),
   loadTestSpecFile: () => (/* reexport */ loadTestSpecFile),
   makeStageRetriedEvent: () => (/* reexport */ makeStageRetriedEvent),
   makeStageWarnedEvent: () => (/* reexport */ makeStageWarnedEvent),
@@ -5666,10 +5705,16 @@ __nccwpck_require__.d(__webpack_exports__, {
   mockValueForField: () => (/* reexport */ mockValueForField),
   mockValueForSchema: () => (/* reexport */ mockValueForSchema),
   normaliseStageCondition: () => (/* reexport */ normaliseStageCondition),
+  normalizeFindings: () => (/* reexport */ normalizeFindings),
   normalizePipelineLimits: () => (/* reexport */ normalizePipelineLimits),
   normalizeShellStage: () => (/* reexport */ normalizeShellStage),
+  normalizeSnippet: () => (/* reexport */ normalizeSnippet),
+  parseAdapterSkill: () => (/* reexport */ parseAdapterSkill),
+  parseAgentAdapterContract: () => (/* reexport */ parseAgentAdapterContract),
+  parseAgentAdapterRef: () => (/* reexport */ parseAgentAdapterRef),
   parseComparison: () => (/* reexport */ parseComparison),
   parseExitExpression: () => (/* reexport */ parseExitExpression),
+  parseLocation: () => (/* reexport */ parseLocation),
   parseMediaUrl: () => (/* reexport */ parseMediaUrl),
   parseStageQuality: () => (/* reexport */ parseStageQuality),
   parseTestSpec: () => (/* reexport */ parseTestSpec),
@@ -5677,12 +5722,14 @@ __nccwpck_require__.d(__webpack_exports__, {
   parseUsesList: () => (/* reexport */ parseUsesList),
   parseVariableSpec: () => (/* reexport */ parseVariableSpec),
   parseWhenLiteral: () => (/* reexport */ parseWhenLiteral),
+  planIssueActions: () => (/* reexport */ planIssueActions),
   readNumericField: () => (/* reexport */ readNumericField),
   redact: () => (/* reexport */ redact),
   renderCoverageText: () => (/* reexport */ renderCoverageText),
   renderJson: () => (/* reexport */ renderJson),
   renderJunit: () => (/* reexport */ renderJunit),
   renderText: () => (/* reexport */ renderText),
+  resolveArgv: () => (/* reexport */ resolveArgv),
   resolveDoubleBraceRefs: () => (/* reexport */ resolveDoubleBraceRefs),
   resolveEnvRefs: () => (/* reexport */ resolveEnvRefs),
   resolveEnvVars: () => (/* reexport */ resolveEnvVars),
@@ -5702,8 +5749,12 @@ __nccwpck_require__.d(__webpack_exports__, {
   runStage: () => (/* binding */ runStage),
   runTestSuite: () => (/* reexport */ runTestSuite),
   sha256Hex: () => (/* reexport */ sha256Hex),
+  shortFindingId: () => (/* reexport */ shortFindingId),
   shouldSkipStage: () => (/* reexport */ shouldSkipStage),
+  skillVersion: () => (/* reexport */ skillVersion),
+  stripFrontmatter: () => (/* reexport */ stripFrontmatter),
   supportsModel: () => (/* reexport */ supportsModel),
+  titleFor: () => (/* reexport */ titleFor),
   toAnthropicContent: () => (/* reexport */ toAnthropicContent),
   topologicalSort: () => (/* reexport */ topologicalSort),
   tryParsePipelineUses: () => (/* reexport */ tryParsePipelineUses),
@@ -71183,6 +71234,1873 @@ function http_request_parseInput(input) {
     return { method: methodRaw, url, headers, body: obj.body, timeout_ms: timeout };
 }
 
+;// CONCATENATED MODULE: ../pipeline-runtime/dist/agents/adapter-contract.js
+/**
+ * The agent adapter contract — how a local agent CLI is driven.
+ *
+ * Why a contract and not a branch: the audit pipeline has to run on the
+ * agent the user already has and paid for (Claude Code, OpenCode, Codex),
+ * and every new agent used to mean a new copy of the pipeline with an
+ * `if/else` on the agent's name. The adapter is DATA: four fields that say
+ * how to find a binary, how to call it, how to read what it printed, and
+ * what it may cost. A new agent is a new adapter, not a new pipeline.
+ *
+ * The four fields are the whole contract:
+ *
+ *   detect  — the argv that proves the binary is there (and prints its version)
+ *   invoke  — the argv that runs the work, with `{prompt}` where the prompt goes
+ *   parse   — how to turn what it printed into the answer, and how to know it failed
+ *   limits  — the time and the size it may take, and the budget flag
+ *
+ * Why argv and never a shell line: the prompt is passed as its own argv
+ * element with `shell: false`, so no part of the user's or the model's text
+ * is ever interpreted by a shell. The only limit that text has is the
+ * operating system's argument limit, and the tool checks the prompt against
+ * it before the call rather than after a confusing E2BIG.
+ *
+ * Why the version is part of `detect` and not a separate field: the call that
+ * proves the binary is there is the call that prints what version it is.
+ * One spawn instead of two, and the version cannot drift from the presence
+ * check.
+ */
+class AgentAdapterContractError extends Error {
+    constructor(message) {
+        super(message);
+        this.name = 'AGENT_ADAPTER_CONTRACT_INVALID';
+    }
+}
+const NAME_RE = /^[a-z0-9][a-z0-9-]*$/;
+const VERSION_RE = /^\d+\.\d+\.\d+$/;
+const adapter_contract_MAX_TIMEOUT_MS = 600_000;
+const MAX_OUTPUT_CHARS = 5_000_000;
+/**
+ * Parse and check an adapter contract.
+ *
+ * Every field is checked here rather than at the call site: an adapter that
+ * reaches the process spawner half-checked is an adapter that fails as an
+ * exit code instead of as a sentence saying which field is wrong.
+ */
+function parseAgentAdapterContract(raw) {
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+        throw new AgentAdapterContractError('an adapter contract must be an object');
+    }
+    const c = raw;
+    const name = requireString(c.name, 'name');
+    if (!NAME_RE.test(name)) {
+        throw new AgentAdapterContractError(`adapter name '${name}' is not a name — expected lowercase letters, digits and dashes`);
+    }
+    const version = requireString(c.version, 'version');
+    if (!VERSION_RE.test(version)) {
+        throw new AgentAdapterContractError(`adapter '${name}' has version '${version}' — expected MAJOR.MINOR.PATCH`);
+    }
+    const binary = requireString(c.binary, 'binary');
+    if (binary.includes('\0')) {
+        throw new AgentAdapterContractError(`adapter '${name}' has a binary with a null byte in it`);
+    }
+    const detect = parseArgv(c.detect, `adapter '${name}' detect`);
+    const invoke = parseArgv(c.invoke, `adapter '${name}' invoke`);
+    const parseRaw = c.parse;
+    if (!parseRaw || typeof parseRaw !== 'object' || Array.isArray(parseRaw)) {
+        throw new AgentAdapterContractError(`adapter '${name}' has no parse — an adapter must say how to read its output`);
+    }
+    const p = parseRaw;
+    if (p.envelope_path !== undefined && typeof p.envelope_path !== 'string') {
+        throw new AgentAdapterContractError(`adapter '${name}' has a non-string parse.envelope_path`);
+    }
+    if (p.error_path !== undefined && typeof p.error_path !== 'string') {
+        throw new AgentAdapterContractError(`adapter '${name}' has a non-string parse.error_path`);
+    }
+    if (p.answer !== undefined && p.answer !== 'last_json') {
+        throw new AgentAdapterContractError(`adapter '${name}' has parse.answer '${String(p.answer)}' — the only answer mode is last_json`);
+    }
+    const limitsRaw = c.limits;
+    if (!limitsRaw || typeof limitsRaw !== 'object' || Array.isArray(limitsRaw)) {
+        throw new AgentAdapterContractError(`adapter '${name}' has no limits`);
+    }
+    const l = limitsRaw;
+    const timeoutMs = requirePositiveInt(l.timeout_ms, `adapter '${name}' limits.timeout_ms`);
+    if (timeoutMs > adapter_contract_MAX_TIMEOUT_MS) {
+        throw new AgentAdapterContractError(`adapter '${name}' limits.timeout_ms is ${timeoutMs} — the ceiling is ${adapter_contract_MAX_TIMEOUT_MS}`);
+    }
+    const maxOutputChars = requirePositiveInt(l.max_output_chars, `adapter '${name}' limits.max_output_chars`);
+    if (maxOutputChars > MAX_OUTPUT_CHARS) {
+        throw new AgentAdapterContractError(`adapter '${name}' limits.max_output_chars is ${maxOutputChars} — the ceiling is ${MAX_OUTPUT_CHARS}`);
+    }
+    if (l.budget_flag !== undefined && typeof l.budget_flag !== 'string') {
+        throw new AgentAdapterContractError(`adapter '${name}' has a non-string limits.budget_flag`);
+    }
+    return {
+        name,
+        version,
+        binary,
+        detect,
+        invoke,
+        parse: {
+            ...(typeof p.envelope_path === 'string' ? { envelope_path: p.envelope_path } : {}),
+            ...(typeof p.error_path === 'string' ? { error_path: p.error_path } : {}),
+            ...(p.answer === 'last_json' ? { answer: 'last_json' } : {}),
+        },
+        limits: {
+            timeout_ms: timeoutMs,
+            max_output_chars: maxOutputChars,
+            ...(typeof l.budget_flag === 'string' ? { budget_flag: l.budget_flag } : {}),
+        },
+    };
+}
+function parseArgv(raw, label) {
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+        throw new AgentAdapterContractError(`${label} must be an object with 'cmd' and 'args'`);
+    }
+    const a = raw;
+    const cmd = requireString(a.cmd, `${label}.cmd`);
+    const args = a.args;
+    if (!Array.isArray(args) || args.some((x) => typeof x !== 'string')) {
+        throw new AgentAdapterContractError(`${label}.args must be an array of strings`);
+    }
+    return { cmd, args: args };
+}
+function requireString(value, label) {
+    if (typeof value !== 'string' || value.length === 0) {
+        throw new AgentAdapterContractError(`${label} must be a non-empty string`);
+    }
+    return value;
+}
+function requirePositiveInt(value, label) {
+    if (typeof value !== 'number' || !Number.isInteger(value) || value <= 0) {
+        throw new AgentAdapterContractError(`${label} must be a positive integer`);
+    }
+    return value;
+}
+/**
+ * Split an adapter reference into its parts.
+ *
+ * `agent-adapter:claude-code@1.0.0`, `claude-code@1.0.0` and `claude-code`
+ * all name the same adapter — the namespace is there so a pipeline can say
+ * what kind of thing it is pointing at, not to make the name longer.
+ */
+function parseAgentAdapterRef(ref) {
+    const trimmed = ref.trim();
+    const bare = trimmed.startsWith('agent-adapter:')
+        ? trimmed.slice('agent-adapter:'.length)
+        : trimmed;
+    const at = bare.lastIndexOf('@');
+    if (at <= 0 || at === bare.length - 1) {
+        return { name: bare };
+    }
+    return { name: bare.slice(0, at), version: bare.slice(at + 1) };
+}
+/**
+ * The adapter a reference names.
+ *
+ * A version that does not match is an error, not a fallback: the pipeline
+ * asked for a specific adapter and getting a different one means the audit
+ * ran under rules nobody pinned.
+ */
+function findAdapter(adapters, ref) {
+    const { name, version } = parseAgentAdapterRef(ref);
+    const found = adapters.find((a) => a.name === name);
+    if (!found)
+        return undefined;
+    if (version && version !== found.version) {
+        throw new AgentAdapterContractError(`adapter '${name}@${version}' is not the one this runtime has — it has ${name}@${found.version}`);
+    }
+    return found;
+}
+
+;// CONCATENATED MODULE: ../pipeline-runtime/dist/agents/adapter-skills.js
+/**
+ * Adapters are skills.
+ *
+ * An adapter says how to drive an agent CLI: how to find the binary, how to
+ * call it, how to read its answer, what it may cost. It used to be a
+ * constant in the code, which meant that a new agent was a new release of
+ * the runtime. Now it is a SKILL — a file with a version, a body and a
+ * contract in it — so a new agent is a new skill, and the pipeline that
+ * uses it does not change.
+ *
+ * The contract lives in a fenced block in the skill's body:
+ *
+ *     ```yaml agentsmarket-adapter
+ *     name: claude-code
+ *     ...
+ *     ```
+ *
+ * The body is what a skill publishes verbatim, so the contract travels with
+ * the skill to the marketplace and back. The frontmatter carries the
+ * version; the contract carries its own version, and the two must agree —
+ * a skill whose contract is a different version is a skill nobody pinned.
+ *
+ * Where the shipped adapters come from: the runtime's own `skills/`
+ * directory, which is part of the npm tarball. Reading it is a LOCAL
+ * operation (the server has no filesystem), and the tool that needs these
+ * adapters only runs locally anyway.
+ */
+
+
+/** The info string that marks the contract block inside a skill. */
+const ADAPTER_FENCE = 'agentsmarket-adapter';
+/** The prefix a skill carries when it is an adapter. */
+const ADAPTER_SKILL_PREFIX = 'agent-adapter-';
+/**
+ * The contract out of a skill's body.
+ *
+ * A skill without a contract block is not an adapter, and saying so is
+ * better than guessing at a contract that is not there.
+ */
+function parseAdapterSkill(markdown) {
+    const fence = new RegExp('```yaml\\s+' + ADAPTER_FENCE + '\\s*\\n([\\s\\S]*?)```', 'm');
+    const match = fence.exec(markdown);
+    if (!match) {
+        throw new Error(`the skill has no adapter contract — expected a fenced block tagged "${ADAPTER_FENCE}"`);
+    }
+    const raw = load(match[1]);
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+        throw new Error('the adapter contract in the skill is not an object');
+    }
+    const contract = parseAgentAdapterContract(raw);
+    const declared = skillVersion(markdown);
+    if (declared && declared !== contract.version) {
+        throw new Error(`the skill is version ${declared} but its adapter contract is ${contract.version} — `
+            + 'one of them is lying, and an adapter that lies about its version is not pinnable');
+    }
+    return contract;
+}
+/** The version in the skill's frontmatter, if it has one. */
+function skillVersion(markdown) {
+    const frontmatter = /^---\r?\n([\s\S]*?)\r?\n---/.exec(markdown.trimStart());
+    if (!frontmatter)
+        return null;
+    try {
+        const parsed = load(frontmatter[1]);
+        return typeof parsed?.version === 'string' ? parsed.version : null;
+    }
+    catch {
+        return null;
+    }
+}
+/**
+ * The adapters that ship with the runtime.
+ *
+ * The directory sits next to the package: `dist/agents/` and `src/agents/`
+ * are both one level under it, so `../../skills/` is the same place in the
+ * repository and in the published tarball.
+ */
+async function loadShippedAdapters() {
+    const [{ readdir, readFile }, { fileURLToPath }] = await Promise.all([
+        Promise.resolve(/* import() */).then(__nccwpck_require__.t.bind(__nccwpck_require__, 455, 19)),
+        Promise.resolve(/* import() */).then(__nccwpck_require__.t.bind(__nccwpck_require__, 136, 19)),
+    ]);
+    const dir = fileURLToPath(new URL(/* asset import */ __nccwpck_require__(407), __nccwpck_require__.b));
+    let entries;
+    try {
+        entries = await readdir(dir);
+    }
+    catch {
+        // No shipped adapters: the host can still provide one by name.
+        return [];
+    }
+    const adapters = [];
+    for (const entry of entries.sort()) {
+        if (!entry.startsWith(ADAPTER_SKILL_PREFIX))
+            continue;
+        try {
+            const markdown = await readFile(`${dir}/${entry}/SKILL.md`, 'utf8');
+            adapters.push(parseAdapterSkill(markdown));
+        }
+        catch {
+            // A directory that starts like an adapter but is not one is not
+            // fatal: the other adapters still work.
+        }
+    }
+    return adapters;
+}
+/** The skill slug an adapter name lives under: `claude-code` → `agent-adapter-claude-code`. */
+function adapterSkillSlug(name) {
+    return name.startsWith(ADAPTER_SKILL_PREFIX) ? name : ADAPTER_SKILL_PREFIX + name;
+}
+/**
+ * The skill that ships with the runtime under this name, if there is one.
+ *
+ * The runtime ships the rules it uses, so a review does not depend on the
+ * network to find the rules it is supposed to apply. A rules skill that is
+ * not shipped comes from the marketplace instead.
+ */
+async function loadShippedSkill(name) {
+    if (!name || name.includes('/') || name.includes('..'))
+        return null;
+    const [{ readFile }, { fileURLToPath }] = await Promise.all([
+        Promise.resolve(/* import() */).then(__nccwpck_require__.t.bind(__nccwpck_require__, 455, 19)),
+        Promise.resolve(/* import() */).then(__nccwpck_require__.t.bind(__nccwpck_require__, 136, 19)),
+    ]);
+    const dir = fileURLToPath(new URL(/* asset import */ __nccwpck_require__(407), __nccwpck_require__.b));
+    try {
+        return await readFile(`${dir}/${name}/SKILL.md`, 'utf8');
+    }
+    catch {
+        return null;
+    }
+}
+
+;// CONCATENATED MODULE: ../pipeline-runtime/dist/agents/worktree.js
+/**
+ * A read-only checkout for the audit.
+ *
+ * "Change no code" is the promise the report makes to whoever reads it. The
+ * only way to keep that promise is to make breaking it impossible: the agent
+ * gets its own checkout of the commit under review, and the run FAILS if
+ * anything in that checkout changed.
+ *
+ * A detached worktree, not a clone: it shares the repository's objects (a
+ * review of a big repository does not copy it), and `detached` means the
+ * agent cannot move a branch by committing. It lives in the temp directory,
+ * not next to the user's checkout, so the user's own `git status` never
+ * shows a directory the review made.
+ *
+ * The worktree is removed when the run ends, dirty or not. A leftover
+ * worktree in someone's repository is a thing they have to clean up, and a
+ * review that leaves mess is a review nobody runs twice.
+ */
+class WorktreeError extends Error {
+    reason;
+    constructor(message, reason) {
+        super(message);
+        this.reason = reason;
+        this.name = 'WORKTREE_FAILED';
+    }
+}
+const GIT_TIMEOUT_MS = 120_000;
+/**
+ * Make the checkout.
+ *
+ * The commit is resolved first (`rev-parse`), because `git worktree add`
+ * accepts a branch name as happily as a SHA — and a branch can move between
+ * the review and the evidence. The SHA is what the report names.
+ */
+async function createWorktree(spec, shell, cwd) {
+    const commit = await resolveCommit(spec.commit || 'HEAD', shell, cwd);
+    const path = spec.path || (await defaultPath(commit));
+    const added = await git(shell, cwd, ['worktree', 'add', '--detach', path, commit]);
+    if (!added.ok) {
+        throw new WorktreeError(`git worktree add failed: ${added.detail}`, 'GIT_FAILED');
+    }
+    const dirty = await dirtyFiles(shell, path);
+    if (dirty.length > 0) {
+        await removeWorktree(shell, cwd, path);
+        throw new WorktreeError(`the checkout at ${path} is not clean — ${dirty.length} file(s) differ: ${dirty.slice(0, 5).join(', ')}`, 'DIRTY_TREE');
+    }
+    return { path, commit };
+}
+/**
+ * The files that changed in the checkout.
+ *
+ * `git status --porcelain` is the machine-readable form: one line per change,
+ * nothing else. The empty answer is what a review that changed nothing looks
+ * like.
+ */
+async function dirtyFiles(shell, path) {
+    const result = await git(shell, path, ['status', '--porcelain']);
+    if (!result.ok) {
+        // A checkout that cannot be inspected is a checkout that cannot be
+        // trusted to be clean.
+        throw new WorktreeError(`git status failed in ${path}: ${result.detail}`, 'GIT_FAILED');
+    }
+    return result.stdout
+        .split('\n')
+        .map((line) => line.trim())
+        .filter((line) => line.length > 0);
+}
+/** Take the checkout away. A failure here is not worth failing the run for. */
+async function removeWorktree(shell, cwd, path) {
+    await git(shell, cwd, ['worktree', 'remove', '--force', path]);
+}
+async function resolveCommit(commit, shell, cwd) {
+    const result = await git(shell, cwd, ['rev-parse', '--verify', `${commit}^{commit}`]);
+    if (!result.ok) {
+        throw new WorktreeError(`'${commit}' is not a commit this repository has: ${result.detail}`, 'GIT_FAILED');
+    }
+    const sha = result.stdout.trim().split('\n')[0]?.trim() ?? '';
+    if (!sha) {
+        throw new WorktreeError(`'${commit}' resolved to nothing`, 'GIT_FAILED');
+    }
+    return sha;
+}
+/**
+ * Where the checkout goes.
+ *
+ * The temp directory, and never inside the repository: a directory the
+ * review made, in the user's own checkout, is a thing the user has to delete
+ * by hand. The name carries the commit, so two reviews of different commits
+ * do not fight over one path.
+ */
+async function defaultPath(commit) {
+    const [{ tmpdir }, { join }] = await Promise.all([Promise.resolve(/* import() */).then(__nccwpck_require__.t.bind(__nccwpck_require__, 161, 19)), Promise.resolve(/* import() */).then(__nccwpck_require__.t.bind(__nccwpck_require__, 760, 19))]);
+    const unique = `${commit.slice(0, 12)}-${Date.now().toString(36)}`;
+    return join(tmpdir(), `agentsmarket-review-${unique}`);
+}
+async function git(shell, cwd, args) {
+    try {
+        const result = await shell.exec({ cmd: 'git', args }, { cwd, timeoutMs: GIT_TIMEOUT_MS });
+        const detail = (result.stderr || result.stdout || '').replace(/\s+/g, ' ').trim().slice(0, 300);
+        return { ok: result.exitCode === 0, stdout: result.stdout, detail };
+    }
+    catch (e) {
+        const detail = e && typeof e === 'object' && 'message' in e
+            ? String(e.message)
+            : String(e);
+        return { ok: false, stdout: '', detail: detail.replace(/\s+/g, ' ').trim().slice(0, 300) };
+    }
+}
+/*
+ * shortcut: the git commands inherit the environment of the process that runs
+ * them, so a run started inside a git hook sees the hook's GIT_DIR and
+ * GIT_INDEX_FILE. The repository is then the one the hook is in — the same
+ * repository the user is reviewing, in every normal case — and the index is
+ * the hook's, which can make a clean checkout look dirty. The shell executor
+ * has no way to pass a clean environment yet; upgrade when it can.
+ */
+
+;// CONCATENATED MODULE: ../pipeline-runtime/dist/agents/agent-cli.js
+/**
+ * tool:agent_cli — drive a local agent CLI from a pipeline stage.
+ *
+ * Why it exists: the audit pipeline has to run on the agent the user already
+ * has and already paid for. A pipeline that reaches an LLM through the
+ * platform runs on the platform's key and the platform's bill; a pipeline
+ * that reaches the user's own Claude Code runs on the user's own
+ * subscription. The difference is the whole product: the rules are the same,
+ * the money is not ours.
+ *
+ * Why it is a TOOL and not a shell stage: the argv of the agent depends on
+ * which agent it is, and the pipeline must not carry that knowledge. The
+ * adapter is data — four fields that say how to find the binary, how to call
+ * it, how to read its answer and what it may cost. One pipeline, any agent,
+ * no `if/else` on the agent's name.
+ *
+ * Why it cannot run on the server: the server has no agent CLI, no
+ * subscription and no user to authorize it. The stage asks for a shell
+ * executor and the server has none for this purpose, so the stage refuses
+ * there with a sentence that says so — instead of pretending to have
+ * reviewed something.
+ *
+ * Why the prompt is one argv element and not a file: the call is spawned
+ * with `shell: false`, so the text is never parsed as a command line — it is
+ * a string in a list. The only ceiling that puts on it is the operating
+ * system's limit on one argument, and the tool checks the prompt against it
+ * BEFORE the call rather than after a confusing E2BIG.
+ */
+
+
+
+
+class AgentCliError extends Error {
+    reason;
+    exitCode;
+    constructor(message, reason, 
+    /** The exit code, when the agent ran and refused. */
+    exitCode) {
+        super(message);
+        this.reason = reason;
+        this.exitCode = exitCode;
+        this.name = 'AGENT_CLI_FAILED';
+    }
+}
+/**
+ * The ceiling on one argument.
+ *
+ * Linux caps a single argument at 128 KiB (MAX_ARG_STRLEN); macOS caps the
+ * whole command line at 256 KiB. The prompt gets its own argv element, so
+ * this is the number that actually bites. A rules set that does not fit in
+ * 96 KiB is not a rules set — it is a file the agent should read.
+ */
+const MAX_PROMPT_CHARS = 96 * 1024;
+async function agentCliHandler(input, ctx) {
+    if (!ctx.shell) {
+        throw new AgentCliError("tool:agent_cli drives the user's own agent CLI, so it needs a local shell executor — "
+            + 'the server cannot spawn processes and has no agent to drive', 'NO_LOCAL_SHELL');
+    }
+    const parsed = agent_cli_parseInput(input);
+    const adapter = await resolveAdapter(parsed.adapter, ctx);
+    const { prompt, rules } = await buildPrompt(parsed, ctx);
+    // Preflight. The binary has to be there and has to run: a missing binary
+    // is the single most common reason an audit cannot happen, and it must be
+    // a sentence, not an empty report that reads like "nothing was found".
+    const binaryVersion = await detectBinary(adapter, ctx);
+    if (prompt.length > MAX_PROMPT_CHARS) {
+        throw new AgentCliError(`the prompt is ${prompt.length} characters — the ceiling is ${MAX_PROMPT_CHARS}. `
+            + 'A rules set this big belongs in a file the agent reads, not in one argument', 'PROMPT_TOO_LARGE');
+    }
+    const promptHash = await sha256(prompt);
+    const limits = effectiveLimits(adapter, parsed);
+    // The checkout. The agent reads the code under review from its own
+    // worktree, so "change no code" is a fact the run checks, not a promise
+    // the report makes.
+    const repoCwd = ctx.shellWorkdir ?? process.cwd();
+    const worktree = parsed.worktree
+        ? await createWorktree({
+            commit: worktreeCommit(parsed),
+            ...(worktreePath(parsed) ? { path: worktreePath(parsed) } : {}),
+        }, ctx.shell, repoCwd)
+        : null;
+    const started = Date.now();
+    let stdout;
+    let exitCode;
+    try {
+        const args = resolveArgv(adapter.invoke.args, {
+            prompt,
+            budget_flag: limits.budget_flag ?? '',
+        });
+        const result = await ctx.shell.exec({ cmd: adapter.invoke.cmd, args, timeout_ms: limits.timeout_ms }, {
+            cwd: worktree ? worktree.path : repoCwd,
+            timeoutMs: limits.timeout_ms,
+            // No secrets: the agent CLI carries its own authorization, and a
+            // stage that can see a value can leak it into the agent's context.
+            env: {},
+        });
+        stdout = result.stdout;
+        exitCode = result.exitCode;
+        if (worktree) {
+            const dirty = await dirtyFiles(ctx.shell, worktree.path);
+            if (dirty.length > 0) {
+                throw new AgentCliError(`the agent changed ${dirty.length} file(s) in the checkout under review `
+                    + `(${dirty.slice(0, 5).join(', ')}) — a review that changes code is not a review`, 'WORKTREE_DIRTY');
+            }
+        }
+    }
+    catch (e) {
+        if (e instanceof AgentCliError)
+            throw e;
+        throw new AgentCliError(`adapter '${adapter.name}@${adapter.version}' failed: ${describeFailure(e)}`, 'EXIT_FAILED', exitCodeOf(e));
+    }
+    finally {
+        if (worktree)
+            await removeWorktree(ctx.shell, repoCwd, worktree.path);
+    }
+    if (stdout.length > limits.max_output_chars) {
+        throw new AgentCliError(`adapter '${adapter.name}@${adapter.version}' printed ${stdout.length} characters — `
+            + `the limit is ${limits.max_output_chars}. A truncated audit is not an audit`, 'OUTPUT_TOO_LARGE', exitCode);
+    }
+    const report = extractReport(adapter, stdout, ctx.outputSchema);
+    const findings = countFindings(report);
+    const evidence = {
+        adapter_ref: `${adapter.name}@${adapter.version}`,
+        binary: adapter.binary,
+        binary_version: binaryVersion,
+        prompt_hash: promptHash,
+        stdout_hash: await sha256(stdout),
+        exit_code: exitCode,
+        duration_ms: Date.now() - started,
+        scope: parsed.scope ?? null,
+        scope_hash: await sha256(normalizeScope(parsed.scope)),
+        rules_hash: await sha256(rules),
+        worktree_commit: worktree?.commit ?? null,
+        coverage_json: {
+            scope: parsed.scope ?? null,
+            findings_count: findings,
+            not_checked: notChecked(report),
+        },
+        limits: {
+            timeout_ms: limits.timeout_ms,
+            max_output_chars: limits.max_output_chars,
+            budget_flag: limits.budget_flag ?? null,
+        },
+        findings_count: findings,
+    };
+    const payload = Array.isArray(report)
+        ? { findings: report, evidence }
+        : { ...report, evidence };
+    return {
+        text: JSON.stringify(payload),
+        usage: { inputTokens: 0, outputTokens: 0 },
+        meta: { evidence },
+    };
+}
+function agent_cli_parseInput(input) {
+    if (!input || typeof input !== 'object' || Array.isArray(input)) {
+        throw new AgentCliError('tool:agent_cli needs an input object', 'NO_PROMPT');
+    }
+    const i = input;
+    const adapter = typeof i.adapter === 'string' && i.adapter.trim() ? i.adapter.trim() : 'auto';
+    const prompt = typeof i.prompt === 'string' ? i.prompt : undefined;
+    const rulesRef = typeof i.rules_ref === 'string' && i.rules_ref.trim() ? i.rules_ref.trim() : undefined;
+    if (!prompt && !rulesRef) {
+        throw new AgentCliError("tool:agent_cli needs 'prompt' (the rules to apply) or 'rules_ref' (a skill carrying them)", 'NO_PROMPT');
+    }
+    const scope = typeof i.scope === 'string' && i.scope.trim() ? i.scope.trim() : undefined;
+    const maxFindings = typeof i.max_findings === 'number' && i.max_findings > 0
+        ? Math.floor(i.max_findings)
+        : undefined;
+    const minSeverity = typeof i.min_severity === 'string' && i.min_severity.trim()
+        ? i.min_severity.trim()
+        : undefined;
+    const worktree = parseWorktree(i.worktree);
+    const limitsRaw = i.limits && typeof i.limits === 'object' && !Array.isArray(i.limits)
+        ? i.limits
+        : undefined;
+    const limits = limitsRaw
+        ? {
+            ...(typeof limitsRaw.timeout_ms === 'number' ? { timeout_ms: limitsRaw.timeout_ms } : {}),
+            ...(typeof limitsRaw.max_output_chars === 'number' ? { max_output_chars: limitsRaw.max_output_chars } : {}),
+            ...(typeof limitsRaw.budget_flag === 'string' ? { budget_flag: limitsRaw.budget_flag } : {}),
+        }
+        : undefined;
+    return {
+        adapter,
+        prompt,
+        rules_ref: rulesRef,
+        scope,
+        ...(maxFindings !== undefined ? { max_findings: maxFindings } : {}),
+        ...(minSeverity !== undefined ? { min_severity: minSeverity } : {}),
+        ...(worktree !== undefined ? { worktree } : {}),
+        limits,
+    };
+}
+/**
+ * The checkout the agent is given, if any.
+ *
+ * `true` — the default shape — means "check the scope out in its own
+ * worktree". An object names the commit and the path, for the run that
+ * already knows them.
+ */
+function parseWorktree(value) {
+    if (value === true)
+        return true;
+    if (!value || typeof value !== 'object' || Array.isArray(value))
+        return undefined;
+    const o = value;
+    const commit = typeof o.commit === 'string' && o.commit.trim() ? o.commit.trim() : undefined;
+    const path = typeof o.path === 'string' && o.path.trim() ? o.path.trim() : undefined;
+    if (!commit && !path)
+        return undefined;
+    return { ...(commit ? { commit } : {}), ...(path ? { path } : {}) };
+}
+/**
+ * The commit the checkout is made at.
+ *
+ * The scope is "commit and path", so the commit is the first word of it when
+ * it looks like one. An explicit `worktree.commit` wins.
+ */
+function worktreeCommit(parsed) {
+    const explicit = typeof parsed.worktree === 'object' ? parsed.worktree.commit : undefined;
+    if (explicit)
+        return explicit;
+    return parseScope(parsed.scope ?? '').commit ?? undefined;
+}
+/** An explicit path for the checkout, if the run named one. */
+function worktreePath(parsed) {
+    return typeof parsed.worktree === 'object' ? parsed.worktree.path : undefined;
+}
+/**
+ * The scope, split into the commit and the path.
+ *
+ * The scope is written by a person: "2c63f07 packages/pipeline-runtime". A
+ * first word that looks like a SHA is the commit; anything else is a path.
+ */
+function parseScope(scope) {
+    const trimmed = scope.trim();
+    if (!trimmed)
+        return { commit: null, path: null };
+    const parts = trimmed.split(/\s+/);
+    const first = parts[0];
+    const isCommit = /^[0-9a-f]{7,40}$/i.test(first) || first === 'HEAD';
+    if (!isCommit)
+        return { commit: null, path: trimmed };
+    const rest = parts.slice(1).join(' ');
+    return { commit: first, path: rest || null };
+}
+/**
+ * The scope as one string, so that two runs of the same scope hash the same.
+ *
+ * The spacing a person typed is not part of the scope.
+ */
+function normalizeScope(scope) {
+    return (scope ?? '').trim().replace(/\s+/g, ' ');
+}
+/**
+ * The prompt the agent will read.
+ *
+ * The rules come from a pinned skill when the stage names one: the skill is
+ * the versioned, hashed artefact, and the pipeline points at it instead of
+ * carrying a copy of the text. The scope is appended because the rules ask
+ * for "the folder the user names" — a run without a scope would read the
+ * whole repository.
+ *
+ * The shape comes from the stage's own `output_schema`, not from the rules:
+ * two copies of a shape are two shapes the day one of them is edited. The
+ * runtime appends the schema the stage declares, so the answer the agent
+ * gives is the answer the runtime accepts.
+ */
+async function buildPrompt(parsed, ctx) {
+    let base;
+    let rules;
+    if (parsed.prompt) {
+        base = parsed.prompt;
+        rules = parsed.prompt;
+    }
+    else {
+        const loaded = await loadRules(parsed.rules_ref, ctx);
+        base = loaded.prompt;
+        rules = loaded.rules;
+    }
+    const parts = [base];
+    if (parsed.scope)
+        parts.push(`Scope of this run: ${parsed.scope}`);
+    if (parsed.max_findings !== undefined) {
+        parts.push(`Report at most ${parsed.max_findings} findings.`);
+    }
+    if (parsed.min_severity) {
+        parts.push(`Report only findings whose severity is ${parsed.min_severity} or worse `
+            + '(must_fix is worse than should_fix, should_fix is worse than nice_to_have).');
+    }
+    if (parsed.worktree) {
+        parts.push('Do not change any file. Read the code under review and answer about it — '
+            + 'a review that edits the code is not a review, and the run fails if you do.');
+    }
+    if (ctx.outputSchema) {
+        parts.push('Answer with ONE JSON object and nothing else — no prose, no markdown fence. '
+            + 'It must match this JSON Schema exactly:\n'
+            + JSON.stringify(ctx.outputSchema, null, 2));
+        parts.push('Keep every text value to a sentence or two. A long answer is harder to '
+            + 'keep valid JSON, and an answer that is not valid JSON is no answer.');
+    }
+    return { prompt: parts.join('\n\n'), rules };
+}
+/**
+ * The rules, from the skill that carries them.
+ *
+ * The rules that ship with the runtime are found first — the pipeline ships
+ * with the rules it uses, and a run should not depend on the network to
+ * review code. A rules skill that is not shipped comes from the marketplace,
+ * pinned: a ref that names a version gets exactly that version or nothing.
+ */
+async function loadRules(ref, ctx) {
+    const { name, version } = parseRulesRef(ref);
+    const shipped = await loadShippedSkill(name);
+    if (shipped) {
+        assertSkillVersion(name, version, skillVersion(shipped));
+        const body = stripFrontmatter(shipped);
+        return { prompt: body, rules: body };
+    }
+    const skill = ctx.fetchSkill ? await ctx.fetchSkill(name) : null;
+    if (!skill) {
+        throw new AgentCliError(`tool:agent_cli could not find the rules skill '${ref}'`, 'RULES_SKILL_MISSING');
+    }
+    assertSkillVersion(name, version, skill.version ?? skillVersion(skill.full_md ?? ''));
+    const body = stripFrontmatter(skill.full_md ?? '');
+    return { prompt: body, rules: body };
+}
+/** `name@version` → the name and the version it pins (null when it does not). */
+function parseRulesRef(ref) {
+    const at = ref.lastIndexOf('@');
+    if (at <= 0)
+        return { name: ref, version: null };
+    return { name: ref.slice(0, at), version: ref.slice(at + 1) };
+}
+/**
+ * A rules skill that is not the version the ref pins is not the rules.
+ *
+ * A pinned ref that resolves to a different version is how a review quietly
+ * changes its mind between two runs of the same commit.
+ */
+function assertSkillVersion(name, wanted, actual) {
+    if (!wanted || !actual || wanted === actual)
+        return;
+    throw new AgentCliError(`the rules skill '${name}' is version ${actual}, and the run pinned ${wanted}`, 'RULES_SKILL_MISSING');
+}
+/**
+ * The adapter to drive.
+ *
+ * `auto` takes the first adapter whose binary is on the machine. Every
+ * failure is reported: "no adapter found" without saying which binaries
+ * were looked for is a sentence nobody can act on.
+ *
+ * An adapter that is not shipped with the runtime is fetched from the
+ * marketplace by its skill slug — the skill carries the contract, so a new
+ * agent is a new skill and needs no release of the runtime.
+ */
+async function resolveAdapter(ref, ctx) {
+    const shipped = await loadShippedAdapters();
+    if (ref !== 'auto') {
+        const found = findAdapter(shipped, ref);
+        if (found)
+            return found;
+        const { name, version } = parseAgentAdapterRef(ref);
+        const slug = adapterSkillSlug(name);
+        const skill = ctx.fetchSkill ? await ctx.fetchSkill(slug) : null;
+        if (!skill) {
+            const known = shipped.map((a) => `${a.name}@${a.version}`).join(', ');
+            throw new AgentCliError(`tool:agent_cli has no adapter '${ref}' — the ones it knows are: ${known || 'none'}`, 'NO_ADAPTER');
+        }
+        const fetched = parseAdapterSkill(skill.full_md ?? '');
+        if (version && version !== fetched.version) {
+            throw new AgentCliError(`adapter '${name}@${version}' is not the one the marketplace has — it has ${name}@${fetched.version}`, 'NO_ADAPTER');
+        }
+        return fetched;
+    }
+    const tried = [];
+    for (const adapter of shipped) {
+        const present = await binaryPresent(adapter, ctx);
+        if (present)
+            return adapter;
+        tried.push(`${adapter.name}@${adapter.version} (no '${adapter.binary}')`);
+    }
+    throw new AgentCliError(`tool:agent_cli found no agent CLI on this machine — tried: ${tried.join(', ')}`, 'NO_ADAPTER');
+}
+/**
+ * The version of the binary that ran.
+ *
+ * The version is evidence, not a gate: an agent that cannot print its
+ * version is still an agent, and refusing to audit because of it would be
+ * theatre. A missing version is recorded as missing — but a binary that is
+ * not there at all is a different thing, and it is a sentence.
+ */
+async function detectBinary(adapter, ctx) {
+    try {
+        const result = await ctx.shell.exec({ cmd: adapter.detect.cmd, args: adapter.detect.args, timeout_ms: 15_000 }, { cwd: ctx.shellWorkdir ?? process.cwd(), timeoutMs: 15_000, env: {} });
+        const version = result.stdout.split('\n').map((l) => l.trim()).find((l) => l.length > 0) ?? null;
+        return version;
+    }
+    catch (e) {
+        throw new AgentCliError(`adapter '${adapter.name}@${adapter.version}' needs the binary '${adapter.binary}', `
+            + `which is not on PATH: ${describeFailure(e)}`, 'BINARY_MISSING');
+    }
+}
+async function binaryPresent(adapter, ctx) {
+    try {
+        await ctx.shell.exec({ cmd: adapter.detect.cmd, args: adapter.detect.args, timeout_ms: 15_000 }, { cwd: ctx.shellWorkdir ?? process.cwd(), timeoutMs: 15_000, env: {} });
+        return true;
+    }
+    catch {
+        return false;
+    }
+}
+function effectiveLimits(adapter, parsed) {
+    return {
+        timeout_ms: parsed.limits?.timeout_ms ?? adapter.limits.timeout_ms,
+        max_output_chars: parsed.limits?.max_output_chars ?? adapter.limits.max_output_chars,
+        ...(parsed.limits?.budget_flag !== undefined
+            ? { budget_flag: parsed.limits.budget_flag }
+            : adapter.limits.budget_flag !== undefined
+                ? { budget_flag: adapter.limits.budget_flag }
+                : {}),
+    };
+}
+/**
+ * Fill the argv placeholders.
+ *
+ * A placeholder that stands alone and has an EMPTY value removes its own
+ * argument — that is how an adapter with no budget flag keeps
+ * `{budget_flag}` out of the command line instead of passing an empty
+ * string to the agent. A placeholder this tool does not know at all is kept
+ * as it is: dropping it would run the agent without whatever it asked for,
+ * and the agent would answer about something else.
+ *
+ * The substitution is one pass over the original argument: a prompt that
+ * happens to contain the text `{budget_flag}` keeps it, because a replaced
+ * value is never scanned again.
+ */
+function resolveArgv(args, values) {
+    const out = [];
+    for (const arg of args) {
+        const whole = /^\{(\w+)\}$/.exec(arg);
+        if (whole) {
+            const value = values[whole[1]];
+            if (value === undefined) {
+                out.push(arg);
+                continue;
+            }
+            if (value === '')
+                continue;
+            out.push(value);
+            continue;
+        }
+        out.push(arg.replace(/\{(\w+)\}/g, (m, key) => values[key] ?? m));
+    }
+    return out;
+}
+/**
+ * The agent's answer as an object.
+ *
+ * The envelope is unwrapped first (Claude Code answers
+ * `{"type":"result","result":"…"}`), then the answer is parsed leniently —
+ * the same parser the model stages use, because the same model wrote it. It
+ * copes with a fenced block and with a JSON block buried in prose, so an
+ * agent that answers with prose around the JSON is still readable.
+ */
+function extractReport(adapter, stdout, schema) {
+    // The answer is the last JSON object in what the agent printed.
+    if (adapter.parse.answer === 'last_json') {
+        const { answer, cut } = lastJsonObject(stdout, schema);
+        if (answer === null) {
+            throw new AgentCliError(cut
+                ? `adapter '${adapter.name}@${adapter.version}' printed an answer that stops in the middle: ${agent_cli_snippet(stdout)}`
+                : `adapter '${adapter.name}@${adapter.version}' printed no JSON answer: ${agent_cli_snippet(stdout)}`, 'BAD_OUTPUT');
+        }
+        return answer;
+    }
+    let envelope;
+    try {
+        envelope = parseJsonLenient(stdout);
+    }
+    catch {
+        throw new AgentCliError(`adapter '${adapter.name}@${adapter.version}' printed something that is not JSON: ${agent_cli_snippet(stdout)}`, 'BAD_OUTPUT');
+    }
+    // The failure flag lives on the envelope, and it has to be read BEFORE the
+    // envelope is unwrapped: Claude Code exits 0 when the API refuses it.
+    if (adapter.parse.error_path) {
+        const flag = readPath(envelope, adapter.parse.error_path);
+        if (flag) {
+            const detail = typeof flag === 'string' ? flag : agent_cli_snippet(JSON.stringify(envelope));
+            throw new AgentCliError(`adapter '${adapter.name}@${adapter.version}' reported a failed run: ${detail}`, 'EXIT_FAILED');
+        }
+    }
+    let payload = envelope;
+    if (adapter.parse.envelope_path) {
+        payload = readPath(envelope, adapter.parse.envelope_path);
+    }
+    if (typeof payload === 'string') {
+        const text = payload;
+        try {
+            payload = parseJsonLenient(text);
+        }
+        catch {
+            throw new AgentCliError(`adapter '${adapter.name}@${adapter.version}' printed an answer that is not JSON: ${agent_cli_snippet(text)}`, 'BAD_OUTPUT');
+        }
+    }
+    if (payload === null || typeof payload !== 'object') {
+        throw new AgentCliError(`adapter '${adapter.name}@${adapter.version}' answered with ${typeof payload}, not an object`, 'BAD_OUTPUT');
+    }
+    return payload;
+}
+/** How many findings the answer carries — 0 is a number, not a verdict. */
+function countFindings(report) {
+    if (Array.isArray(report))
+        return report.length;
+    if (report && typeof report === 'object') {
+        const findings = report.findings;
+        if (Array.isArray(findings))
+            return findings.length;
+    }
+    return 0;
+}
+/**
+ * What the review says it did not look at.
+ *
+ * The honest answer of an audit is half of its value: a review that says
+ * what it skipped is the one whose silence can be trusted. It goes into the
+ * evidence, so the next run of the same scope can be compared with it.
+ */
+function notChecked(report) {
+    if (!report || typeof report !== 'object' || Array.isArray(report))
+        return [];
+    const list = report.not_checked;
+    if (!Array.isArray(list))
+        return [];
+    return list.filter((item) => typeof item === 'string');
+}
+/**
+ * The last JSON object in a text.
+ *
+ * The text is scanned once for balanced braces — strings are skipped, so a
+ * brace inside a quoted line does not open or close anything — and the
+ * candidate objects are tried from the LAST one backwards. The model
+ * narrates before it answers, and the narration is where the first `{` is.
+ *
+ * Two things make the last object the wrong one often enough to matter:
+ *
+ *   - the model writes JSON that is one bracket short. A long answer with a
+ *     dozen findings is a long answer to get wrong, and throwing away a
+ *     review that is right there costs more than closing one bracket.
+ *   - the narration contains `{}` — "the `{}` it passes is a no-op" — and
+ *     that parses. So when the stage declared a schema, a candidate that
+ *     does not fit it is not the answer, and the one that does is.
+ */
+function lastJsonObject(text, schema) {
+    const { spans, cut } = jsonSpans(text);
+    // The last candidate that parsed, kept for the case where none of them
+    // fits the schema: the stage's own validation then says what is missing,
+    // which is a better sentence than "no JSON answer".
+    let fallback = null;
+    for (let i = spans.length - 1; i >= 0; i--) {
+        const [from, to] = spans[i];
+        const parsed = parseCandidate(text.slice(from, to));
+        if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed))
+            continue;
+        if (schema && !matchesSchema(parsed, schema)) {
+            fallback ??= parsed;
+            continue;
+        }
+        return { answer: parsed, cut };
+    }
+    return { answer: fallback, cut };
+}
+/**
+ * The top-level objects in a text — the nested ones are part of their parent.
+ *
+ * `cut` says whether the text stops inside an object: a model that hit its
+ * output limit prints a beginning and no end, and that is a different
+ * failure from an agent that wrote prose.
+ */
+function jsonSpans(text) {
+    const spans = [];
+    let depth = 0;
+    let start = -1;
+    let inString = false;
+    let escaped = false;
+    for (let i = 0; i < text.length; i++) {
+        const ch = text[i];
+        if (inString) {
+            if (escaped)
+                escaped = false;
+            else if (ch === '\\')
+                escaped = true;
+            else if (ch === '"')
+                inString = false;
+            continue;
+        }
+        if (ch === '"') {
+            inString = true;
+            continue;
+        }
+        if (ch === '{') {
+            if (depth === 0)
+                start = i;
+            depth++;
+            continue;
+        }
+        if (ch === '}') {
+            if (depth === 0)
+                continue;
+            depth--;
+            if (depth === 0 && start >= 0) {
+                spans.push([start, i + 1]);
+                start = -1;
+            }
+        }
+    }
+    return { spans, cut: depth > 0 || inString };
+}
+/**
+ * The JSON in a candidate, or nothing.
+ *
+ * A model asked for JSON answers with JSON that is nearly JSON: one bracket
+ * short, a comma missing at the end. The answer is right there, so it is
+ * worth one repair before the run throws it away.
+ */
+function parseCandidate(text) {
+    try {
+        return JSON.parse(text);
+    }
+    catch {
+        // not JSON as it is
+    }
+    const repaired = repairBrackets(text);
+    if (repaired === null)
+        return null;
+    try {
+        return JSON.parse(repaired);
+    }
+    catch {
+        return null;
+    }
+}
+/**
+ * Put back the bracket the model forgot.
+ *
+ * The walk is the JSON walk: strings are skipped, an opening bracket is
+ * pushed, a closing bracket pops it. When the closing bracket does not match
+ * the innermost opening one, the innermost one was never closed — that is
+ * where the missing bracket goes. What is still open at the end is closed at
+ * the end.
+ *
+ * Nothing comes back when the text cannot be repaired into JSON: a closing
+ * bracket that closes nothing, or a string that never ends.
+ */
+function repairBrackets(text) {
+    const open = [];
+    let out = '';
+    let inString = false;
+    let escaped = false;
+    for (const ch of text) {
+        if (inString) {
+            out += ch;
+            if (escaped)
+                escaped = false;
+            else if (ch === '\\')
+                escaped = true;
+            else if (ch === '"')
+                inString = false;
+            continue;
+        }
+        if (ch === '"') {
+            inString = true;
+            out += ch;
+            continue;
+        }
+        if (ch === '{' || ch === '[') {
+            open.push(ch);
+            out += ch;
+            continue;
+        }
+        if (ch === '}' || ch === ']') {
+            const want = ch === '}' ? '{' : '[';
+            if (open.length > 0 && open[open.length - 1] === want) {
+                open.pop();
+                out += ch;
+                continue;
+            }
+            if (open.length === 0)
+                return null;
+            // The innermost bracket was never closed: close it here.
+            const inner = open.pop();
+            out += inner === '{' ? '}' : ']';
+            if (open.length > 0 && open[open.length - 1] === want) {
+                open.pop();
+                out += ch;
+                continue;
+            }
+            return null;
+        }
+        out += ch;
+    }
+    if (inString)
+        return null;
+    for (let i = open.length - 1; i >= 0; i--)
+        out += open[i] === '{' ? '}' : ']';
+    return out;
+}
+/** Whether an answer fits the shape the stage declared. */
+function matchesSchema(value, schema) {
+    try {
+        return validateOutput(JSON.stringify(value), schema).ok;
+    }
+    catch {
+        return false;
+    }
+}
+function readPath(value, path) {
+    let current = value;
+    for (const part of path.split('.')) {
+        if (!current || typeof current !== 'object')
+            return undefined;
+        current = current[part];
+    }
+    return current;
+}
+function agent_cli_snippet(text) {
+    const flat = text.replace(/\s+/g, ' ').trim();
+    return flat.length > 200 ? `${flat.slice(0, 200)}…` : flat;
+}
+function exitCodeOf(e) {
+    if (e && typeof e === 'object' && 'exitCode' in e) {
+        const code = e.exitCode;
+        return typeof code === 'number' ? code : undefined;
+    }
+    return undefined;
+}
+function describeFailure(e) {
+    if (e && typeof e === 'object' && 'exitCode' in e) {
+        const err = e;
+        const stderr = err.stderrSnippet ? err.stderrSnippet.replace(/\s+/g, ' ').trim().slice(0, 300) : '';
+        return `exit code ${err.exitCode}${stderr ? `: ${stderr}` : ''}`;
+    }
+    if (e instanceof Error)
+        return e.message;
+    return String(e);
+}
+/**
+ * The body of a skill, without its frontmatter.
+ *
+ * The frontmatter is metadata for the marketplace; the agent reads rules,
+ * not YAML.
+ */
+function stripFrontmatter(text) {
+    const trimmed = text.replace(/^﻿/, '').trimStart();
+    if (!trimmed.startsWith('---'))
+        return text;
+    const end = trimmed.indexOf('\n---', 3);
+    if (end === -1)
+        return text;
+    return trimmed.slice(end + 4).replace(/^\r?\n/, '');
+}
+/**
+ * sha256 of a text.
+ *
+ * The hash is imported lazily: this module is loaded by the server, and the
+ * server runs on Cloudflare Workers, where a top-level `node:crypto` import
+ * would crash the process at startup. The tool only ever runs locally.
+ */
+async function sha256(text) {
+    const { createHash } = await Promise.resolve(/* import() */).then(__nccwpck_require__.t.bind(__nccwpck_require__, 598, 19));
+    return createHash('sha256').update(text, 'utf8').digest('hex');
+}
+
+;// CONCATENATED MODULE: ../pipeline-runtime/dist/agents/audit-journal.js
+/**
+ * The audit journal — a stable id for every finding, and the diff between
+ * two runs of the same review.
+ *
+ * Why ids at all: a review is a conversation with a model, and the model
+ * rewrites its titles every time it looks. A finding that survives a re-run
+ * has to be recognizable as the SAME finding, or every re-run looks like a
+ * flood of new findings and a flood of fixed ones, and nobody can tell a
+ * reviewer that the thing they fixed is still there.
+ *
+ * The id (issue #260):
+ *
+ *   sha256("agentsmarket-audit/v1" + len-prefixed path + category + snippet)
+ *
+ * The length prefix is what makes the concatenation unambiguous: "ab" + "c"
+ * and "a" + "bc" must not hash the same. The line numbers are NOT in the id:
+ * the same code at line 155 and at line 158 is the same finding, and a diff
+ * that says otherwise is noise.
+ *
+ * The snippet is normalized before it is hashed, so the same code quoted with
+ * different line endings or blank lines keeps its id: CRLF becomes LF,
+ * trailing whitespace goes, runs of blank lines collapse into one, and a
+ * `shortcut:` comment survives — it is a decision, not noise.
+ *
+ * Everything here is pure. The stage that writes the journal to disk is
+ * `tool:audit_compare`; this module only decides what a finding IS.
+ */
+
+const AUDIT_ID_PREFIX = 'agentsmarket-audit/v1';
+/** The severity order — the worst first. */
+const SEVERITY_ORDER = ['must_fix', 'should_fix', 'nice_to_have'];
+/** How many lines one bucket of an anchor covers. */
+const ANCHOR_BUCKET_LINES = 10;
+/** The text of a field, whatever the model put there. */
+function audit_journal_text(value) {
+    return typeof value === 'string' ? value : '';
+}
+/**
+ * The order of two texts.
+ *
+ * The comparison is by code unit and not by locale: the journal is read on
+ * another machine, and a locale that sorts "ä" after "z" would put the same
+ * findings in a different order there.
+ */
+function byText(a, b) {
+    return a < b ? -1 : 1;
+}
+/**
+ * The text of a snippet, in the one form that hashes the same every time.
+ *
+ * CRLF becomes LF, trailing whitespace goes, runs of blank lines collapse
+ * into one, and the empty lines at the ends go away. A `shortcut:` comment
+ * stays: it is a decision someone made, and dropping it would make two
+ * different snippets hash the same.
+ */
+function normalizeSnippet(text) {
+    const lines = text
+        .replace(/\r\n/g, '\n')
+        .replace(/\r/g, '\n')
+        .split('\n')
+        .map((line) => line.replace(/[ \t]+$/, ''));
+    const collapsed = [];
+    for (const line of lines) {
+        if (line === '' && collapsed.length > 0 && collapsed[collapsed.length - 1] === '')
+            continue;
+        collapsed.push(line);
+    }
+    while (collapsed.length > 0 && collapsed[0] === '')
+        collapsed.shift();
+    while (collapsed.length > 0 && collapsed[collapsed.length - 1] === '')
+        collapsed.pop();
+    return collapsed.join('\n');
+}
+/** A part of the id payload, prefixed with its length so it cannot be confused with its neighbour. */
+function lengthPrefixed(value) {
+    return `${new TextEncoder().encode(value).length}:${value}`;
+}
+/**
+ * The id of a finding — the same code at the same place is the same id,
+ * whatever the model called it.
+ */
+async function findingId(path, category, snippet) {
+    const payload = [AUDIT_ID_PREFIX, path, category, snippet].map(lengthPrefixed).join('');
+    return sha256Hex(payload);
+}
+/** What a label can carry: the first 12 of the id. */
+function shortFindingId(id) {
+    return id.slice(0, 12);
+}
+/** The file and the lines of a `path:line` or `path:line-line` location. */
+function parseLocation(location) {
+    const trimmed = location.trim();
+    const match = /^(.*):(\d+)(?:-(\d+))?$/.exec(trimmed);
+    if (!match)
+        return { path: trimmed, start_line: null, end_line: null };
+    const start = Number(match[2]);
+    return { path: match[1], start_line: start, end_line: match[3] === undefined ? start : Number(match[3]) };
+}
+/** The key findings are reported in: the worst first, then by place, then by id. */
+function reportKey(finding) {
+    const rank = String(SEVERITY_ORDER.indexOf(finding.severity)).padStart(2, '0');
+    return `${rank}|${finding.path}|${finding.id}`;
+}
+/**
+ * The findings of one run, with their ids, in the order they are reported.
+ *
+ * `min_severity` is the floor — a finding below it is not reported, whatever
+ * the model said. `max_findings` is the ceiling — the schema carries it too,
+ * but a ceiling that is only in the schema is a request, and this is the
+ * check.
+ */
+async function normalizeFindings(raw, opts = {}) {
+    const list = Array.isArray(raw) ? raw : [];
+    const wanted = SEVERITY_ORDER.indexOf(opts.min_severity);
+    const floor = wanted >= 0 ? wanted : SEVERITY_ORDER.length - 1;
+    const out = [];
+    const seen = new Set();
+    for (const item of list) {
+        if (!item || typeof item !== 'object')
+            continue;
+        const finding = item;
+        const severity = audit_journal_text(finding.severity);
+        const rank = SEVERITY_ORDER.indexOf(severity);
+        if (rank < 0)
+            continue;
+        if (rank > floor)
+            continue;
+        const category = audit_journal_text(finding.category);
+        const location = audit_journal_text(finding.location);
+        // A finding that already carries an id is one this function produced:
+        // normalizing twice must not change the id, or the stage that compares
+        // two runs would look at a different finding than the stage that named it.
+        const existing = audit_journal_text(finding.id);
+        if (/^[0-9a-f]{64}$/.test(existing)) {
+            if (seen.has(existing))
+                continue;
+            seen.add(existing);
+            out.push(finding);
+            continue;
+        }
+        const { path, start_line, end_line } = parseLocation(location);
+        const quoted = typeof finding.snippet === 'string' ? normalizeSnippet(finding.snippet) : '';
+        // The quoted code is the ground truth, so the hash is computed from it:
+        // a model cannot do SHA-256 in its head, and a hash nobody can check is
+        // a hash nobody checks. The model's own hash is the fallback for a run
+        // that quoted nothing.
+        const snippetHash = quoted
+            ? await sha256Hex(quoted)
+            : audit_journal_text(finding.snippet_hash).trim().toLowerCase();
+        const id = await findingId(path, category, quoted || snippetHash);
+        if (seen.has(id))
+            continue;
+        seen.add(id);
+        const bucket = start_line === null ? null : Math.floor(start_line / ANCHOR_BUCKET_LINES);
+        out.push({
+            id,
+            label: shortFindingId(id),
+            severity,
+            category,
+            title: audit_journal_text(finding.title),
+            location,
+            path,
+            start_line,
+            end_line,
+            anchor: `${path}|${category}`,
+            anchor_quality: start_line !== null && quoted !== '' ? 'exact' : 'bucket',
+            bucket,
+            snippet_hash: snippetHash,
+            what: audit_journal_text(finding.what),
+            problem: audit_journal_text(finding.problem),
+            fix: audit_journal_text(finding.fix),
+            if_skipped: audit_journal_text(finding.if_skipped),
+        });
+    }
+    out.sort((a, b) => byText(reportKey(a), reportKey(b)));
+    const max = typeof opts.max_findings === 'number' && opts.max_findings > 0 ? opts.max_findings : out.length;
+    return out.slice(0, max);
+}
+/**
+ * What changed between two runs of the same review.
+ *
+ * The place of a finding is the file and the kind of problem — not the line.
+ * A finding that moved three lines down is the same finding, and a finding
+ * whose code changed at the same place is the same finding with new content,
+ * not a new one and a fixed one.
+ */
+function compareFindings(current, previous) {
+    const anchors = new Map();
+    const entryFor = (anchor) => {
+        const entry = anchors.get(anchor) ?? { cur: [], prev: [] };
+        anchors.set(anchor, entry);
+        return entry;
+    };
+    for (const finding of current)
+        entryFor(finding.anchor).cur.push(finding);
+    for (const finding of previous)
+        entryFor(finding.anchor).prev.push(finding);
+    const diff = { added: [], changed: [], fixed: [], unchanged: 0 };
+    for (const entry of anchors.values()) {
+        const currentIds = new Set(entry.cur.map((f) => f.id));
+        const previousIds = new Set(entry.prev.map((f) => f.id));
+        const currentOnly = entry.cur.filter((f) => !previousIds.has(f.id));
+        const previousOnly = entry.prev.filter((f) => !currentIds.has(f.id));
+        diff.unchanged += entry.cur.filter((f) => previousIds.has(f.id)).length;
+        // One finding at the same place with new content is that finding
+        // changed — not a new finding and a fixed one.
+        const pairs = Math.min(currentOnly.length, previousOnly.length);
+        for (let i = 0; i < pairs; i++) {
+            diff.changed.push({ ...currentOnly[i], previous_id: previousOnly[i].id });
+        }
+        diff.added.push(...currentOnly.slice(pairs));
+        diff.fixed.push(...previousOnly.slice(pairs));
+    }
+    return diff;
+}
+/** The hash of the coverage of a run — what the review looked at, and what it did not. */
+async function coverageHash(coverage) {
+    return sha256Hex(stableJson(coverage));
+}
+/** JSON with the keys of every object in the same order — so the hash does not depend on how it was built. */
+function stableJson(value) {
+    if (value === null || typeof value !== 'object')
+        return JSON.stringify(value) ?? 'null';
+    if (Array.isArray(value))
+        return `[${value.map(stableJson).join(',')}]`;
+    const entries = Object.entries(value)
+        .sort(([a], [b]) => byText(a, b))
+        .map(([key, item]) => `${JSON.stringify(key)}:${stableJson(item)}`);
+    return `{${entries.join(',')}}`;
+}
+
+;// CONCATENATED MODULE: ../pipeline-runtime/dist/tools/audit-journal.js
+/**
+ * `tool:audit_normalize` and `tool:audit_compare` — the two stages of a
+ * review that are not the model.
+ *
+ * The model is the audit; everything after it is arithmetic. A finding gets
+ * an id that does not depend on how the model phrased it, the findings are
+ * sorted, deduplicated, cut to the floor and to the ceiling, and the run is
+ * compared with the run before it. The point is that the second run of a
+ * review says "nothing new" when nothing is new — and that a reader can
+ * check that claim.
+ *
+ * The journal is a file per scope: the same scope is the same review, run
+ * after run, so its last run is the baseline of the next one. It lives in the
+ * user's own state directory, not in the repository under review: a review
+ * changes no code, and that includes no new files next to the code.
+ *
+ * `AGENTSMARKET_AUDIT_JOURNAL_DIR` moves the journal elsewhere — the tests
+ * use it to keep their own runs out of the user's directory.
+ */
+
+/** The environment of this process — empty on a host that has none. */
+function processEnv() {
+    try {
+        return globalThis.process.env;
+    }
+    catch {
+        return {};
+    }
+}
+/** Where the journal of this machine lives. */
+function journalDir(env = processEnv()) {
+    const override = env.AGENTSMARKET_AUDIT_JOURNAL_DIR;
+    if (override)
+        return override;
+    const state = env.XDG_STATE_HOME ?? joinPath(homeDir(env), '.local', 'state');
+    return joinPath(state, 'agentsmarket', 'audit-journal');
+}
+function homeDir(env) {
+    return env.HOME ?? env.USERPROFILE ?? '/';
+}
+function joinPath(...parts) {
+    return parts.filter((part) => part !== '').join('/').replace(/\/{2,}/g, '/');
+}
+/** The file the journal of one scope lives in. */
+function journalPath(scopeHash, env) {
+    return joinPath(journalDir(env), `${scopeHash}.json`);
+}
+/** The file system of this machine. */
+async function fileSystem() {
+    return Promise.resolve(/* import() */).then(__nccwpck_require__.t.bind(__nccwpck_require__, 24, 19));
+}
+async function readJournal(scopeHash) {
+    const fs = await fileSystem();
+    try {
+        const parsed = JSON.parse(fs.readFileSync(journalPath(scopeHash), 'utf8'));
+        if (!parsed || !Array.isArray(parsed.findings))
+            return null;
+        return parsed;
+    }
+    catch {
+        // No journal yet — the first run of a scope has no baseline, and that is
+        // not an error: there is simply nothing to compare with.
+        return null;
+    }
+}
+async function writeJournal(entry) {
+    const fs = await fileSystem();
+    const path = journalPath(entry.scope_hash);
+    try {
+        fs.mkdirSync(dirOf(path), { recursive: true });
+        fs.writeFileSync(path, `${JSON.stringify(entry, null, 2)}\n`, 'utf8');
+        return path;
+    }
+    catch {
+        return null;
+    }
+}
+function dirOf(path) {
+    return path.slice(0, Math.max(0, path.lastIndexOf('/')));
+}
+/** The findings of the audit stage, wherever they are in the answer. */
+function readFindings(value) {
+    if (Array.isArray(value))
+        return value;
+    const parsed = typeof value === 'string' ? safeParse(value) : value;
+    if (Array.isArray(parsed))
+        return parsed;
+    const findings = parsed?.findings;
+    return Array.isArray(findings) ? findings : [];
+}
+function safeParse(text) {
+    try {
+        return JSON.parse(text);
+    }
+    catch {
+        return null;
+    }
+}
+/** The text of a field, whatever the model put there. */
+function tools_audit_journal_text(value) {
+    return typeof value === 'string' ? value : '';
+}
+/**
+ * `tool:audit_normalize` — the ids, the order, the floor and the ceiling.
+ *
+ * It takes the whole answer of the audit stage, because the scope hash and
+ * the coverage live in the evidence next to the findings.
+ */
+async function auditNormalizeHandler(input, ctx) {
+    const parsed = (input ?? {});
+    const audit = parsed.audit ?? parsed.output ?? parsed;
+    const report = typeof audit === 'string' ? safeParse(audit) : audit;
+    const evidence = report?.evidence ?? {};
+    const findings = await normalizeFindings(readFindings(report), {
+        min_severity: tools_audit_journal_text(parsed.min_severity),
+        max_findings: typeof parsed.max_findings === 'number' ? parsed.max_findings : undefined,
+    });
+    const coverage = evidence.coverage_json ?? null;
+    const scopeHash = tools_audit_journal_text(evidence.scope_hash);
+    const output = {
+        findings,
+        count: findings.length,
+        scope_hash: scopeHash,
+        coverage_hash: await coverageHash(coverage),
+        coverage,
+        rules_hash: tools_audit_journal_text(evidence.rules_hash),
+    };
+    return {
+        text: JSON.stringify(output),
+        usage: { inputTokens: 0, outputTokens: 0 },
+        meta: { tool: 'audit_normalize', findings: findings.length, scope_hash: scopeHash },
+    };
+}
+/**
+ * `tool:audit_compare` — what this run says about the run before it.
+ *
+ * The journal is written after the comparison, so the next run of the same
+ * scope has this run as its baseline.
+ */
+async function auditCompareHandler(input, ctx) {
+    const parsed = (input ?? {});
+    const scopeHash = tools_audit_journal_text(parsed.scope_hash);
+    const coverageHashValue = tools_audit_journal_text(parsed.coverage_hash);
+    const findings = await normalizeFindings(readFindings(parsed.findings));
+    const baseline = scopeHash === '' ? null : await readJournal(scopeHash);
+    const diff = compareFindings(findings, baseline?.findings ?? []);
+    const entry = {
+        scope_hash: scopeHash,
+        coverage_hash: coverageHashValue,
+        rules_hash: tools_audit_journal_text(parsed.rules_hash) || null,
+        recorded_at: new Date().toISOString(),
+        findings,
+    };
+    const written = scopeHash === '' ? null : await writeJournal(entry);
+    const output = {
+        added: diff.added,
+        changed: diff.changed,
+        fixed: diff.fixed,
+        unchanged: diff.unchanged,
+        counts: {
+            added: diff.added.length,
+            changed: diff.changed.length,
+            fixed: diff.fixed.length,
+            unchanged: diff.unchanged,
+        },
+        baseline: baseline
+            ? {
+                scope_hash: baseline.scope_hash,
+                coverage_hash: baseline.coverage_hash,
+                recorded_at: baseline.recorded_at,
+                // The diff is only as good as the coverage behind it: a run that
+                // looked at something else is not a run that found nothing.
+                coverage_match: baseline.coverage_hash === coverageHashValue,
+            }
+            : null,
+        journal: written,
+    };
+    return {
+        text: JSON.stringify(output),
+        usage: { inputTokens: 0, outputTokens: 0 },
+        meta: { tool: 'audit_compare', scope_hash: scopeHash, baseline: baseline !== null },
+    };
+}
+
+;// CONCATENATED MODULE: ../pipeline-runtime/dist/tools/audit-issues.js
+/**
+ * `tool:audit_issues` — the diff of two runs, turned into GitHub issues.
+ *
+ * The stage is separate from the audit on purpose: the audit reads, and this
+ * one writes. A review that files issues and a review that does not are the
+ * same review with one switch off, and the switch is `dry_run` — which is
+ * ON by default, because filing an issue in somebody's repository is not
+ * something a pipeline should do on its own.
+ *
+ * What it does with the diff of #260:
+ *
+ *   added   → an issue is created;
+ *   changed → the issue of the finding it replaces is updated, not a second
+ *             one filed;
+ *   fixed   → the issue is closed — unless the anchor is a bucket, because
+ *             "the place is not pinned down" is not enough to close
+ *             somebody's issue.
+ *
+ * The label of an issue is `agentsmarket-audit:<12 hex>` — the first twelve
+ * of the id of the finding. That is what makes a repeat run find its own
+ * issue instead of filing a second one.
+ *
+ * The token is not in the pipeline: the stage drives the `gh` CLI, which
+ * holds the user's own credentials. A stage that held a credential could put
+ * it into a request body and carry it away — the runtime does not allow
+ * that, and this is the same rule seen from the other side.
+ */
+/** The label every issue of an audit carries — the first twelve of the id. */
+const AUDIT_LABEL_PREFIX = 'agentsmarket-audit';
+/** The colour of the label — the same for every audit, so the label list stays short. */
+const LABEL_COLOR = '5319e7';
+const GH_TIMEOUT_MS = 60_000;
+/**
+ * The plan, from the diff alone.
+ *
+ * Nothing is asked of GitHub to make the plan: a dry run works on a machine
+ * where `gh` is not installed at all, which is the point of a dry run.
+ */
+function planIssueActions(input) {
+    const diff = readDiff(input.diff);
+    const actions = [];
+    const skipped = [];
+    for (const finding of diff.added) {
+        actions.push(actionFor('create', finding, input, undefined));
+    }
+    for (const finding of diff.changed) {
+        actions.push(actionFor('update', finding, input, finding.previous_id));
+    }
+    for (const finding of diff.fixed) {
+        if (finding.anchor_quality === 'bucket') {
+            // The place of the finding is only a window of ten lines: that is not
+            // enough to say the problem is gone.
+            skipped.push({
+                finding_id: finding.id,
+                reason: 'the anchor is a bucket — the place of the finding is not pinned down, so the issue stays open',
+            });
+            continue;
+        }
+        actions.push(actionFor('close', finding, input, undefined));
+    }
+    return { actions, skipped };
+}
+/** The label of an issue: the first twelve of the id of the finding. */
+function labelFor(findingId) {
+    return `${AUDIT_LABEL_PREFIX}:${findingId.slice(0, 12)}`;
+}
+/** The title of an issue: `[severity] title — location`. */
+function titleFor(finding) {
+    return `[${finding.severity}] ${finding.title} — ${finding.location}`;
+}
+/** The body of an issue — what it is, why it matters, what to do, and what we skipped. */
+function bodyFor(finding, input) {
+    const lines = [
+        '## What this is',
+        finding.what,
+        '',
+        '## Problem',
+        finding.problem,
+        '',
+        '## Fix',
+        finding.fix,
+        '',
+        '## If we skip it',
+        finding.if_skipped,
+        '',
+        '---',
+        `finding-id: ${finding.id}`,
+        `rules-hash: ${input.rules_hash ?? ''}`,
+        `scope-hash: ${input.scope_hash ?? ''}`,
+    ];
+    if (input.run_url)
+        lines.push(`run: ${input.run_url}`);
+    return lines.join('\n');
+}
+function actionFor(action, finding, input, previousId) {
+    return {
+        action,
+        finding_id: finding.id,
+        label: labelFor(finding.id),
+        previous_label: previousId ? labelFor(previousId) : undefined,
+        title: titleFor(finding),
+        body: bodyFor(finding, input),
+    };
+}
+/** The diff of the compare stage, wherever it is in the input. */
+function readDiff(value) {
+    const parsed = typeof value === 'string' ? audit_issues_safeParse(value) : value;
+    const diff = parsed?.diff ?? parsed;
+    const list = (name) => {
+        const items = diff?.[name];
+        return Array.isArray(items) ? items : [];
+    };
+    return {
+        added: list('added'),
+        changed: list('changed'),
+        fixed: list('fixed'),
+    };
+}
+function audit_issues_safeParse(text) {
+    try {
+        return JSON.parse(text);
+    }
+    catch {
+        return null;
+    }
+}
+/**
+ * `tool:audit_issues` — the plan, or the plan carried out.
+ *
+ * A dry run stops at the plan. A real run drives the `gh` CLI: the user's
+ * own credentials, the user's own machine.
+ */
+async function auditIssuesHandler(input, ctx) {
+    const parsed = (input ?? {});
+    const dryRun = parsed.dry_run !== false;
+    const meta = {
+        ...parsed,
+        dry_run: dryRun,
+    };
+    const { actions, skipped } = planIssueActions(meta);
+    if (dryRun) {
+        return {
+            text: JSON.stringify({
+                dry_run: true,
+                actions,
+                skipped,
+                counts: countActions(actions),
+            }),
+            usage: { inputTokens: 0, outputTokens: 0 },
+            meta: { tool: 'audit_issues', dry_run: true },
+        };
+    }
+    if (!ctx.shell) {
+        throw new Error('tool:audit_issues files issues with the gh CLI, so it needs a local shell executor — '
+            + 'the server cannot spawn processes, and a stage that held a token could carry it away');
+    }
+    const shell = ctx.shell;
+    const repo = parsed.repo && parsed.repo.length > 0 ? parsed.repo : undefined;
+    const done = [];
+    for (const action of actions) {
+        if (action.action === 'close') {
+            const issue = await findIssue(shell, repo, action.label);
+            if (!issue)
+                continue;
+            await run(shell, ['issue', 'close', String(issue.number), ...repoArgs(repo)]);
+            done.push({ ...action, action: 'close', issue: issue.url });
+            continue;
+        }
+        // The issue of the finding this one replaces — a finding whose code
+        // changed keeps its issue and gets a new label.
+        const replaced = action.previous_label ? await findIssue(shell, repo, action.previous_label) : null;
+        const same = await findIssue(shell, repo, action.label);
+        if (same) {
+            await run(shell, [
+                'issue', 'edit', String(same.number), ...repoArgs(repo),
+                '--title', action.title, '--body', action.body, '--add-label', action.label,
+            ]);
+            done.push({ ...action, action: 'update', issue: same.url });
+            continue;
+        }
+        if (replaced) {
+            await run(shell, [
+                'issue', 'edit', String(replaced.number), ...repoArgs(repo),
+                '--title', action.title, '--body', action.body,
+                '--add-label', action.label, '--remove-label', action.previous_label,
+            ]);
+            done.push({ ...action, action: 'update', issue: replaced.url });
+            continue;
+        }
+        await ensureLabel(shell, action.label, repo);
+        const url = await run(shell, [
+            'issue', 'create', ...repoArgs(repo),
+            '--title', action.title, '--body', action.body, '--label', action.label,
+        ]);
+        done.push({ ...action, action: 'create', issue: url.trim() || undefined });
+    }
+    return {
+        text: JSON.stringify({
+            dry_run: false,
+            actions: done,
+            skipped,
+            counts: countActions(done),
+        }),
+        usage: { inputTokens: 0, outputTokens: 0 },
+        meta: { tool: 'audit_issues', dry_run: false, repo: repo ?? null },
+    };
+}
+/**
+ * The issue that carries a label, if there is one.
+ *
+ * `gh issue list --label` matches the label exactly, so the label of the
+ * finding is asked for by name: `agentsmarket-audit:<12 hex>` is one label,
+ * not a family of them.
+ */
+async function findIssue(shell, repo, label) {
+    const out = await run(shell, [
+        'issue', 'list', ...repoArgs(repo),
+        '--label', label, '--state', 'all', '--limit', '10',
+        '--json', 'number,url',
+    ]);
+    const parsed = audit_issues_safeParse(out);
+    if (!Array.isArray(parsed) || parsed.length === 0)
+        return null;
+    const issue = parsed[0];
+    return { number: issue.number, url: issue.url };
+}
+/** The label has to exist before an issue can carry it. */
+async function ensureLabel(shell, label, repo) {
+    await run(shell, ['label', 'create', label, ...repoArgs(repo), '--color', LABEL_COLOR, '--force']);
+}
+function repoArgs(repo) {
+    return repo ? ['--repo', repo] : [];
+}
+async function run(shell, args) {
+    const result = await shell.exec({ cmd: 'gh', args }, { cwd: process.cwd(), timeoutMs: GH_TIMEOUT_MS });
+    if (result.exitCode !== 0) {
+        const detail = (result.stderr || result.stdout || '').replace(/\s+/g, ' ').trim().slice(0, 300);
+        throw new Error(`gh ${args.join(' ')} failed (exit ${result.exitCode}): ${detail}`);
+    }
+    return result.stdout ?? '';
+}
+function countActions(actions) {
+    return {
+        create: actions.filter((a) => a.action === 'create').length,
+        update: actions.filter((a) => a.action === 'update').length,
+        close: actions.filter((a) => a.action === 'close').length,
+    };
+}
+
 ;// CONCATENATED MODULE: ../pipeline-runtime/dist/tools/tool-skills.js
 /**
  * Built-in tool skills — execute natively in the runtime instead of going
@@ -71209,6 +73127,9 @@ function http_request_parseInput(input) {
 
 
 
+
+
+
 const TOOL_SKILLS = {
     web_fetch: webFetchHandler,
     http_request: httpRequestHandler,
@@ -71219,6 +73140,10 @@ const TOOL_SKILLS = {
     video_generate: videoGenerateHandler,
     memory_recall: memoryRecallHandler,
     memory_store: memoryStoreHandler,
+    agent_cli: agentCliHandler,
+    audit_normalize: auditNormalizeHandler,
+    audit_compare: auditCompareHandler,
+    audit_issues: auditIssuesHandler,
 };
 function isToolSkill(skillId, extra) {
     return skillId in TOOL_SKILLS || (extra ? skillId in extra : false);
@@ -72780,6 +74705,21 @@ correctionHint) {
                     // else. A credential is spent by the platform (the connectors), never
                     // handed to a stage that chooses its own URL and body.
                     env: toolStageEnv(stage, deps.grantedSecrets),
+                    // A tool that drives the user's own agent CLI needs the user's own
+                    // machine. The server's sandbox is not the user's machine — the
+                    // user's agent subscription is not in the sandbox — so the shell
+                    // goes to a tool stage only on a local host.
+                    ...(deps.isLocal && deps.shellExecutor
+                        ? { shell: deps.shellExecutor, shellWorkdir: deps.shellWorkdir }
+                        : {}),
+                    // A tool that reads its rules from a pinned skill asks the host:
+                    // the marketplace is where skills live.
+                    fetchSkill: deps.fetchSkill,
+                    // The shape the answer has to have. The tool asks the agent for
+                    // this schema, so the prompt and the validation cannot drift
+                    // apart — the runtime checks the answer against the very schema
+                    // the tool showed.
+                    ...(stage.output_schema ? { outputSchema: stage.output_schema } : {}),
                 }, deps.toolSkills);
                 const toolDurationMs = Date.now() - toolT0;
                 // A tool stage calls a connector, not a model: its cost is zero, and
@@ -81816,7 +83756,7 @@ const _safeParse = (_Err) => (schema, value, _ctx) => {
     }
     return result.issues.length ? failure(_Err, result.issues, ctx) : { success: true, data: result.value };
 };
-const safeParse = /* @__PURE__*/ _safeParse($ZodRealError);
+const parse_safeParse = /* @__PURE__*/ _safeParse($ZodRealError);
 // the error is built on the first read of `error`: finalizing the issues and constructing the instance is most of a failing parse, and a caller that only branches on `success` never pays it. a getter in the literal keeps this small; the alternative, one shared accessor descriptor plus a hidden state slot, reads ~15% faster but costs ~75 B gzipped in every bundle
 function failure(Err, issues, ctx) {
     let error;
@@ -82008,7 +83948,7 @@ const ZodRealError = /*@__PURE__*/ $constructor("ZodError", errors_initializer, 
 
 const classic_parse_parse = /* @__PURE__ */ _parse(ZodRealError);
 const classic_parse_parseAsync = /* @__PURE__ */ _parseAsync(ZodRealError);
-const parse_safeParse = /* @__PURE__ */ _safeParse(ZodRealError);
+const classic_parse_safeParse = /* @__PURE__ */ _safeParse(ZodRealError);
 const parse_safeParseAsync = /* @__PURE__ */ _safeParseAsync(ZodRealError);
 
 // Codec functions
@@ -82162,7 +84102,7 @@ const ZodType = /*@__PURE__*/ $constructor("ZodType", (inst, def) => {
         return await classic_parse_parseAsync(this, data, params, { callee: _parseAsync });
     },
     safeParse(data, params) {
-        return parse_safeParse(this, data, params);
+        return classic_parse_safeParse(this, data, params);
     },
     async safeParseAsync(data, params) {
         return parse_safeParseAsync(this, data, params);
@@ -84587,6 +86527,12 @@ async function runConformanceDir(dir, opts = {}) {
 
 
 
+
+
+
+
+
+
 async function runStage(stage, ctx) {
     const vars = [];
     for (const [key, val] of Object.entries(ctx.outputs)) {
@@ -84636,7 +86582,7 @@ async function runPipeline(spec, inputs, opts) {
 /***/ ((module) => {
 
 "use strict";
-module.exports = /*#__PURE__*/JSON.parse('{"name":"@agentsmarket/pipeline-action","version":"0.5.0","description":"GitHub Action that runs an agentsmarket pipeline.yaml inside a step. Streams stage outputs as GH log groups, sets action outputs on success.","license":"MIT","main":"./dist/index.js","repository":{"type":"git","url":"git+https://github.com/agents-market/pipeline-action.git"},"homepage":"https://github.com/agents-market/pipeline-action#readme","files":["dist","src","action.yml","README.md","examples"],"scripts":{"build":"rm -rf dist && ncc build -t src/index.ts -o dist","build:check":"tsc --noEmit","test":"vitest run","lint":"tsc --noEmit","dev":"tsx src/run.ts","typecheck":"tsc --noEmit -p tsconfig.json"},"dependencies":{"@agentsmarket/pipeline-runtime":"workspace:^"},"devDependencies":{"@types/node":"^22.20.7","@vercel/ncc":"^0.45.0","tsx":"^4.23.15","typescript":"^5.6.0","vitest":"^4.1.12"},"engines":{"node":">=20"}}');
+module.exports = /*#__PURE__*/JSON.parse('{"name":"@agentsmarket/pipeline-action","version":"0.6.0","description":"GitHub Action that runs an agentsmarket pipeline.yaml inside a step. Streams stage outputs as GH log groups, sets action outputs on success.","license":"MIT","main":"./dist/index.js","repository":{"type":"git","url":"git+https://github.com/agents-market/pipeline-action.git"},"homepage":"https://github.com/agents-market/pipeline-action#readme","files":["dist","src","action.yml","README.md","examples"],"scripts":{"build":"rm -rf dist && ncc build -t src/index.ts -o dist","build:check":"tsc --noEmit","test":"vitest run","lint":"tsc --noEmit","dev":"tsx src/run.ts","typecheck":"tsc --noEmit -p tsconfig.json"},"dependencies":{"@agentsmarket/pipeline-runtime":"workspace:^"},"devDependencies":{"@types/node":"^22.20.7","@vercel/ncc":"^0.45.0","tsx":"^4.23.15","typescript":"^5.6.0","vitest":"^4.1.12"},"engines":{"node":">=20"}}');
 
 /***/ })
 
@@ -84771,9 +86717,14 @@ module.exports = /*#__PURE__*/JSON.parse('{"name":"@agentsmarket/pipeline-action
 /******/ 		};
 /******/ 	})();
 /******/ 	
+/******/ 	/* webpack/runtime/publicPath */
+/******/ 	(() => {
+/******/ 		__nccwpck_require__.p = "";
+/******/ 	})();
+/******/ 	
 /******/ 	/* webpack/runtime/require chunk loading */
 /******/ 	(() => {
-/******/ 		// no baseURI
+/******/ 		__nccwpck_require__.b = require("url").pathToFileURL(__filename);
 /******/ 		
 /******/ 		// object to store loaded chunks
 /******/ 		// "1" means "loaded", otherwise not loaded yet
