@@ -1,5 +1,12 @@
 # Changelog — `@agentsmarket/pipeline-action`
 
+## [0.6.0](https://github.com/agents-market/main/compare/pipeline-action-v0.5.0...pipeline-action-v0.6.0) (2026-12-04)
+
+
+### Features
+
+* **pipeline-action:** the sources and the metadata the package page needs ([83fa389](https://github.com/agents-market/main/commit/83fa389f12334a11248f90fcd6d0f3786c0bf066))
+
 ## [0.5.0](https://github.com/agents-market/main/compare/pipeline-action-v0.4.15...pipeline-action-v0.5.0) (2026-12-02)
 
 
