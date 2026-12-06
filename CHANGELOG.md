@@ -1,5 +1,12 @@
 # Changelog — `@agentsmarket/pipeline-action`
 
+## [0.6.1](https://github.com/agents-market/main/compare/pipeline-action-v0.6.0...pipeline-action-v0.6.1) (2026-12-06)
+
+
+### Bug Fixes
+
+* **pipeline-action:** bundle the runtime effort fix ([#332](https://github.com/agents-market/main/issues/332)) ([43bc006](https://github.com/agents-market/main/commit/43bc00602bedec106f9b0c6d58cb8db637e0430b))
+
 ## [0.6.0](https://github.com/agents-market/main/compare/pipeline-action-v0.5.0...pipeline-action-v0.6.0) (2026-12-04)
 
 
