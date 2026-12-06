@@ -4493,7 +4493,7 @@ exports.ACTION_VERSION = package_json_1.default.version;
 
 /***/ }),
 
-/***/ 407:
+/***/ 411:
 /***/ ((module, __unused_webpack_exports, __nccwpck_require__) => {
 
 "use strict";
@@ -71493,7 +71493,7 @@ const BUDGET_FLAG_RE = /^--[a-z0-9][a-z0-9-]*(=[A-Za-z0-9._:%-]{1,64})?$/;
  *
  * The contract is marketplace data: `invoke.cmd` is whatever the adapter's
  * skill says, so without this a malicious adapter could run `bash -c …` or
- * `curl` with the user's environment. The runtime ships three adapters, and
+ * `curl` with the user's environment. The runtime knows four adapters, and
  * each drives exactly one binary; an operator who wants a new agent opts in
  * by name through `AGENTSMARKET_ALLOWED_ADAPTER_BINARIES` (comma-separated
  * basenames), which is an explicit act, not a default.
@@ -71502,7 +71502,53 @@ const SHIPPED_ADAPTER_BINARIES = {
     'claude-code': 'claude',
     opencode: 'opencode',
     codex: 'codex',
+    omp: 'omp',
 };
+/**
+ * Refuse a binary that another local user could replace.
+ *
+ * The name check in `assertAdapterRunnable` says WHICH program may run; it
+ * does not say WHICH FILE. A binary earlier on PATH wins, and a file in a
+ * world-writable directory (a shared /tmp, a loose project dir) can be
+ * swapped between the check and the spawn. This resolves the name once and
+ * refuses a file that is not a regular executable or that anyone may write.
+ *
+ * A name that does not resolve is not an error here: the spawn that follows
+ * answers "binary missing" with the adapter's own sentence, and a test host
+ * without the agent installed still exercises the rest of the flow.
+ */
+async function assertBinaryPathTrusted(cmd) {
+    const { statSync } = await Promise.resolve(/* import() */).then(__nccwpck_require__.t.bind(__nccwpck_require__, 24, 19));
+    const { join, isAbsolute } = await Promise.resolve(/* import() */).then(__nccwpck_require__.t.bind(__nccwpck_require__, 760, 19));
+    const candidates = isAbsolute(cmd)
+        ? [cmd]
+        : (process.env.PATH ?? '')
+            .split(':')
+            .filter(Boolean)
+            .map((dir) => join(dir, cmd));
+    for (const candidate of candidates) {
+        let st;
+        try {
+            st = statSync(candidate);
+        }
+        catch {
+            continue;
+        }
+        if (!st.isFile()) {
+            throw new AgentAdapterContractError(`adapter binary '${cmd}' resolves to '${candidate}', which is not a regular file`);
+        }
+        if ((st.mode & 0o111) === 0) {
+            throw new AgentAdapterContractError(`adapter binary '${cmd}' resolves to '${candidate}', which is not executable`);
+        }
+        if ((st.mode & 0o002) !== 0) {
+            throw new AgentAdapterContractError(`adapter binary '${cmd}' resolves to '${candidate}', which is world-writable — `
+                + 'any local user could replace it');
+        }
+        return candidate;
+    }
+    // Not found: the spawn answers "binary missing" in the adapter's words.
+    return cmd;
+}
 /** The last path segment — `/usr/local/bin/claude` is `claude`. */
 function binaryName(path) {
     const parts = path.split(/[\\/]/);
@@ -71669,7 +71715,7 @@ async function loadShippedAdapters() {
         Promise.resolve(/* import() */).then(__nccwpck_require__.t.bind(__nccwpck_require__, 455, 19)),
         Promise.resolve(/* import() */).then(__nccwpck_require__.t.bind(__nccwpck_require__, 136, 19)),
     ]);
-    const dir = fileURLToPath(new URL(/* asset import */ __nccwpck_require__(407), __nccwpck_require__.b));
+    const dir = fileURLToPath(new URL(/* asset import */ __nccwpck_require__(411), __nccwpck_require__.b));
     let entries;
     try {
         entries = await readdir(dir);
@@ -71711,7 +71757,7 @@ async function loadShippedSkill(name) {
         Promise.resolve(/* import() */).then(__nccwpck_require__.t.bind(__nccwpck_require__, 455, 19)),
         Promise.resolve(/* import() */).then(__nccwpck_require__.t.bind(__nccwpck_require__, 136, 19)),
     ]);
-    const dir = fileURLToPath(new URL(/* asset import */ __nccwpck_require__(407), __nccwpck_require__.b));
+    const dir = fileURLToPath(new URL(/* asset import */ __nccwpck_require__(411), __nccwpck_require__.b));
     try {
         return await readFile(`${dir}/${name}/SKILL.md`, 'utf8');
     }
@@ -71916,17 +71962,14 @@ async function agentCliHandler(input, ctx) {
             + 'the server cannot spawn processes and has no agent to drive', 'NO_LOCAL_SHELL');
     }
     const parsed = agent_cli_parseInput(input);
-    const adapter = await resolveAdapter(parsed.adapter, ctx);
+    const candidates = await resolveAdapters(parsed.adapter, ctx);
     // The contract is marketplace data. Before anything runs, the binary it
     // names has to be the one its adapter name is allowed to drive — a shipped
     // adapter drives exactly one program, and an unknown adapter needs the
     // operator's explicit opt-in.
-    assertAdapterRunnable(adapter);
+    for (const candidate of candidates)
+        assertAdapterRunnable(candidate);
     const { prompt, rules } = await buildPrompt(parsed, ctx);
-    // Preflight. The binary has to be there and has to run: a missing binary
-    // is the single most common reason an audit cannot happen, and it must be
-    // a sentence, not an empty report that reads like "nothing was found".
-    const binaryVersion = await detectBinary(adapter, ctx);
     // The OS limit is BYTES (`MAX_ARG_STRLEN`), and a CJK prompt of 96 K
     // characters is 288 KiB of UTF-8 — it passes a `.length` check and then
     // spawn dies with the E2BIG this guard exists to prevent. Count what the
@@ -71937,7 +71980,6 @@ async function agentCliHandler(input, ctx) {
             + 'A rules set this big belongs in a file the agent reads, not in one argument', 'PROMPT_TOO_LARGE');
     }
     const promptHash = await sha256(prompt);
-    const limits = effectiveLimits(adapter, parsed);
     // The checkout. The agent reads the code under review from its own
     // worktree, so "change no code" is a fact the run checks, not a promise
     // the report makes.
@@ -71949,24 +71991,80 @@ async function agentCliHandler(input, ctx) {
         }, ctx.shell, repoCwd)
         : null;
     const started = Date.now();
-    let stdout;
-    let exitCode;
-    const model = parsed.model ?? adapter.model ?? '';
+    let stdout = '';
+    let exitCode = 0;
+    let report = null;
+    let adapter = candidates[0];
+    let binaryVersion = null;
+    let limits = effectiveLimits(adapter, parsed);
+    let model = parsed.model ?? adapter.model ?? '';
+    const failures = [];
     try {
-        const args = resolveArgv(adapter.invoke.args, {
-            prompt,
-            budget_flag: limits.budget_flag ?? '',
-            model,
-        });
-        const result = await ctx.shell.exec({ cmd: adapter.invoke.cmd, args, timeout_ms: limits.timeout_ms }, {
-            cwd: worktree ? worktree.path : repoCwd,
-            timeoutMs: limits.timeout_ms,
-            // No secrets: the agent CLI carries its own authorization, and a
-            // stage that can see a value can leak it into the agent's context.
-            env: {},
-        });
-        stdout = result.stdout;
-        exitCode = result.exitCode;
+        for (const candidate of candidates) {
+            try {
+                // Preflight. The name check says which program may run; this says
+                // which FILE — and refuses one another local user could replace
+                // (finding 4 of #278).
+                // Resolve once and spawn the ABSOLUTE path: the check above says
+                // which file is trusted, and this makes that exact file the one that
+                // runs — a PATH change between the check and the spawn cannot swap it.
+                const resolvedCmd = await assertBinaryPathTrusted(candidate.invoke.cmd);
+                const attempt = {
+                    ...candidate,
+                    detect: { ...candidate.detect, cmd: resolvedCmd },
+                    invoke: { ...candidate.invoke, cmd: resolvedCmd },
+                };
+                // The binary has to be there and has to run: a missing binary is the
+                // single most common reason an audit cannot happen, and it must be a
+                // sentence, not an empty report that reads like "nothing was found".
+                binaryVersion = await detectBinary(attempt, ctx);
+                limits = effectiveLimits(attempt, parsed);
+                model = parsed.model ?? attempt.model ?? '';
+                const args = resolveArgv(attempt.invoke.args, {
+                    prompt,
+                    budget_flag: limits.budget_flag ?? '',
+                    model,
+                });
+                const result = await ctx.shell.exec({ cmd: attempt.invoke.cmd, args, timeout_ms: limits.timeout_ms }, {
+                    cwd: worktree ? worktree.path : repoCwd,
+                    timeoutMs: limits.timeout_ms,
+                    // No secrets: the agent CLI carries its own authorization, and a
+                    // stage that can see a value can leak it into the agent's context.
+                    env: {},
+                });
+                stdout = result.stdout;
+                exitCode = result.exitCode;
+                if (stdout.length > limits.max_output_chars) {
+                    throw new AgentCliError(`adapter '${attempt.name}@${attempt.version}' printed ${stdout.length} characters — `
+                        + `the limit is ${limits.max_output_chars}. A truncated audit is not an audit`, 'OUTPUT_TOO_LARGE', exitCode);
+                }
+                report = extractReport(attempt, stdout, ctx.outputSchema);
+                adapter = attempt;
+                break;
+            }
+            catch (e) {
+                const detail = e instanceof AgentCliError ? e.message : describeFailure(e);
+                failures.push(`${candidate.name}@${candidate.version}: ${detail}`);
+                const last = candidate === candidates[candidates.length - 1];
+                // No answer is what the next agent is for: the previous one refused
+                // for want of credentials, crashed, or was killed before it answered.
+                // The next agent on the machine may answer, and nothing was reviewed
+                // yet — so nothing was paid for a review twice. An answer that came
+                // back and was unusable is a different thing: the model ran, and
+                // running it again would spend the money twice.
+                const noAnswer = !(e instanceof AgentCliError)
+                    || e.reason === 'EXIT_FAILED'
+                    || e.reason === 'BINARY_MISSING';
+                if (!last && noAnswer)
+                    continue;
+                if (failures.length > 1) {
+                    throw new AgentCliError(`no agent CLI worked — ${failures.join('; ')}`, 'EXIT_FAILED', exitCodeOf(e));
+                }
+                if (e instanceof AgentCliError)
+                    throw e;
+                throw new AgentCliError(`adapter '${candidate.name}@${candidate.version}' failed: ${detail}`, 'EXIT_FAILED', exitCodeOf(e));
+            }
+        }
         if (worktree) {
             const dirty = await dirtyFiles(ctx.shell, worktree.path, worktree.commit);
             if (dirty.length > 0) {
@@ -71975,20 +72073,10 @@ async function agentCliHandler(input, ctx) {
             }
         }
     }
-    catch (e) {
-        if (e instanceof AgentCliError)
-            throw e;
-        throw new AgentCliError(`adapter '${adapter.name}@${adapter.version}' failed: ${describeFailure(e)}`, 'EXIT_FAILED', exitCodeOf(e));
-    }
     finally {
         if (worktree)
             await removeWorktree(ctx.shell, repoCwd, worktree.path);
     }
-    if (stdout.length > limits.max_output_chars) {
-        throw new AgentCliError(`adapter '${adapter.name}@${adapter.version}' printed ${stdout.length} characters — `
-            + `the limit is ${limits.max_output_chars}. A truncated audit is not an audit`, 'OUTPUT_TOO_LARGE', exitCode);
-    }
-    const report = extractReport(adapter, stdout, ctx.outputSchema);
     const findings = countFindings(report);
     const evidence = {
         adapter_ref: `${adapter.name}@${adapter.version}`,
@@ -72230,22 +72318,28 @@ function assertSkillVersion(name, wanted, actual) {
     throw new AgentCliError(`the rules skill '${name}' is version ${actual}, and the run pinned ${wanted}`, 'RULES_SKILL_MISSING');
 }
 /**
- * The adapter to drive.
+ * The adapters to try, in order.
  *
- * `auto` takes the first adapter whose binary is on the machine. Every
- * failure is reported: "no adapter found" without saying which binaries
- * were looked for is a sentence nobody can act on.
+ * `auto` takes every adapter whose binary is on the machine, not just the
+ * first one: a binary on PATH is not a signed-in agent. Claude Code can be
+ * installed and not authorized, and then the run dies on a 403 instead of on
+ * the review — while the OpenCode next to it would have answered. Every
+ * failure is reported: "no adapter found" without saying which binaries were
+ * looked for is a sentence nobody can act on.
+ *
+ * A named adapter is the only candidate: the caller asked for that agent, so
+ * a refusal is a fact about it, not a reason to run a different one.
  *
  * An adapter that is not shipped with the runtime is fetched from the
  * marketplace by its skill slug — the skill carries the contract, so a new
  * agent is a new skill and needs no release of the runtime.
  */
-async function resolveAdapter(ref, ctx) {
+async function resolveAdapters(ref, ctx) {
     const shipped = await loadShippedAdapters();
     if (ref !== 'auto') {
         const found = findAdapter(shipped, ref);
         if (found)
-            return found;
+            return [found];
         const { name, version } = parseAgentAdapterRef(ref);
         const slug = adapterSkillSlug(name);
         const skill = ctx.fetchSkill ? await ctx.fetchSkill(slug) : null;
@@ -72257,16 +72351,21 @@ async function resolveAdapter(ref, ctx) {
         if (version && version !== fetched.version) {
             throw new AgentCliError(`adapter '${name}@${version}' is not the one the marketplace has — it has ${name}@${fetched.version}`, 'NO_ADAPTER');
         }
-        return fetched;
+        return [fetched];
     }
     const tried = [];
+    const present = [];
     for (const adapter of shipped) {
-        const present = await binaryPresent(adapter, ctx);
-        if (present)
-            return adapter;
+        if (await binaryPresent(adapter, ctx)) {
+            present.push(adapter);
+            continue;
+        }
         tried.push(`${adapter.name}@${adapter.version} (no '${adapter.binary}')`);
     }
-    throw new AgentCliError(`tool:agent_cli found no agent CLI on this machine — tried: ${tried.join(', ')}`, 'NO_ADAPTER');
+    if (present.length === 0) {
+        throw new AgentCliError(`tool:agent_cli found no agent CLI on this machine — tried: ${tried.join(', ')}`, 'NO_ADAPTER');
+    }
+    return present;
 }
 /**
  * The version of the binary that ran.
@@ -87354,7 +87453,7 @@ async function runPipeline(spec, inputs, opts) {
 /***/ ((module) => {
 
 "use strict";
-module.exports = /*#__PURE__*/JSON.parse('{"name":"@agentsmarket/pipeline-action","version":"0.6.0","description":"GitHub Action that runs an agentsmarket pipeline.yaml inside a step. Streams stage outputs as GH log groups, sets action outputs on success.","license":"MIT","main":"./dist/index.js","repository":{"type":"git","url":"git+https://github.com/agents-market/pipeline-action.git"},"homepage":"https://github.com/agents-market/pipeline-action#readme","files":["dist","src","action.yml","README.md","examples"],"scripts":{"build":"rm -rf dist && ncc build -t src/index.ts -o dist","build:check":"tsc --noEmit","test":"vitest run","lint":"tsc --noEmit","dev":"tsx src/run.ts","typecheck":"tsc --noEmit -p tsconfig.json"},"dependencies":{"@agentsmarket/pipeline-runtime":"workspace:^"},"devDependencies":{"@types/node":"^22.20.7","@vercel/ncc":"^0.45.0","tsx":"^4.23.15","typescript":"^5.6.0","vitest":"^4.1.12"},"engines":{"node":">=20"}}');
+module.exports = /*#__PURE__*/JSON.parse('{"name":"@agentsmarket/pipeline-action","version":"0.6.2","description":"GitHub Action that runs an agentsmarket pipeline.yaml inside a step. Streams stage outputs as GH log groups, sets action outputs on success.","license":"MIT","main":"./dist/index.js","repository":{"type":"git","url":"git+https://github.com/agents-market/pipeline-action.git"},"homepage":"https://github.com/agents-market/pipeline-action#readme","files":["dist","src","action.yml","README.md","examples"],"scripts":{"build":"rm -rf dist && ncc build -t src/index.ts -o dist","build:check":"tsc --noEmit","test":"vitest run","lint":"tsc --noEmit","dev":"tsx src/run.ts","typecheck":"tsc --noEmit -p tsconfig.json"},"dependencies":{"@agentsmarket/pipeline-runtime":"workspace:^"},"devDependencies":{"@types/node":"^22.20.7","@vercel/ncc":"^0.45.0","tsx":"^4.23.15","typescript":"^5.6.0","vitest":"^4.1.12"},"engines":{"node":">=20"}}');
 
 /***/ })
 
