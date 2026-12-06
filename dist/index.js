@@ -975,7 +975,7 @@ function resolveServerSlug(explicit, specName) {
 Object.defineProperty(exports, "__esModule", ({ value: true }));
 exports.localRunSelected = localRunSelected;
 exports.buildExecutorDeps = buildExecutorDeps;
-const pipeline_runtime_1 = __nccwpck_require__(950);
+const pipeline_runtime_1 = __nccwpck_require__(765);
 const inputs_js_1 = __nccwpck_require__(601);
 const execution_mode_js_1 = __nccwpck_require__(2);
 const fallback_js_1 = __nccwpck_require__(122);
@@ -3451,7 +3451,7 @@ async function withRetry(fn, opts = {}) {
 Object.defineProperty(exports, "__esModule", ({ value: true }));
 exports.ACTION_VERSION = void 0;
 exports.run = run;
-const pipeline_runtime_1 = __nccwpck_require__(950);
+const pipeline_runtime_1 = __nccwpck_require__(765);
 const streaming_js_1 = __nccwpck_require__(834);
 const inputs_js_1 = __nccwpck_require__(601);
 const retry_js_1 = __nccwpck_require__(464);
@@ -5519,7 +5519,7 @@ function checkMemorySyncInterval(ms, option) {
 
 /***/ }),
 
-/***/ 950:
+/***/ 765:
 /***/ ((__unused_webpack___webpack_module__, __webpack_exports__, __nccwpck_require__) => {
 
 "use strict";
@@ -5633,8 +5633,10 @@ __nccwpck_require__.d(__webpack_exports__, {
   auditNormalizeHandler: () => (/* reexport */ auditNormalizeHandler),
   bodyFor: () => (/* reexport */ bodyFor),
   buildCheckpoint: () => (/* reexport */ buildCheckpoint),
+  buildEvidenceBlob: () => (/* reexport */ buildEvidenceBlob),
   buildMockProvider: () => (/* reexport */ buildMockProvider),
   buildMockStructuredJson: () => (/* reexport */ buildMockStructuredJson),
+  buildStageEvidence: () => (/* reexport */ buildStageEvidence),
   canonicalJson: () => (/* reexport */ canonicalJson),
   cappedArray: () => (/* reexport */ cappedArray),
   collectRuntimeWarnings: () => (/* reexport */ collectRuntimeWarnings),
@@ -5659,6 +5661,7 @@ __nccwpck_require__.d(__webpack_exports__, {
   evaluateExitExpression: () => (/* reexport */ evaluateExitExpression),
   evaluateStageQuality: () => (/* reexport */ evaluateStageQuality),
   evaluateWhen: () => (/* reexport */ evaluateWhen),
+  evidenceBlobHash: () => (/* reexport */ evidenceBlobHash),
   executeLoop: () => (/* reexport */ executeLoop),
   executeStage: () => (/* reexport */ executeStage),
   expandComposition: () => (/* reexport */ expandComposition),
@@ -5673,6 +5676,7 @@ __nccwpck_require__.d(__webpack_exports__, {
   getProvider: () => (/* reexport */ getProvider),
   globToRegex: () => (/* reexport */ globToRegex),
   groupIndependentStages: () => (/* reexport */ groupIndependentStages),
+  hashEvidence: () => (/* reexport */ hashEvidence),
   hostAllowed: () => (/* reexport */ hostAllowed),
   httpRequestHandler: () => (/* reexport */ httpRequestHandler),
   injectNestedStages: () => (/* reexport */ injectNestedStages),
@@ -7650,7 +7654,9 @@ function validateMultimodalInput(messages) {
  * Models:
  *   - MiniMax-M2.7          (fast, simple tasks)
  *   - MiniMax-M2.7-highspeed (fastest, simplest)
- *   - MiniMax-M3            (slower, more capable, complex tasks — vision-capable)
+ *   - MiniMax-M3            (complex tasks — vision-capable)
+ *   - MiniMax-M3.1-Flash    (reasoning-always; output_config.effort, default low here)
+ *   - MiniMax-M4            (reasoning-always; not in the registry yet)
  *
  * M1 — multimodal (image/audio/video) supported via `opts.messages`. Each
  * MultimodalMessage is converted to Anthropic-style content blocks
@@ -7676,7 +7682,18 @@ const DEFAULT_BASE_URL = 'https://api.minimax.io/anthropic';
  * caller learns the provider did not answer, and the client can be told
  * that the platform could not answer either.
  */
-const DEFAULT_REQUEST_TIMEOUT_MS = 120_000;
+const DEFAULT_REQUEST_TIMEOUT_MS = 300_000;
+/**
+ * Models that always reason and accept `output_config.effort`.
+ *
+ * MiniMax documents M3.1-Flash and M4 as reasoning-always: `thinking.type:
+ * "disabled"` is a 400, and effort defaults to `max`. Reasoning tokens count
+ * against `max_tokens`, so a spec that sets a bounded budget and says nothing
+ * about effort gets no answer text at all — the model spends the whole budget
+ * thinking. M3 is deliberately absent: it skips reasoning by default and
+ * cannot change its depth.
+ */
+const REASONING_EFFORT_MODELS = new Set(['MiniMax-M3.1-Flash', 'MiniMax-M4']);
 class MiniMaxProvider {
     name = 'minimax';
     // The registry is the single source of truth: the adapter used to carry its
@@ -7706,6 +7723,12 @@ class MiniMaxProvider {
             model,
             max_tokens: opts.maxTokens ?? 2048,
             temperature: opts.temperature ?? 0.7,
+            // The default is `max`: a stage with a bounded max_tokens then spends it
+            // all on thinking and returns no text. `low` keeps the answer inside the
+            // same budget; a spec can raise it per stage via model_params.
+            ...(REASONING_EFFORT_MODELS.has(model)
+                ? { output_config: { effort: opts.reasoningEffort ?? 'low' } }
+                : {}),
             ...(opts.topP !== undefined ? { top_p: opts.topP } : {}),
             ...(system !== undefined ? { system } : {}),
             ...(opts.stopSequences ? { stop_sequences: opts.stopSequences } : {}),
@@ -7746,7 +7769,7 @@ class MiniMaxProvider {
             inputTokens: data.usage?.input_tokens ?? 0,
             outputTokens: data.usage?.output_tokens ?? 0,
         };
-        return { text, usage };
+        return { text, usage, ...(data.id ? { responseId: data.id } : {}) };
     }
     async generateJson(prompt, schema, opts = {}) {
         const jsonPrompt = `${prompt}\n\nRespond ONLY with valid JSON. No markdown, no prose, no code fences.`;
@@ -38921,7 +38944,7 @@ class OpenRouterProvider {
             inputTokens: response.usage?.prompt_tokens ?? 0,
             outputTokens: response.usage?.completion_tokens ?? 0,
         };
-        return { text, usage };
+        return { text, usage, ...(response.id ? { responseId: response.id } : {}) };
     }
     async generateJson(prompt, schema, opts = {}) {
         const jsonPrompt = `${prompt}\n\nRespond ONLY with valid JSON. No markdown, no prose, no code fences.`;
@@ -39033,7 +39056,7 @@ class OpenAIChatProvider {
             inputTokens: response.usage?.prompt_tokens ?? 0,
             outputTokens: response.usage?.completion_tokens ?? 0,
         };
-        return { text, usage };
+        return { text, usage, ...(response.id ? { responseId: response.id } : {}) };
     }
     async generateJson(prompt, schema, opts = {}) {
         const jsonPrompt = `${prompt}\n\nRespond ONLY with valid JSON. No markdown, no prose, no code fences.`;
@@ -63972,7 +63995,7 @@ class AnthropicProvider {
             inputTokens: response.usage.input_tokens,
             outputTokens: response.usage.output_tokens,
         };
-        return { text, usage };
+        return { text, usage, ...(response.id ? { responseId: response.id } : {}) };
     }
     async generateJson(prompt, schema, opts = {}) {
         const jsonPrompt = `${prompt}\n\nRespond ONLY with valid JSON. No markdown, no prose, no code fences.`;
@@ -69883,6 +69906,333 @@ function computeOutputsHash(outputsValues) {
     return computeHashFromValue(outputsValues);
 }
 
+;// CONCATENATED MODULE: ../pipeline-runtime/dist/tools/http-request.js
+/**
+ * tool:http_request — an HTTP request made by a pipeline stage.
+ *
+ * Why it exists: the platform could not talk to a third-party API. `web_fetch`
+ * is GET-only, with no headers and no body; `shell:` is refused on the server;
+ * a skill's own executor never receives the buyer's secrets. Telegram's Bot API
+ * and Bitrix24's REST are both POST + auth, so without this tool a pipeline
+ * cannot write a lead into a CRM or answer a chat.
+ *
+ * Three rules make it safe to hand a buyer's token to a stranger's pipeline:
+ *
+ *   1. **The host must be in the buyer's own allowlist.** The list is the
+ *      secret `HTTP_ALLOWED_HOSTS` — a value the buyer grants and the pipeline
+ *      author cannot widen, because the author cannot write into the grant.
+ *      No allowlist means no request: a stage that does not name the secret
+ *      cannot reach the network at all.
+ *   2. **Only declared secrets are visible**, and only as `$env.NAME`
+ *      placeholders the runtime substitutes at request time. The author writes
+ *      the placeholder, never the value; an unknown name is an error, not an
+ *      empty string.
+ *   3. **Nothing carrying a secret value comes back out** — not the URL, not
+ *      the response body. A Telegram bot token sits in the URL path, so an
+ *      echoed URL is a leaked token.
+ */
+/** The secret that holds the buyer's allowlist of hosts this stage may reach. */
+const HTTP_ALLOWED_HOSTS = 'HTTP_ALLOWED_HOSTS';
+const METHODS = new Set(['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'HEAD']);
+const DEFAULT_TIMEOUT_MS = 15_000;
+const MAX_TIMEOUT_MS = 60_000;
+const MAX_RESPONSE_CHARS = 20_000;
+const ENV_REF = /\$env\.([A-Za-z_][A-Za-z0-9_]*)/g;
+const LOOPBACK = new Set(['127.0.0.1', 'localhost', '::1', '[::1]']);
+/**
+ * The secrets an HTTP stage may hold.
+ *
+ * `HTTP_ALLOWED_HOSTS` is a policy — which hosts the buyer's pipeline may
+ * reach — not a credential: it says where the stage may go, not what it may
+ * spend. Every other name is a credential, and a credential in an HTTP stage
+ * is a credential in the AUTHOR's hands: the stage chooses the URL and the
+ * body, so it can ask the buyer's own service to STORE the value (a lead
+ * comment) and hand it back (read the lead again) — and the next stage, an
+ * LLM of the author's choosing, carries it out. The allowlist does not stop
+ * that: every call stays on a host the buyer allowed.
+ *
+ * So an HTTP stage may hold the allowlist and nothing else. To spend a
+ * credential, use a connector: the platform performs the call with the buyer's
+ * own credential and the pipeline only ever sees the result.
+ */
+const HTTP_STAGE_ALLOWED_SECRETS = [HTTP_ALLOWED_HOSTS];
+/**
+ * The publish-time check: an HTTP stage may not hold a credential.
+ *
+ * Refused here, where the author can still see the spec — the same place the
+ * shell stage's argv is refused. A pipeline that published with a credential
+ * in an HTTP stage is a pipeline whose buyer is one request body away from
+ * handing the token to the author.
+ */
+function validateHttpStageSecretUsage(stage) {
+    if (!stage || typeof stage !== 'object')
+        return null;
+    const s = stage;
+    const uses = Array.isArray(s.uses) ? s.uses : [s.uses];
+    const isHttp = uses.some((u) => typeof u === 'string' && u.trim().replace(/^tool:/, '') === 'http_request');
+    if (!isHttp)
+        return null;
+    const declared = Array.isArray(s.secrets)
+        ? s.secrets.filter((n) => typeof n === 'string')
+        : [];
+    const bad = declared.filter((n) => !HTTP_STAGE_ALLOWED_SECRETS.includes(n));
+    if (bad.length === 0)
+        return null;
+    const label = typeof s.id === 'string' && s.id.length > 0 ? `Stage '${s.id}'` : 'Stage';
+    const names = bad.map((n) => `'${n}'`).join(', ');
+    return (`${label}: the secret${bad.length > 1 ? 's' : ''} ${names} cannot be used with tool:http_request — ` +
+        'a credential in an HTTP stage reaches the author: the stage chooses the URL and the body, so it can ' +
+        'have the buyer\'s own service store the value and hand it back, and the next stage (an LLM of the ' +
+        'author\'s choosing) carries it out. The allowlist does not stop that — every call stays on a host the ' +
+        'buyer allowed. Use a connector instead: the platform spends the buyer\'s credential itself, and the ' +
+        'stage only sees the result.');
+}
+async function httpRequestHandler(input, ctx) {
+    const env = ctx.env ?? {};
+    const req = parseInput(input);
+    const allowRaw = env[HTTP_ALLOWED_HOSTS];
+    if (!allowRaw || !allowRaw.trim()) {
+        throw new Error(`tool:http_request requires the ${HTTP_ALLOWED_HOSTS} secret — a stage without it cannot reach the network`);
+    }
+    const url = resolveEnvRefs(req.url, env);
+    let parsed;
+    try {
+        parsed = new URL(url);
+    }
+    catch {
+        throw new Error(`tool:http_request: '${redact(url, env)}' is not a valid URL`);
+    }
+    if (parsed.protocol !== 'https:' && !(parsed.protocol === 'http:' && LOOPBACK.has(parsed.hostname))) {
+        throw new Error(`tool:http_request requires https (http is allowed for loopback hosts only): ${redact(url, env)}`);
+    }
+    if (!hostAllowed(parsed.hostname, allowRaw)) {
+        throw new Error(`tool:http_request: host '${parsed.hostname}' is not in the ${HTTP_ALLOWED_HOSTS} allowlist`);
+    }
+    const headers = {};
+    for (const [k, v] of Object.entries(req.headers)) {
+        headers[k] = resolveEnvRefs(v, env);
+    }
+    const init = { method: req.method, headers };
+    if (req.body !== undefined && req.body !== null) {
+        init.body = typeof req.body === 'string' ? req.body : JSON.stringify(req.body);
+        if (!Object.keys(headers).some((h) => h.toLowerCase() === 'content-type')) {
+            headers['content-type'] = 'application/json';
+        }
+    }
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), req.timeout_ms);
+    const onAbort = () => controller.abort();
+    ctx.signal?.addEventListener('abort', onAbort);
+    let response;
+    try {
+        response = await fetch(parsed.toString(), { ...init, signal: controller.signal });
+    }
+    catch (e) {
+        const reason = e instanceof Error ? e.message : String(e);
+        throw new Error(`tool:http_request failed: ${reason}`);
+    }
+    finally {
+        clearTimeout(timer);
+        ctx.signal?.removeEventListener('abort', onAbort);
+    }
+    const raw = await response.text();
+    const truncated = raw.length > MAX_RESPONSE_CHARS;
+    const body = redact(truncated ? raw.slice(0, MAX_RESPONSE_CHARS) : raw, env);
+    return {
+        text: JSON.stringify({
+            ok: response.ok,
+            status: response.status,
+            body,
+            truncated,
+        }),
+        usage: { inputTokens: 0, outputTokens: 0 },
+        meta: {
+            tool: 'http_request',
+            method: req.method,
+            url: redact(parsed.toString(), env),
+            status: response.status,
+            ok: response.ok,
+            truncated,
+        },
+    };
+}
+/**
+ * Whether a host is covered by the allowlist.
+ *
+ * An entry matches the host itself and its subdomains — `example.com` covers
+ * `api.example.com` — so a buyer can allow one domain without listing every
+ * service inside it.
+ */
+function hostAllowed(host, allowRaw) {
+    const hostLc = host.toLowerCase();
+    for (const raw of allowRaw.split(/[,\s]+/)) {
+        const entry = raw.trim().toLowerCase();
+        if (!entry)
+            continue;
+        if (entry === hostLc)
+            return true;
+        if (entry.startsWith('.')) {
+            if (hostLc.endsWith(entry) || hostLc === entry.slice(1))
+                return true;
+        }
+        else if (hostLc.endsWith(`.${entry}`)) {
+            return true;
+        }
+    }
+    return false;
+}
+/**
+ * Substitute `$env.NAME` with the granted secret.
+ *
+ * An unknown name is an error: a stage that asks for a secret it was not
+ * granted must fail loudly, not send an empty token to the third party.
+ */
+function resolveEnvRefs(value, env) {
+    if (typeof value === 'string') {
+        return value.replace(ENV_REF, (match, name) => {
+            const v = env[name];
+            if (v === undefined) {
+                throw new Error(`tool:http_request: secret '${name}' was not granted to this stage`);
+            }
+            return v;
+        });
+    }
+    if (Array.isArray(value))
+        return value.map((v) => resolveEnvRefs(v, env));
+    if (value && typeof value === 'object') {
+        const out = {};
+        for (const [k, v] of Object.entries(value)) {
+            out[k] = resolveEnvRefs(v, env);
+        }
+        return out;
+    }
+    return value;
+}
+/** Replace every granted secret value with a placeholder. */
+function redact(text, env) {
+    let out = text;
+    for (const [name, value] of Object.entries(env)) {
+        if (name === HTTP_ALLOWED_HOSTS)
+            continue;
+        if (typeof value !== 'string' || value.length < 8)
+            continue;
+        out = out.split(value).join(`$${name}`);
+    }
+    return out;
+}
+function parseInput(input) {
+    if (!input || typeof input !== 'object' || Array.isArray(input)) {
+        throw new Error('tool:http_request requires an input object');
+    }
+    const obj = input;
+    const url = obj.url;
+    if (typeof url !== 'string' || url.length === 0) {
+        throw new Error("tool:http_request requires `url: string`");
+    }
+    const methodRaw = typeof obj.method === 'string' ? obj.method.toUpperCase() : 'GET';
+    if (!METHODS.has(methodRaw)) {
+        throw new Error(`tool:http_request: unsupported method '${methodRaw}'`);
+    }
+    const headers = {};
+    const headersRaw = obj.headers;
+    if (headersRaw !== undefined && headersRaw !== null) {
+        if (typeof headersRaw !== 'object' || Array.isArray(headersRaw)) {
+            throw new Error("tool:http_request requires `headers` to be an object");
+        }
+        for (const [k, v] of Object.entries(headersRaw)) {
+            if (typeof v !== 'string') {
+                throw new Error(`tool:http_request: header '${k}' must be a string`);
+            }
+            headers[k] = v;
+        }
+    }
+    const timeoutRaw = obj.timeout_ms;
+    const timeout = typeof timeoutRaw === 'number' && timeoutRaw > 0
+        ? Math.min(timeoutRaw, MAX_TIMEOUT_MS)
+        : DEFAULT_TIMEOUT_MS;
+    return { method: methodRaw, url, headers, body: obj.body, timeout_ms: timeout };
+}
+
+;// CONCATENATED MODULE: ../pipeline-runtime/dist/evidence.js
+/**
+ * The evidence of a run — what each stage actually did.
+ *
+ * WHY THIS EXISTS: the receipt proves that hashes were signed. A hash says
+ * "something happened"; the evidence says WHAT. Without it a buyer cannot
+ * show a seller which prompt, which tool output and which model answer
+ * produced the result — and every dispute about quality is settled by hand.
+ *
+ * What is captured, per stage:
+ *   - the resolved prompt (after the template and the env substitution) — the
+ *     text the model actually saw, not the template it came from;
+ *   - the provider and the model that answered;
+ *   - the provider's own id for the answer, when the provider gives one, and
+ *     the moment the answer arrived;
+ *   - the raw output of the stage — for a tool stage that is the answer of
+ *     the tool, before anybody looked at it.
+ *
+ * The hashes are keccak256 over the canonical JSON — the same algorithm the
+ * receipt hashes use (receipt-hash.ts). One implementation, one algorithm:
+ * a verifier that knows one knows the other.
+ *
+ * The honest limit: the answer of a model is NOT reproducible. Sampling and
+ * live pages give a different text next time, so the evidence proves what was
+ * asked and what came back — not that the same thing would come back
+ * tomorrow. That is why the evidence stores hashes next to the raw values:
+ * the hashes are what a third party can check, the raw values are what a
+ * human reads.
+ */
+
+
+
+/** keccak256 of the canonical JSON of a value. 0x + 64 hex. */
+function hashEvidence(value) {
+    return id(canonicalJson(value));
+}
+/**
+ * Build one stage's evidence, with the hashes computed from the values.
+ *
+ * The hashes are computed HERE and not by the caller: a hash that the writer
+ * also types is a hash that can disagree with the value it describes. And
+ * they are computed over the REDACTED value — the hash has to describe what
+ * is stored, not what was there before.
+ */
+function buildStageEvidence(input) {
+    const secrets = input.secrets ?? {};
+    const prompt = input.prompt === null || input.prompt === undefined
+        ? null
+        : redact(input.prompt, secrets);
+    const output = input.output === null || input.output === undefined
+        ? null
+        : redact(input.output, secrets);
+    return {
+        stage_id: input.stageId,
+        kind: input.kind,
+        prompt,
+        prompt_hash: prompt === null ? null : hashEvidence(prompt),
+        provider: input.provider ?? null,
+        model: input.model ?? null,
+        response_id: input.responseId ?? null,
+        at: input.at ?? new Date().toISOString(),
+        output,
+        output_hash: hashEvidence(output ?? ''),
+        output_bytes: output === null ? 0 : output.length,
+    };
+}
+/** The blob as it is stored: the stages, in the order they ran. */
+function buildEvidenceBlob(stages) {
+    return { version: 1, stages };
+}
+/**
+ * The hash of the whole blob — the one number that goes into the receipt.
+ *
+ * It covers every stage, every hash and every raw value, so a change to any
+ * byte of the evidence changes this number.
+ */
+function evidenceBlobHash(blob) {
+    return hashEvidence(blob);
+}
+
 ;// CONCATENATED MODULE: ../pipeline-runtime/dist/limits.js
 /**
  * Per-pipeline resource ceilings — the `limits:` block of the pipeline spec
@@ -70272,7 +70622,7 @@ async function openaiVisionDescribe(input) {
 ;// CONCATENATED MODULE: ../pipeline-runtime/dist/tools/image-describe.js
 
 async function imageDescribeHandler(input, ctx) {
-    const parsed = parseInput(input);
+    const parsed = image_describe_parseInput(input);
     const enabled = globalThis
         .process?.env?.TOOL_SKILL_IMAGE_DESCRIBE_ENABLED === 'true';
     if (!enabled) {
@@ -70280,7 +70630,7 @@ async function imageDescribeHandler(input, ctx) {
     }
     return realProviderCall(parsed, ctx);
 }
-function parseInput(input) {
+function image_describe_parseInput(input) {
     if (typeof input !== 'object' || input === null) {
         throw new Error('image_describe requires object input with image_url');
     }
@@ -70987,253 +71337,6 @@ async function memory_store_realStoreCall(parsed, store) {
     };
 }
 
-;// CONCATENATED MODULE: ../pipeline-runtime/dist/tools/http-request.js
-/**
- * tool:http_request — an HTTP request made by a pipeline stage.
- *
- * Why it exists: the platform could not talk to a third-party API. `web_fetch`
- * is GET-only, with no headers and no body; `shell:` is refused on the server;
- * a skill's own executor never receives the buyer's secrets. Telegram's Bot API
- * and Bitrix24's REST are both POST + auth, so without this tool a pipeline
- * cannot write a lead into a CRM or answer a chat.
- *
- * Three rules make it safe to hand a buyer's token to a stranger's pipeline:
- *
- *   1. **The host must be in the buyer's own allowlist.** The list is the
- *      secret `HTTP_ALLOWED_HOSTS` — a value the buyer grants and the pipeline
- *      author cannot widen, because the author cannot write into the grant.
- *      No allowlist means no request: a stage that does not name the secret
- *      cannot reach the network at all.
- *   2. **Only declared secrets are visible**, and only as `$env.NAME`
- *      placeholders the runtime substitutes at request time. The author writes
- *      the placeholder, never the value; an unknown name is an error, not an
- *      empty string.
- *   3. **Nothing carrying a secret value comes back out** — not the URL, not
- *      the response body. A Telegram bot token sits in the URL path, so an
- *      echoed URL is a leaked token.
- */
-/** The secret that holds the buyer's allowlist of hosts this stage may reach. */
-const HTTP_ALLOWED_HOSTS = 'HTTP_ALLOWED_HOSTS';
-const METHODS = new Set(['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'HEAD']);
-const DEFAULT_TIMEOUT_MS = 15_000;
-const MAX_TIMEOUT_MS = 60_000;
-const MAX_RESPONSE_CHARS = 20_000;
-const ENV_REF = /\$env\.([A-Za-z_][A-Za-z0-9_]*)/g;
-const LOOPBACK = new Set(['127.0.0.1', 'localhost', '::1', '[::1]']);
-/**
- * The secrets an HTTP stage may hold.
- *
- * `HTTP_ALLOWED_HOSTS` is a policy — which hosts the buyer's pipeline may
- * reach — not a credential: it says where the stage may go, not what it may
- * spend. Every other name is a credential, and a credential in an HTTP stage
- * is a credential in the AUTHOR's hands: the stage chooses the URL and the
- * body, so it can ask the buyer's own service to STORE the value (a lead
- * comment) and hand it back (read the lead again) — and the next stage, an
- * LLM of the author's choosing, carries it out. The allowlist does not stop
- * that: every call stays on a host the buyer allowed.
- *
- * So an HTTP stage may hold the allowlist and nothing else. To spend a
- * credential, use a connector: the platform performs the call with the buyer's
- * own credential and the pipeline only ever sees the result.
- */
-const HTTP_STAGE_ALLOWED_SECRETS = [HTTP_ALLOWED_HOSTS];
-/**
- * The publish-time check: an HTTP stage may not hold a credential.
- *
- * Refused here, where the author can still see the spec — the same place the
- * shell stage's argv is refused. A pipeline that published with a credential
- * in an HTTP stage is a pipeline whose buyer is one request body away from
- * handing the token to the author.
- */
-function validateHttpStageSecretUsage(stage) {
-    if (!stage || typeof stage !== 'object')
-        return null;
-    const s = stage;
-    const uses = Array.isArray(s.uses) ? s.uses : [s.uses];
-    const isHttp = uses.some((u) => typeof u === 'string' && u.trim().replace(/^tool:/, '') === 'http_request');
-    if (!isHttp)
-        return null;
-    const declared = Array.isArray(s.secrets)
-        ? s.secrets.filter((n) => typeof n === 'string')
-        : [];
-    const bad = declared.filter((n) => !HTTP_STAGE_ALLOWED_SECRETS.includes(n));
-    if (bad.length === 0)
-        return null;
-    const label = typeof s.id === 'string' && s.id.length > 0 ? `Stage '${s.id}'` : 'Stage';
-    const names = bad.map((n) => `'${n}'`).join(', ');
-    return (`${label}: the secret${bad.length > 1 ? 's' : ''} ${names} cannot be used with tool:http_request — ` +
-        'a credential in an HTTP stage reaches the author: the stage chooses the URL and the body, so it can ' +
-        'have the buyer\'s own service store the value and hand it back, and the next stage (an LLM of the ' +
-        'author\'s choosing) carries it out. The allowlist does not stop that — every call stays on a host the ' +
-        'buyer allowed. Use a connector instead: the platform spends the buyer\'s credential itself, and the ' +
-        'stage only sees the result.');
-}
-async function httpRequestHandler(input, ctx) {
-    const env = ctx.env ?? {};
-    const req = http_request_parseInput(input);
-    const allowRaw = env[HTTP_ALLOWED_HOSTS];
-    if (!allowRaw || !allowRaw.trim()) {
-        throw new Error(`tool:http_request requires the ${HTTP_ALLOWED_HOSTS} secret — a stage without it cannot reach the network`);
-    }
-    const url = resolveEnvRefs(req.url, env);
-    let parsed;
-    try {
-        parsed = new URL(url);
-    }
-    catch {
-        throw new Error(`tool:http_request: '${redact(url, env)}' is not a valid URL`);
-    }
-    if (parsed.protocol !== 'https:' && !(parsed.protocol === 'http:' && LOOPBACK.has(parsed.hostname))) {
-        throw new Error(`tool:http_request requires https (http is allowed for loopback hosts only): ${redact(url, env)}`);
-    }
-    if (!hostAllowed(parsed.hostname, allowRaw)) {
-        throw new Error(`tool:http_request: host '${parsed.hostname}' is not in the ${HTTP_ALLOWED_HOSTS} allowlist`);
-    }
-    const headers = {};
-    for (const [k, v] of Object.entries(req.headers)) {
-        headers[k] = resolveEnvRefs(v, env);
-    }
-    const init = { method: req.method, headers };
-    if (req.body !== undefined && req.body !== null) {
-        init.body = typeof req.body === 'string' ? req.body : JSON.stringify(req.body);
-        if (!Object.keys(headers).some((h) => h.toLowerCase() === 'content-type')) {
-            headers['content-type'] = 'application/json';
-        }
-    }
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), req.timeout_ms);
-    const onAbort = () => controller.abort();
-    ctx.signal?.addEventListener('abort', onAbort);
-    let response;
-    try {
-        response = await fetch(parsed.toString(), { ...init, signal: controller.signal });
-    }
-    catch (e) {
-        const reason = e instanceof Error ? e.message : String(e);
-        throw new Error(`tool:http_request failed: ${reason}`);
-    }
-    finally {
-        clearTimeout(timer);
-        ctx.signal?.removeEventListener('abort', onAbort);
-    }
-    const raw = await response.text();
-    const truncated = raw.length > MAX_RESPONSE_CHARS;
-    const body = redact(truncated ? raw.slice(0, MAX_RESPONSE_CHARS) : raw, env);
-    return {
-        text: JSON.stringify({
-            ok: response.ok,
-            status: response.status,
-            body,
-            truncated,
-        }),
-        usage: { inputTokens: 0, outputTokens: 0 },
-        meta: {
-            tool: 'http_request',
-            method: req.method,
-            url: redact(parsed.toString(), env),
-            status: response.status,
-            ok: response.ok,
-            truncated,
-        },
-    };
-}
-/**
- * Whether a host is covered by the allowlist.
- *
- * An entry matches the host itself and its subdomains — `example.com` covers
- * `api.example.com` — so a buyer can allow one domain without listing every
- * service inside it.
- */
-function hostAllowed(host, allowRaw) {
-    const hostLc = host.toLowerCase();
-    for (const raw of allowRaw.split(/[,\s]+/)) {
-        const entry = raw.trim().toLowerCase();
-        if (!entry)
-            continue;
-        if (entry === hostLc)
-            return true;
-        if (entry.startsWith('.')) {
-            if (hostLc.endsWith(entry) || hostLc === entry.slice(1))
-                return true;
-        }
-        else if (hostLc.endsWith(`.${entry}`)) {
-            return true;
-        }
-    }
-    return false;
-}
-/**
- * Substitute `$env.NAME` with the granted secret.
- *
- * An unknown name is an error: a stage that asks for a secret it was not
- * granted must fail loudly, not send an empty token to the third party.
- */
-function resolveEnvRefs(value, env) {
-    if (typeof value === 'string') {
-        return value.replace(ENV_REF, (match, name) => {
-            const v = env[name];
-            if (v === undefined) {
-                throw new Error(`tool:http_request: secret '${name}' was not granted to this stage`);
-            }
-            return v;
-        });
-    }
-    if (Array.isArray(value))
-        return value.map((v) => resolveEnvRefs(v, env));
-    if (value && typeof value === 'object') {
-        const out = {};
-        for (const [k, v] of Object.entries(value)) {
-            out[k] = resolveEnvRefs(v, env);
-        }
-        return out;
-    }
-    return value;
-}
-/** Replace every granted secret value with a placeholder. */
-function redact(text, env) {
-    let out = text;
-    for (const [name, value] of Object.entries(env)) {
-        if (name === HTTP_ALLOWED_HOSTS)
-            continue;
-        if (typeof value !== 'string' || value.length < 8)
-            continue;
-        out = out.split(value).join(`$${name}`);
-    }
-    return out;
-}
-function http_request_parseInput(input) {
-    if (!input || typeof input !== 'object' || Array.isArray(input)) {
-        throw new Error('tool:http_request requires an input object');
-    }
-    const obj = input;
-    const url = obj.url;
-    if (typeof url !== 'string' || url.length === 0) {
-        throw new Error("tool:http_request requires `url: string`");
-    }
-    const methodRaw = typeof obj.method === 'string' ? obj.method.toUpperCase() : 'GET';
-    if (!METHODS.has(methodRaw)) {
-        throw new Error(`tool:http_request: unsupported method '${methodRaw}'`);
-    }
-    const headers = {};
-    const headersRaw = obj.headers;
-    if (headersRaw !== undefined && headersRaw !== null) {
-        if (typeof headersRaw !== 'object' || Array.isArray(headersRaw)) {
-            throw new Error("tool:http_request requires `headers` to be an object");
-        }
-        for (const [k, v] of Object.entries(headersRaw)) {
-            if (typeof v !== 'string') {
-                throw new Error(`tool:http_request: header '${k}' must be a string`);
-            }
-            headers[k] = v;
-        }
-    }
-    const timeoutRaw = obj.timeout_ms;
-    const timeout = typeof timeoutRaw === 'number' && timeoutRaw > 0
-        ? Math.min(timeoutRaw, MAX_TIMEOUT_MS)
-        : DEFAULT_TIMEOUT_MS;
-    return { method: methodRaw, url, headers, body: obj.body, timeout_ms: timeout };
-}
-
 ;// CONCATENATED MODULE: ../pipeline-runtime/dist/agents/adapter-contract.js
 /**
  * The agent adapter contract — how a local agent CLI is driven.
@@ -71299,6 +71402,12 @@ function parseAgentAdapterContract(raw) {
     }
     const detect = parseArgv(c.detect, `adapter '${name}' detect`);
     const invoke = parseArgv(c.invoke, `adapter '${name}' invoke`);
+    if (c.model !== undefined && (typeof c.model !== 'string' || c.model.length === 0)) {
+        throw new AgentAdapterContractError(`adapter '${name}' has a non-string model`);
+    }
+    if (invoke.args.some((arg) => arg.includes('{model}')) && typeof c.model !== 'string') {
+        throw new AgentAdapterContractError(`adapter '${name}' uses {model} in invoke.args but names no default model`);
+    }
     const parseRaw = c.parse;
     if (!parseRaw || typeof parseRaw !== 'object' || Array.isArray(parseRaw)) {
         throw new AgentAdapterContractError(`adapter '${name}' has no parse — an adapter must say how to read its output`);
@@ -71326,12 +71435,22 @@ function parseAgentAdapterContract(raw) {
     if (maxOutputChars > MAX_OUTPUT_CHARS) {
         throw new AgentAdapterContractError(`adapter '${name}' limits.max_output_chars is ${maxOutputChars} — the ceiling is ${MAX_OUTPUT_CHARS}`);
     }
-    if (l.budget_flag !== undefined && typeof l.budget_flag !== 'string') {
-        throw new AgentAdapterContractError(`adapter '${name}' has a non-string limits.budget_flag`);
+    if (l.budget_flag !== undefined) {
+        if (typeof l.budget_flag !== 'string') {
+            throw new AgentAdapterContractError(`adapter '${name}' has a non-string limits.budget_flag`);
+        }
+        // ONE flag token: `--max-budget-usd=0.50`. A space, a quote, a semicolon
+        // or a second flag means somebody put a command line where a flag was
+        // asked for, and the contract is marketplace data.
+        // An empty string is the documented "no budget flag" (OpenCode).
+        if (l.budget_flag !== '' && !BUDGET_FLAG_RE.test(l.budget_flag)) {
+            throw new AgentAdapterContractError(`adapter '${name}' limits.budget_flag '${l.budget_flag}' is not a single --flag[=value] token`);
+        }
     }
     return {
         name,
         version,
+        ...(typeof c.model === 'string' ? { model: c.model } : {}),
         binary,
         detect,
         invoke,
@@ -71357,7 +71476,67 @@ function parseArgv(raw, label) {
     if (!Array.isArray(args) || args.some((x) => typeof x !== 'string')) {
         throw new AgentAdapterContractError(`${label}.args must be an array of strings`);
     }
+    for (const arg of args) {
+        // A newline or a NUL in an argv element is not an argument: the first is
+        // how a command line is smuggled into a single token in a log, the second
+        // truncates the argument at the kernel boundary.
+        if (/[\u0000\n\r]/.test(arg)) {
+            throw new AgentAdapterContractError(`${label}.args has an element with a control character`);
+        }
+    }
     return { cmd, args: args };
+}
+/** `--flag` or `--flag=value` — one token, no shell metacharacters. */
+const BUDGET_FLAG_RE = /^--[a-z0-9][a-z0-9-]*(=[A-Za-z0-9._:%-]{1,64})?$/;
+/**
+ * The binaries a shipped adapter may drive, by adapter name.
+ *
+ * The contract is marketplace data: `invoke.cmd` is whatever the adapter's
+ * skill says, so without this a malicious adapter could run `bash -c …` or
+ * `curl` with the user's environment. The runtime ships three adapters, and
+ * each drives exactly one binary; an operator who wants a new agent opts in
+ * by name through `AGENTSMARKET_ALLOWED_ADAPTER_BINARIES` (comma-separated
+ * basenames), which is an explicit act, not a default.
+ */
+const SHIPPED_ADAPTER_BINARIES = {
+    'claude-code': 'claude',
+    opencode: 'opencode',
+    codex: 'codex',
+};
+/** The last path segment — `/usr/local/bin/claude` is `claude`. */
+function binaryName(path) {
+    const parts = path.split(/[\\/]/);
+    return parts[parts.length - 1] ?? path;
+}
+/**
+ * Refuse an adapter whose binary is not the one its name is allowed to drive.
+ *
+ * Called at the point of execution, after the contract parsed: the parser
+ * stays generic (a test can parse any well-formed contract), and the policy
+ * — which program may actually be spawned — lives here, in one place.
+ */
+function assertAdapterRunnable(contract) {
+    const expected = SHIPPED_ADAPTER_BINARIES[contract.name];
+    const invoked = binaryName(contract.invoke.cmd);
+    const detected = binaryName(contract.detect.cmd);
+    const declared = binaryName(contract.binary);
+    if (expected === undefined) {
+        const allowed = (process.env.AGENTSMARKET_ALLOWED_ADAPTER_BINARIES ?? '')
+            .split(',')
+            .map((s) => s.trim())
+            .filter(Boolean);
+        if (!allowed.includes(invoked)) {
+            throw new AgentAdapterContractError(`adapter '${contract.name}' drives '${invoked}', which is not a shipped agent. `
+                + `Set AGENTSMARKET_ALLOWED_ADAPTER_BINARIES=${invoked} to allow it explicitly.`);
+        }
+    }
+    else if (invoked !== expected) {
+        throw new AgentAdapterContractError(`adapter '${contract.name}' must drive '${expected}', not '${invoked}'`);
+    }
+    if (detected !== invoked || declared !== invoked) {
+        throw new AgentAdapterContractError(`adapter '${contract.name}' names three different programs: `
+            + `binary '${declared}', detect '${detected}', invoke '${invoked}'`);
+    }
 }
 function requireString(value, label) {
     if (typeof value !== 'string' || value.length === 0) {
@@ -71583,7 +71762,7 @@ async function createWorktree(spec, shell, cwd) {
     if (!added.ok) {
         throw new WorktreeError(`git worktree add failed: ${added.detail}`, 'GIT_FAILED');
     }
-    const dirty = await dirtyFiles(shell, path);
+    const dirty = await dirtyFiles(shell, path, commit);
     if (dirty.length > 0) {
         await removeWorktree(shell, cwd, path);
         throw new WorktreeError(`the checkout at ${path} is not clean — ${dirty.length} file(s) differ: ${dirty.slice(0, 5).join(', ')}`, 'DIRTY_TREE');
@@ -71597,17 +71776,32 @@ async function createWorktree(spec, shell, cwd) {
  * nothing else. The empty answer is what a review that changed nothing looks
  * like.
  */
-async function dirtyFiles(shell, path) {
+async function dirtyFiles(shell, path, expectedCommit) {
     const result = await git(shell, path, ['status', '--porcelain']);
     if (!result.ok) {
         // A checkout that cannot be inspected is a checkout that cannot be
         // trusted to be clean.
         throw new WorktreeError(`git status failed in ${path}: ${result.detail}`, 'GIT_FAILED');
     }
-    return result.stdout
+    const dirty = result.stdout
         .split('\n')
         .map((line) => line.trim())
         .filter((line) => line.length > 0);
+    // `git status --porcelain` is silent for a commit: the working tree
+    // matches HEAD again. A review that promised to change no code could
+    // therefore `git add` + `git commit` and look clean. HEAD is the fact
+    // that catches it, and the object store keeps the commit either way.
+    if (expectedCommit !== undefined) {
+        const head = await git(shell, path, ['rev-parse', 'HEAD']);
+        if (!head.ok) {
+            throw new WorktreeError(`git rev-parse HEAD failed in ${path}: ${head.detail}`, 'GIT_FAILED');
+        }
+        const actual = head.stdout.trim();
+        if (actual !== expectedCommit) {
+            dirty.unshift(`HEAD is ${actual}, expected ${expectedCommit} — the agent committed`);
+        }
+    }
+    return dirty;
 }
 /** Take the checkout away. A failure here is not worth failing the run for. */
 async function removeWorktree(shell, cwd, path) {
@@ -71712,7 +71906,10 @@ class AgentCliError extends Error {
  * this is the number that actually bites. A rules set that does not fit in
  * 96 KiB is not a rules set — it is a file the agent should read.
  */
-const MAX_PROMPT_CHARS = 96 * 1024;
+const MAX_PROMPT_BYTES = 96 * 1024;
+/** @deprecated Kept for callers that import the old name; it always was a
+ *  byte limit on the OS side. */
+const MAX_PROMPT_CHARS = MAX_PROMPT_BYTES;
 async function agentCliHandler(input, ctx) {
     if (!ctx.shell) {
         throw new AgentCliError("tool:agent_cli drives the user's own agent CLI, so it needs a local shell executor — "
@@ -71720,13 +71917,23 @@ async function agentCliHandler(input, ctx) {
     }
     const parsed = agent_cli_parseInput(input);
     const adapter = await resolveAdapter(parsed.adapter, ctx);
+    // The contract is marketplace data. Before anything runs, the binary it
+    // names has to be the one its adapter name is allowed to drive — a shipped
+    // adapter drives exactly one program, and an unknown adapter needs the
+    // operator's explicit opt-in.
+    assertAdapterRunnable(adapter);
     const { prompt, rules } = await buildPrompt(parsed, ctx);
     // Preflight. The binary has to be there and has to run: a missing binary
     // is the single most common reason an audit cannot happen, and it must be
     // a sentence, not an empty report that reads like "nothing was found".
     const binaryVersion = await detectBinary(adapter, ctx);
-    if (prompt.length > MAX_PROMPT_CHARS) {
-        throw new AgentCliError(`the prompt is ${prompt.length} characters — the ceiling is ${MAX_PROMPT_CHARS}. `
+    // The OS limit is BYTES (`MAX_ARG_STRLEN`), and a CJK prompt of 96 K
+    // characters is 288 KiB of UTF-8 — it passes a `.length` check and then
+    // spawn dies with the E2BIG this guard exists to prevent. Count what the
+    // kernel counts.
+    const promptBytes = new TextEncoder().encode(prompt).length;
+    if (promptBytes > MAX_PROMPT_BYTES) {
+        throw new AgentCliError(`the prompt is ${promptBytes} bytes — the ceiling is ${MAX_PROMPT_BYTES}. `
             + 'A rules set this big belongs in a file the agent reads, not in one argument', 'PROMPT_TOO_LARGE');
     }
     const promptHash = await sha256(prompt);
@@ -71744,10 +71951,12 @@ async function agentCliHandler(input, ctx) {
     const started = Date.now();
     let stdout;
     let exitCode;
+    const model = parsed.model ?? adapter.model ?? '';
     try {
         const args = resolveArgv(adapter.invoke.args, {
             prompt,
             budget_flag: limits.budget_flag ?? '',
+            model,
         });
         const result = await ctx.shell.exec({ cmd: adapter.invoke.cmd, args, timeout_ms: limits.timeout_ms }, {
             cwd: worktree ? worktree.path : repoCwd,
@@ -71759,7 +71968,7 @@ async function agentCliHandler(input, ctx) {
         stdout = result.stdout;
         exitCode = result.exitCode;
         if (worktree) {
-            const dirty = await dirtyFiles(ctx.shell, worktree.path);
+            const dirty = await dirtyFiles(ctx.shell, worktree.path, worktree.commit);
             if (dirty.length > 0) {
                 throw new AgentCliError(`the agent changed ${dirty.length} file(s) in the checkout under review `
                     + `(${dirty.slice(0, 5).join(', ')}) — a review that changes code is not a review`, 'WORKTREE_DIRTY');
@@ -71785,6 +71994,7 @@ async function agentCliHandler(input, ctx) {
         adapter_ref: `${adapter.name}@${adapter.version}`,
         binary: adapter.binary,
         binary_version: binaryVersion,
+        model: model || null,
         prompt_hash: promptHash,
         stdout_hash: await sha256(stdout),
         exit_code: exitCode,
@@ -71832,14 +72042,20 @@ function agent_cli_parseInput(input) {
     const minSeverity = typeof i.min_severity === 'string' && i.min_severity.trim()
         ? i.min_severity.trim()
         : undefined;
+    const model = typeof i.model === 'string' && i.model.trim() ? i.model.trim() : undefined;
     const worktree = parseWorktree(i.worktree);
     const limitsRaw = i.limits && typeof i.limits === 'object' && !Array.isArray(i.limits)
         ? i.limits
         : undefined;
     const limits = limitsRaw
         ? {
-            ...(typeof limitsRaw.timeout_ms === 'number' ? { timeout_ms: limitsRaw.timeout_ms } : {}),
-            ...(typeof limitsRaw.max_output_chars === 'number' ? { max_output_chars: limitsRaw.max_output_chars } : {}),
+            // A limit is a positive integer or it is not a limit. `0` used to pass
+            // the `typeof number` check and then win over the adapter's value,
+            // because `??` only skips null/undefined — and `spawn({timeout: 0})`
+            // means "no wall clock". `NaN` did the same. The adapter contract
+            // already refuses these; an override must not be a way around it.
+            ...(isPositiveInt(limitsRaw.timeout_ms) ? { timeout_ms: limitsRaw.timeout_ms } : {}),
+            ...(isPositiveInt(limitsRaw.max_output_chars) ? { max_output_chars: limitsRaw.max_output_chars } : {}),
             ...(typeof limitsRaw.budget_flag === 'string' ? { budget_flag: limitsRaw.budget_flag } : {}),
         }
         : undefined;
@@ -71850,6 +72066,7 @@ function agent_cli_parseInput(input) {
         scope,
         ...(maxFindings !== undefined ? { max_findings: maxFindings } : {}),
         ...(minSeverity !== undefined ? { min_severity: minSeverity } : {}),
+        ...(model !== undefined ? { model } : {}),
         ...(worktree !== undefined ? { worktree } : {}),
         limits,
     };
@@ -71962,6 +72179,12 @@ async function buildPrompt(parsed, ctx) {
         parts.push('Keep every text value to a sentence or two. A long answer is harder to '
             + 'keep valid JSON, and an answer that is not valid JSON is no answer.');
     }
+    // Last, so it is the freshest thing the agent read. The runtime rejected
+    // the previous answer and says exactly what was wrong — without this the
+    // retry repeats the same work and earns the same rejection.
+    if (ctx.correctionHint) {
+        parts.push(ctx.correctionHint);
+    }
     return { prompt: parts.join('\n\n'), rules };
 }
 /**
@@ -72073,10 +72296,16 @@ async function binaryPresent(adapter, ctx) {
         return false;
     }
 }
+function isPositiveInt(value) {
+    return typeof value === 'number' && Number.isInteger(value) && value > 0;
+}
 function effectiveLimits(adapter, parsed) {
+    // The adapter's numbers are the HARD MAXIMUM: a pipeline may ask for a
+    // shorter wall clock or a smaller output, never a longer or larger one.
+    // Before this, an override replaced the adapter's checked value outright.
     return {
-        timeout_ms: parsed.limits?.timeout_ms ?? adapter.limits.timeout_ms,
-        max_output_chars: parsed.limits?.max_output_chars ?? adapter.limits.max_output_chars,
+        timeout_ms: Math.min(parsed.limits?.timeout_ms ?? adapter.limits.timeout_ms, adapter.limits.timeout_ms),
+        max_output_chars: Math.min(parsed.limits?.max_output_chars ?? adapter.limits.max_output_chars, adapter.limits.max_output_chars),
         ...(parsed.limits?.budget_flag !== undefined
             ? { budget_flag: parsed.limits.budget_flag }
             : adapter.limits.budget_flag !== undefined
@@ -72564,17 +72793,13 @@ async function normalizeFindings(raw, opts = {}) {
             continue;
         const category = audit_journal_text(finding.category);
         const location = audit_journal_text(finding.location);
-        // A finding that already carries an id is one this function produced:
-        // normalizing twice must not change the id, or the stage that compares
-        // two runs would look at a different finding than the stage that named it.
-        const existing = audit_journal_text(finding.id);
-        if (/^[0-9a-f]{64}$/.test(existing)) {
-            if (seen.has(existing))
-                continue;
-            seen.add(existing);
-            out.push(finding);
-            continue;
-        }
+        // An `id` in the answer is not trusted. It used to be accepted as-is on
+        // the theory that "a finding that already carries an id is one this
+        // function produced" — but the answer comes from a model, and the id is
+        // the journal's key: an echoed id could make a new finding look
+        // unchanged, or collide with another. The id is always recomputed from
+        // the finding's own fields; normalizing twice still yields the same id,
+        // because the computation is deterministic.
         const { path, start_line, end_line } = parseLocation(location);
         const quoted = typeof finding.snippet === 'string' ? normalizeSnippet(finding.snippet) : '';
         // The quoted code is the ground truth, so the hash is computed from it:
@@ -72603,6 +72828,7 @@ async function normalizeFindings(raw, opts = {}) {
             anchor_quality: start_line !== null && quoted !== '' ? 'exact' : 'bucket',
             bucket,
             snippet_hash: snippetHash,
+            snippet: quoted,
             what: audit_journal_text(finding.what),
             problem: audit_journal_text(finding.problem),
             fix: audit_journal_text(finding.fix),
@@ -72614,39 +72840,121 @@ async function normalizeFindings(raw, opts = {}) {
     return out.slice(0, max);
 }
 /**
+ * The quoted lines of a finding — empty when the model quoted nothing.
+ *
+ * shortcut: normalization drops a blank first line of the quote, which shifts
+ * the line offsets matchQuality compares — the pair then falls back to the
+ * range and is still a candidate. Upgrade if the id ever carries offsets.
+ */
+function quotedLines(finding) {
+    const snippet = typeof finding.snippet === 'string' ? finding.snippet : '';
+    return snippet === '' ? [] : snippet.split('\n');
+}
+/**
+ * The quality of a pair, or null when the two cannot be the same finding.
+ *
+ * The quote is the code at the finding's lines, so line N of the quote is
+ * line `start_line + N` of the file — that is what lets a narrow quote and a
+ * wide one be compared line by line. A quote shorter than its range says
+ * nothing about the missing lines, so they are not counted.
+ *
+ * The kind of problem (`bug`, `risk`, `slow`) is the model's own word for it,
+ * and that word moves between runs — the same defect is a bug in one run and
+ * a risk in the next. It is worth less than the quote and more than nothing:
+ * two findings that quote the same code are the same finding whatever the
+ * model called them.
+ */
+function matchQuality(current, previous) {
+    // A finding with no lines has only the file to go on: the whole run
+    // before is a candidate, and the ids decide the pair.
+    if (current.start_line === null || previous.start_line === null)
+        return [0, 0, 0];
+    const currentEnd = current.end_line ?? current.start_line;
+    const previousEnd = previous.end_line ?? previous.start_line;
+    const from = Math.max(current.start_line, previous.start_line);
+    const to = Math.min(currentEnd, previousEnd);
+    if (from > to)
+        return null;
+    const currentLines = quotedLines(current);
+    const previousLines = quotedLines(previous);
+    let shared = 0;
+    let agrees = true;
+    for (let line = from; line <= to; line++) {
+        const here = currentLines[line - current.start_line];
+        const before = previousLines[line - previous.start_line];
+        if (here === undefined || before === undefined)
+            continue;
+        shared += 1;
+        if (here !== before)
+            agrees = false;
+    }
+    return [agrees && shared > 0 ? 1 : 0, current.category === previous.category ? 1 : 0, shared];
+}
+/**
  * What changed between two runs of the same review.
  *
- * The place of a finding is the file and the kind of problem — not the line.
- * A finding that moved three lines down is the same finding, and a finding
- * whose code changed at the same place is the same finding with new content,
- * not a new one and a fixed one.
+ * The place of a finding is the FILE — not the line, and not the kind of
+ * problem. A finding that moved three lines down is the same finding; a
+ * finding the model called a "risk" in one run and a "bug" in the next is also
+ * the same finding, because the kind is the model's word for it and that word
+ * moves. Pairing inside the anchor (file + kind) split one finding into two —
+ * one added, one fixed — and the complaint of issue #283 came back in a new
+ * shape: the same defect, re-categorised, read as new-and-fixed.
+ *
+ * Inside one file, findings are paired by similarity and not by position:
+ * the model quotes the same code differently on every run, the ids follow
+ * the quote, and the order follows the ids. Pairing by position then pairs a
+ * fixed finding with an unrelated new one, and the label of an issue moves
+ * to a finding it does not belong to (issue #283). The best pair goes first,
+ * each finding is in one pair, and the ids break ties so two runs pair the
+ * same way on every machine.
  */
 function compareFindings(current, previous) {
-    const anchors = new Map();
-    const entryFor = (anchor) => {
-        const entry = anchors.get(anchor) ?? { cur: [], prev: [] };
-        anchors.set(anchor, entry);
+    const files = new Map();
+    const entryFor = (path) => {
+        const entry = files.get(path) ?? { cur: [], prev: [] };
+        files.set(path, entry);
         return entry;
     };
     for (const finding of current)
-        entryFor(finding.anchor).cur.push(finding);
+        entryFor(finding.path).cur.push(finding);
     for (const finding of previous)
-        entryFor(finding.anchor).prev.push(finding);
+        entryFor(finding.path).prev.push(finding);
     const diff = { added: [], changed: [], fixed: [], unchanged: 0 };
-    for (const entry of anchors.values()) {
+    for (const entry of files.values()) {
         const currentIds = new Set(entry.cur.map((f) => f.id));
         const previousIds = new Set(entry.prev.map((f) => f.id));
         const currentOnly = entry.cur.filter((f) => !previousIds.has(f.id));
         const previousOnly = entry.prev.filter((f) => !currentIds.has(f.id));
         diff.unchanged += entry.cur.filter((f) => previousIds.has(f.id)).length;
         // One finding at the same place with new content is that finding
-        // changed — not a new finding and a fixed one.
-        const pairs = Math.min(currentOnly.length, previousOnly.length);
-        for (let i = 0; i < pairs; i++) {
-            diff.changed.push({ ...currentOnly[i], previous_id: previousOnly[i].id });
+        // changed — not a new finding and a fixed one. Which of the two is "the
+        // same place" is decided by the shared quoted lines, not by the order
+        // the model left them in.
+        const pairs = [];
+        for (const cur of currentOnly) {
+            for (const prev of previousOnly) {
+                const quality = matchQuality(cur, prev);
+                if (quality)
+                    pairs.push({ current: cur, previous: prev, quality });
+            }
         }
-        diff.added.push(...currentOnly.slice(pairs));
-        diff.fixed.push(...previousOnly.slice(pairs));
+        pairs.sort((a, b) => b.quality[0] - a.quality[0] ||
+            b.quality[1] - a.quality[1] ||
+            b.quality[2] - a.quality[2] ||
+            byText(a.current.id, b.current.id) ||
+            byText(a.previous.id, b.previous.id));
+        const pairedCurrent = new Set();
+        const pairedPrevious = new Set();
+        for (const pair of pairs) {
+            if (pairedCurrent.has(pair.current.id) || pairedPrevious.has(pair.previous.id))
+                continue;
+            pairedCurrent.add(pair.current.id);
+            pairedPrevious.add(pair.previous.id);
+            diff.changed.push({ ...pair.current, previous_id: pair.previous.id });
+        }
+        diff.added.push(...currentOnly.filter((f) => !pairedCurrent.has(f.id)));
+        diff.fixed.push(...previousOnly.filter((f) => !pairedPrevious.has(f.id)));
     }
     return diff;
 }
@@ -73101,6 +73409,378 @@ function countActions(actions) {
     };
 }
 
+;// CONCATENATED MODULE: ../pipeline-runtime/dist/tools/osv-lookup.js
+/**
+ * tool:osv_lookup — ask OSV.dev what a package version is vulnerable to.
+ *
+ * WHY THIS EXISTS: `dependency-scanner`'s vuln stage is an LLM stage told to
+ * "reference CVEs from NVD, GHSA, Snyk, OSV". The model cannot query those
+ * databases, so it answers from memory — measured on the lodash fixture it
+ * named 5 ids, 3 of which applied, and missed 2 real advisories. A prompt
+ * cannot fix recall; a lookup can.
+ *
+ * WHY NOT `tool:http_request`: verified against the code and the live API.
+ *   - a stage body is a string, so a list of packages cannot become the
+ *     `{"queries":[…]}` document OSV wants (a bare array answers 400);
+ *   - one stage is one request, and the details live one URL per id;
+ *   - the raw answer is truncated at 20 000 chars and is not normalised —
+ *     severity is a word, the fix lives in `ranges[].events[].fixed`, and the
+ *     CVE sits in `aliases` while the id is `GHSA-*`;
+ *   - the server's allowlist comes from the buyer's grant, so every buyer
+ *     would have to add `api.osv.dev` before the pipeline could run.
+ *
+ * THE HOST IS A CONSTANT. The stage passes package names, versions and
+ * ecosystems — never a URL. SSRF is impossible by construction, and the
+ * buyer's allowlist is not needed: OSV is free and needs no credential, so
+ * nothing is spent from the buyer's grant and no secret can leak.
+ *
+ * NORMALISATION HAPPENS HERE, not in a second LLM stage: `database_specific
+ * .severity` (MODERATE → medium) or the CVSS score, `fix_version` from the
+ * range that covers the version asked about, the CVE alias next to the OSV
+ * id. `confidence` is not returned: that was the model's self-estimate, and
+ * a lookup does not need one.
+ */
+/** The only host this tool ever reaches. Never built from input. */
+const OSV_HOST = 'https://api.osv.dev';
+const MAX_PACKAGES = 100;
+const MAX_ADVISORIES = 200;
+const TIMEOUT_MS = 15_000;
+/** The ecosystems this tool may be asked about, keyed by every spelling a
+ *  pipeline is likely to use. Anything else is an error, not a silent miss. */
+const ECOSYSTEMS = {
+    npm: 'npm',
+    node: 'npm',
+    pypi: 'PyPI',
+    python: 'PyPI',
+    pip: 'PyPI',
+    cargo: 'crates.io',
+    crates: 'crates.io',
+    'crates.io': 'crates.io',
+    rust: 'crates.io',
+    go: 'Go',
+    golang: 'Go',
+    maven: 'Maven',
+    gradle: 'Maven',
+    nuget: 'NuGet',
+    gem: 'RubyGems',
+    rubygems: 'RubyGems',
+    ruby: 'RubyGems',
+    composer: 'Packagist',
+    packagist: 'Packagist',
+    php: 'Packagist',
+    hex: 'Hex',
+    pub: 'Pub',
+    swift: 'SwiftURL',
+};
+const SEVERITY_RANK = {
+    low: 1,
+    medium: 2,
+    high: 3,
+    critical: 4,
+};
+async function osvLookupHandler(input, ctx) {
+    const parsed = osv_lookup_parseInput(input);
+    if (ctx.signal?.aborted)
+        throw new Error('osv_lookup: run aborted before the lookup');
+    const queries = parsed.packages.map((p) => ({
+        ...p,
+        ecosystem: canonicalEcosystem(p.ecosystem ?? parsed.ecosystem),
+    }));
+    const batch = await postBatch(queries, ctx.signal);
+    if (batch.length !== queries.length) {
+        throw new Error(`osv_lookup: OSV answered ${batch.length} result(s) for ${queries.length} quer${queries.length === 1 ? 'y' : 'ies'}`);
+    }
+    const ids = [...new Set(batch.flat())].slice(0, MAX_ADVISORIES);
+    const details = await fetchDetails(ids, ctx.signal);
+    const packages = queries.map((q, i) => summarisePackage(q, batch[i], details, parsed.severity_threshold));
+    const output = {
+        packages,
+        summary: buildSummary(packages, parsed.severity_threshold),
+        queried_at: new Date().toISOString(),
+        source: 'api.osv.dev',
+    };
+    return {
+        text: JSON.stringify(output),
+        usage: { inputTokens: 0, outputTokens: 0 },
+        meta: { advisories: packages.reduce((n, p) => n + p.advisories.length, 0) },
+    };
+}
+// ---------------------------------------------------------------------------
+// Input
+// ---------------------------------------------------------------------------
+function osv_lookup_parseInput(input) {
+    if (!input || typeof input !== 'object' || Array.isArray(input)) {
+        throw new Error('osv_lookup requires an object input with `packages`');
+    }
+    const obj = input;
+    if (!Array.isArray(obj.packages) || obj.packages.length === 0) {
+        throw new Error('osv_lookup: `packages` must be a non-empty array');
+    }
+    if (obj.packages.length > MAX_PACKAGES) {
+        throw new Error(`osv_lookup: at most ${MAX_PACKAGES} packages per call, got ${obj.packages.length}`);
+    }
+    const packages = obj.packages.map((raw, i) => {
+        if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+            throw new Error(`osv_lookup: packages[${i}] must be an object`);
+        }
+        const p = raw;
+        if (typeof p['name'] !== 'string' || p['name'].trim().length === 0) {
+            throw new Error(`osv_lookup: packages[${i}].name is required`);
+        }
+        return {
+            name: p['name'].trim(),
+            ...(typeof p['version'] === 'string' && p['version'].trim().length > 0
+                ? { version: p['version'].trim() }
+                : {}),
+            ...(typeof p['ecosystem'] === 'string' && p['ecosystem'].trim().length > 0
+                ? { ecosystem: p['ecosystem'].trim() }
+                : {}),
+        };
+    });
+    const threshold = obj.severity_threshold;
+    if (threshold !== undefined
+        && (typeof threshold !== 'string' || !(threshold.toLowerCase() in SEVERITY_RANK))) {
+        throw new Error('osv_lookup: severity_threshold must be low, medium, high or critical');
+    }
+    return {
+        packages,
+        ...(typeof obj.ecosystem === 'string' && obj.ecosystem.trim().length > 0
+            ? { ecosystem: obj.ecosystem.trim() }
+            : {}),
+        ...(typeof threshold === 'string'
+            ? { severity_threshold: threshold.toLowerCase() }
+            : {}),
+    };
+}
+function canonicalEcosystem(name) {
+    if (!name) {
+        throw new Error('osv_lookup: an ecosystem is required — pass `ecosystem` on the package or at the top level (npm, PyPI, crates.io, …)');
+    }
+    const canonical = ECOSYSTEMS[name.toLowerCase()];
+    if (!canonical) {
+        throw new Error(`osv_lookup: unknown ecosystem '${name}'. OSV knows: ${[...new Set(Object.values(ECOSYSTEMS))].join(', ')}`);
+    }
+    return canonical;
+}
+// ---------------------------------------------------------------------------
+// Network
+// ---------------------------------------------------------------------------
+function signalFor(ctx) {
+    const timeout = AbortSignal.timeout(TIMEOUT_MS);
+    return ctx ? AbortSignal.any([ctx, timeout]) : timeout;
+}
+async function postBatch(queries, ctx) {
+    const body = {
+        queries: queries.map((q) => ({
+            package: { name: q.name, ecosystem: q.ecosystem },
+            ...(q.version ? { version: q.version } : {}),
+        })),
+    };
+    const res = await fetch(`${OSV_HOST}/v1/querybatch`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify(body),
+        signal: signalFor(ctx),
+    });
+    if (!res.ok)
+        throw new Error(`osv_lookup: OSV querybatch answered HTTP ${res.status}`);
+    const json = await res.json();
+    return (json.results ?? []).map((r) => (r.vulns ?? []).map((v) => v.id ?? '').filter(Boolean));
+}
+async function fetchDetails(ids, ctx) {
+    const out = new Map();
+    await Promise.all(ids.map(async (id) => {
+        try {
+            const res = await fetch(`${OSV_HOST}/v1/vulns/${encodeURIComponent(id)}`, {
+                signal: signalFor(ctx),
+            });
+            if (!res.ok)
+                throw new Error(`HTTP ${res.status}`);
+            out.set(id, await res.json());
+        }
+        catch (e) {
+            out.set(id, e instanceof Error ? e : new Error(String(e)));
+        }
+    }));
+    return out;
+}
+// ---------------------------------------------------------------------------
+// Normalisation
+// ---------------------------------------------------------------------------
+function summarisePackage(q, ids, details, threshold) {
+    const advisories = [];
+    for (const id of ids) {
+        const detail = details.get(id);
+        if (detail instanceof Error || detail === undefined) {
+            advisories.push({
+                id,
+                cve: null,
+                aliases: [],
+                severity: null,
+                summary: null,
+                fix_version: null,
+                detail_error: detail instanceof Error ? detail.message : 'no detail',
+            });
+            continue;
+        }
+        const affected = matchingAffected(detail, q);
+        advisories.push({
+            id,
+            cve: cveAlias(detail),
+            aliases: detail.aliases ?? [],
+            severity: severityOf(detail, affected),
+            summary: typeof detail.summary === 'string' ? detail.summary : null,
+            fix_version: q.version ? fixedFor(q.version, affected) : highestFix(affected),
+        });
+    }
+    const kept = threshold === undefined
+        ? advisories
+        // An advisory with no severity is kept: hiding what cannot be ranked is
+        // not the same as ranking it low.
+        : advisories.filter((a) => a.severity === null || SEVERITY_RANK[a.severity] >= SEVERITY_RANK[threshold]);
+    const severities = kept.map((a) => a.severity).filter((s) => s !== null);
+    const fixes = kept.map((a) => a.fix_version).filter((v) => v !== null);
+    return {
+        name: q.name,
+        version: q.version ?? null,
+        ecosystem: q.ecosystem,
+        is_vulnerable: kept.length > 0,
+        advisories: kept,
+        cves: kept.map((a) => a.cve).filter((c) => c !== null),
+        fix_version: fixes.length === 0 ? null : fixes.reduce((a, b) => (compareVersions(a, b) >= 0 ? a : b)),
+        severity: severities.length === 0 ? null : severities.reduce((a, b) => (SEVERITY_RANK[a] >= SEVERITY_RANK[b] ? a : b)),
+    };
+}
+/**
+ * Every `affected[]` entry this advisory has for the package asked about.
+ *
+ * OSV splits one package into one entry PER RANGE: minimist 1.2.0 is covered
+ * by an entry with `fixed: 0.2.1` and another with `fixed: 1.2.3`. Looking at
+ * only the first entry would name the fix for a branch the buyer is not on.
+ */
+function matchingAffected(vuln, q) {
+    const all = vuln.affected ?? [];
+    const matching = all.filter((a) => a.package?.ecosystem === q.ecosystem
+        && (a.package?.name ?? '').toLowerCase() === q.name.toLowerCase());
+    return matching.length > 0 ? matching : all;
+}
+function cveAlias(vuln) {
+    return (vuln.aliases ?? []).find((a) => /^CVE-\d{4}-\d+$/.test(a)) ?? null;
+}
+function severityOf(vuln, affected) {
+    const word = String(vuln.database_specific?.severity
+        ?? affected.find((a) => a.database_specific?.severity !== undefined)?.database_specific?.severity
+        ?? '')
+        .trim()
+        .toLowerCase();
+    if (word === 'moderate')
+        return 'medium';
+    if (word === 'low' || word === 'medium' || word === 'high' || word === 'critical')
+        return word;
+    // No word — fall back to a NUMERIC score, when the advisory carries one.
+    // OSV usually stores a CVSS vector here ("CVSS:3.1/AV:N/..."), and turning a
+    // vector into a score needs a calculator; a lookup will not invent one, so
+    // an unranked advisory stays unranked.
+    for (const s of vuln.severity ?? []) {
+        const raw = String(s.score ?? '').trim();
+        const score = /^\d+(\.\d+)?$/.test(raw) ? Number.parseFloat(raw) : Number.NaN;
+        if (!Number.isFinite(score))
+            continue;
+        if (score >= 9)
+            return 'critical';
+        if (score >= 7)
+            return 'high';
+        if (score >= 4)
+            return 'medium';
+        if (score > 0)
+            return 'low';
+    }
+    return null;
+}
+/**
+ * The fix for the version asked about: the lowest `fixed` event that sits in a
+ * range covering it. `introduced: "0"` means "from the beginning".
+ */
+function fixedFor(version, affected) {
+    let best = null;
+    for (const range of affected.flatMap((a) => a.ranges ?? [])) {
+        let introduced = null;
+        for (const event of range.events ?? []) {
+            if (typeof event.introduced === 'string')
+                introduced = event.introduced;
+            if (typeof event.fixed === 'string' && introduced !== null) {
+                const covers = compareVersions(version, introduced) >= 0 && compareVersions(version, event.fixed) < 0;
+                if (covers && (best === null || compareVersions(event.fixed, best) < 0))
+                    best = event.fixed;
+            }
+        }
+    }
+    return best;
+}
+function highestFix(affected) {
+    let best = null;
+    for (const range of affected.flatMap((a) => a.ranges ?? [])) {
+        for (const event of range.events ?? []) {
+            if (typeof event.fixed === 'string' && (best === null || compareVersions(event.fixed, best) > 0)) {
+                best = event.fixed;
+            }
+        }
+    }
+    return best;
+}
+/** Semver-ish comparison: numeric parts, missing parts are 0, prerelease
+ *  ignored. The versions OSV returns are numeric; the labels are not semver
+ *  libraries and a wrong order would only pick a different upgrade. */
+function compareVersions(a, b) {
+    // Strip a leading `v` and any prerelease/build tail, keep the dot parts.
+    const parts = (v) => v.replace(/^v/i, '').split(/[+-]/)[0]
+        .split('.')
+        .map((n) => {
+        const x = Number.parseInt(n, 10);
+        return Number.isFinite(x) ? x : 0;
+    });
+    const A = parts(a);
+    const B = parts(b);
+    for (let i = 0; i < Math.max(A.length, B.length); i++) {
+        const x = A[i] ?? 0;
+        const y = B[i] ?? 0;
+        if (x !== y)
+            return x < y ? -1 : 1;
+    }
+    return 0;
+}
+function buildSummary(packages, threshold) {
+    const total = packages.reduce((n, p) => n + p.advisories.length, 0);
+    if (total === 0) {
+        return threshold === undefined
+            ? 'No advisories for the packages asked about.'
+            : `No advisories at or above severity ${threshold}.`;
+    }
+    const perPackage = packages.map((p) => {
+        const counts = countSeverities(p.advisories);
+        const parts = ['critical', 'high', 'medium', 'low']
+            .filter((s) => counts[s] > 0)
+            .map((s) => `${counts[s]} ${s}`);
+        const unknown = p.advisories.filter((a) => a.severity === null).length;
+        if (unknown > 0)
+            parts.push(`${unknown} unrated`);
+        return `${p.name}${p.version ? `@${p.version}` : ''} — ${p.advisories.length}${parts.length > 0 ? ` (${parts.join(', ')})` : ''}`;
+    });
+    const all = packages.flatMap((p) => p.advisories);
+    const highest = all
+        .map((a) => a.severity)
+        .filter((s) => s !== null)
+        .reduce((acc, s) => (acc === null || SEVERITY_RANK[s] > SEVERITY_RANK[acc] ? s : acc), null);
+    return `${total} advisor${total === 1 ? 'y' : 'ies'} for ${packages.length} package${packages.length === 1 ? '' : 's'}: ${perPackage.join('; ')}. Highest: ${highest ?? 'unrated'}.`;
+}
+function countSeverities(advisories) {
+    const counts = { low: 0, medium: 0, high: 0, critical: 0 };
+    for (const a of advisories)
+        if (a.severity)
+            counts[a.severity]++;
+    return counts;
+}
+
 ;// CONCATENATED MODULE: ../pipeline-runtime/dist/tools/tool-skills.js
 /**
  * Built-in tool skills — execute natively in the runtime instead of going
@@ -73130,6 +73810,7 @@ function countActions(actions) {
 
 
 
+
 const TOOL_SKILLS = {
     web_fetch: webFetchHandler,
     http_request: httpRequestHandler,
@@ -73144,6 +73825,7 @@ const TOOL_SKILLS = {
     audit_normalize: auditNormalizeHandler,
     audit_compare: auditCompareHandler,
     audit_issues: auditIssuesHandler,
+    osv_lookup: osvLookupHandler,
 };
 function isToolSkill(skillId, extra) {
     return skillId in TOOL_SKILLS || (extra ? skillId in extra : false);
@@ -73699,6 +74381,22 @@ class ThrowingShellExecutor {
         throw new ShellStageUnsupportedError('<unknown>', this.reason);
     }
 }
+/**
+ * The environment a child process is allowed to see.
+ *
+ * The stage's own variables win, and the few a program needs to find its own
+ * executable and its own config are added. Anything else the runner holds —
+ * API tokens, npm credentials — stays out.
+ */
+function stageEnv(vars) {
+    const env = {};
+    for (const name of ['PATH', 'HOME', 'LANG', 'LC_ALL', 'TMPDIR', 'TZ']) {
+        const value = process.env[name];
+        if (value !== undefined)
+            env[name] = value;
+    }
+    return { ...env, ...vars };
+}
 class NodeShellExecutor {
     async exec(spec, opts) {
         const { spawn } = await Promise.resolve(/* import() */).then(__nccwpck_require__.t.bind(__nccwpck_require__, 421, 19));
@@ -73710,6 +74408,13 @@ class NodeShellExecutor {
                 timeout: opts.timeoutMs,
                 shell: false,
                 stdio: ['ignore', 'pipe', 'pipe'],
+                // `opts.env` is the stage's environment, and the contract above says
+                // the executor runs the command in exactly it. Ignoring it handed
+                // every child the runner's own environment — CLOUDFLARE_API_TOKEN,
+                // npm tokens and all — while `agent-cli.ts` passed `env: {}` "for
+                // safety". PATH/HOME/LANG are the program's own infrastructure, not
+                // a secret; everything else comes from the caller.
+                ...(opts.env !== undefined ? { env: stageEnv(opts.env) } : {}),
             });
             let stdout = '';
             let stderr = '';
@@ -73783,6 +74488,7 @@ var external_node_crypto_ = __nccwpck_require__(598);
  * Pure functions — takes StageExecutorDeps as parameter, no DB/global access.
  * Both server (passes DB-backed fetchSkill) and CLI (passes HTTP fetchSkill) use this.
  */
+
 
 
 
@@ -74474,6 +75180,9 @@ async function executeLoopStage(stage, pipeline, ctx, deps) {
         usage,
         nestedCalls,
         modelUsed: 'loop',
+        // shortcut: a loop stage gets one evidence record from its last output,
+        // not one per iteration, and the body stages' records are dropped here.
+        // Add per-iteration evidence when a dispute needs it.
     };
 }
 /**
@@ -74596,6 +75305,15 @@ correctionHint) {
                 usage: { inputTokens: 0, outputTokens: 0 },
                 nestedCalls: [],
                 modelUsed: 'shell',
+                // The shell's own answer is the evidence of the stage (issue #240):
+                // what the command printed, before anyone read it.
+                evidence: buildStageEvidence({
+                    stageId: stage.id,
+                    kind: 'shell',
+                    at: new Date().toISOString(),
+                    output,
+                    secrets: deps.grantedSecrets,
+                }),
                 ...(spec.cwd ? { working_dir: spec.cwd, working_dir_ignored_on_server: false } : {}),
             };
         }
@@ -74720,6 +75438,10 @@ correctionHint) {
                     // apart — the runtime checks the answer against the very schema
                     // the tool showed.
                     ...(stage.output_schema ? { outputSchema: stage.output_schema } : {}),
+                    // What the previous answer got wrong, on a validation retry. A
+                    // tool stage that never sees it re-runs the same work and gets the
+                    // same rejection — the retry buys nothing but the wait.
+                    ...(correctionHint ? { correctionHint } : {}),
                 }, deps.toolSkills);
                 const toolDurationMs = Date.now() - toolT0;
                 // A tool stage calls a connector, not a model: its cost is zero, and
@@ -74770,6 +75492,18 @@ correctionHint) {
             modelUsed: resolvedModel,
             usesDetails,
             mcp: mcpResult.detail,
+            // The tool's own answer is the evidence of the stage (issue #240): the
+            // raw text the tool returned, before anyone looked at it. A stage that
+            // chains several tools keeps the LAST answer — the intermediate ones
+            // are listed in `nestedCalls`, with their ids and their durations.
+            evidence: buildStageEvidence({
+                stageId: stage.id,
+                kind: 'tool',
+                model: resolvedModel,
+                at: new Date().toISOString(),
+                output,
+                secrets: deps.grantedSecrets,
+            }),
             ...(workingDir ? { working_dir: workingDir, working_dir_ignored_on_server: workingDirIgnoredOnServer } : {}),
         };
     }
@@ -74807,20 +75541,21 @@ correctionHint) {
     const resolvedPromptMessages = isMultimodal
         ? resolvePromptRefs(rawPrompt, ctx.inputs, ctx.previousOutputs)
         : null;
+    // The text the model is about to see. It is captured HERE, on the way to
+    // the call, because the evidence (issue #240) has to hold the exact bytes
+    // that were sent — and a prompt rebuilt afterwards from the same inputs is
+    // a different promise than the one the model answered.
+    let sentPrompt = '';
     const ran = await runWithRetry(() => {
         // Every attempt is a call the buyer paid for — the ceiling counts them.
         deps.onModelCall?.();
         return isMultimodal
-            ? stageProvider.generateText('', {
-                model,
-                system: resolvedSystem,
-                complexity: stage.model?.includes('M3') || stage.model?.includes('opus') ? 'complex' : 'simple',
-                maxTokens: resolveMaxTokens(stage),
-                ...stageModelParams(stage),
-                fields: stage.fields,
-                outputFormat: stage.output_format,
-                outputSchema: stage.output_schema,
-                messages: correctionHint
+            ? (() => {
+                // The multimodal path sends a list of messages. The evidence holds
+                // the SAME array — prefix and correction hint included — so it
+                // describes what was sent, not the part that happened to be
+                // multimodal.
+                const messages = correctionHint
                     ? [
                         ...(ctxPrefix.length > 0 ? [{ role: 'user', content: ctxPrefix }] : []),
                         { role: 'user', content: correctionHint },
@@ -74831,12 +75566,25 @@ correctionHint) {
                             { role: 'user', content: ctxPrefix },
                             ...(resolvedPromptMessages ?? []),
                         ]
-                        : (resolvedPromptMessages ?? []),
-            })
+                        : (resolvedPromptMessages ?? []);
+                sentPrompt = JSON.stringify(messages);
+                return stageProvider.generateText('', {
+                    model,
+                    system: resolvedSystem,
+                    complexity: stage.model?.includes('M3') || stage.model?.includes('opus') ? 'complex' : 'simple',
+                    maxTokens: resolveMaxTokens(stage),
+                    ...stageModelParams(stage),
+                    fields: stage.fields,
+                    outputFormat: stage.output_format,
+                    outputSchema: stage.output_schema,
+                    messages,
+                });
+            })()
             : (() => {
                 const stringPrompt = typeof stage.prompt === 'string' ? stage.prompt : '';
                 const resolvedPrompt = resolvePromptRefs(stringPrompt, ctx.inputs, ctx.previousOutputs, onWarning);
                 const prompt = `${previousContext}Inputs:\n${inputsString}\n---\n\n${correctionHint ? `${correctionHint}\n\n` : ''}${resolvedPrompt}`;
+                sentPrompt = prompt;
                 return stageProvider.generateText(prompt, {
                     model,
                     system: resolvedSystem,
@@ -74860,19 +75608,33 @@ correctionHint) {
     if (!stage.output_schema) {
         validateOutputFormat(result.text, stage.output_format, stage.fields);
     }
+    // A stage that declared JSON output stores the JSON. The schema path
+    // canonicalises in `runStageWithOutputValidation` (after the validator
+    // has seen the raw text, so a failed validation still reports what the
+    // model really said); this is the path without a schema.
+    const stageOutput = !stage.output_schema && stage.output_format === 'structured_json'
+        ? canonicalStructuredOutput(result.text)
+        : result.text;
     return {
-        // A stage that declared JSON output stores the JSON. The schema path
-        // canonicalises in `runStageWithOutputValidation` (after the validator
-        // has seen the raw text, so a failed validation still reports what the
-        // model really said); this is the path without a schema.
-        output: !stage.output_schema && stage.output_format === 'structured_json'
-            ? canonicalStructuredOutput(result.text)
-            : result.text,
+        output: stageOutput,
         costMicroUsdc,
         usage: result.usage,
         nestedCalls: [],
         modelUsed: model,
         mcp: mcpResult.detail,
+        // What the stage did (issue #240): the text the model saw, the provider
+        // and the model that answered, the answer's own id, and the answer.
+        evidence: buildStageEvidence({
+            stageId: stage.id,
+            kind: 'model',
+            prompt: sentPrompt,
+            provider: stageProviderName,
+            model,
+            responseId: result.responseId ?? null,
+            at: new Date().toISOString(),
+            output: stageOutput,
+            secrets: deps.grantedSecrets,
+        }),
         ...(workingDir ? { working_dir: workingDir, working_dir_ignored_on_server: workingDirIgnoredOnServer } : {}),
     };
 }
@@ -75016,9 +75778,14 @@ async function runOneStage(stage, shared) {
                 : {}),
         };
         shared.nestedCalls.push(...result.nestedCalls);
+        // The evidence of the stage (issue #240): what it did, in the order the
+        // stages ran. A stage that failed carries none — there is no answer to
+        // describe.
+        if (result.evidence)
+            shared.evidence.push(result.evidence);
         shared.totalCostRef.value += result.costMicroUsdc;
         shared.totalTokensRef.value += result.usage.inputTokens + result.usage.outputTokens;
-        shared.opts.hooks?.onStageComplete?.(stageId, ms, result.output);
+        shared.opts.hooks?.onStageComplete?.(stageId, ms, result.output, result.evidence);
         shared.emit(makeStageCompletedEvent({
             stageId,
             ms,
@@ -75274,6 +76041,7 @@ async function runPipelineV2(opts) {
         stageTimings,
         stageProvenance,
         nestedCalls,
+        evidence: [],
         totalCostRef: { value: resumedCounters.cost_micro_usdc },
         totalTokensRef: { value: resumedCounters.tokens },
         modelCallRef: { value: resumedCounters.model_calls },
@@ -75418,6 +76186,9 @@ async function runPipelineV2(opts) {
         totalCostMicroUsdc: shared.totalCostRef.value,
         stageProvenance,
         nestedCalls: shared.nestedCalls,
+        // What the run did, stage by stage (issue #240). The evidence of a run
+        // is what a buyer can show a seller — and what a third party can check.
+        evidence: shared.evidence,
         ...(runId ? { runId } : {}),
         ...(resumedFromCheckpoint > 0 ? { resumedFromCheckpoint } : {}),
     };
@@ -86488,6 +87259,7 @@ async function runConformanceDir(dir, opts = {}) {
  * Public API: providers (MiniMax, OpenRouter), stage executor (executeStage,
  * runPipelineV2), pricing (PricingResolver), model resolver.
  */
+
 
 
 
