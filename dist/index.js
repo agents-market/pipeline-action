@@ -71493,7 +71493,7 @@ const BUDGET_FLAG_RE = /^--[a-z0-9][a-z0-9-]*(=[A-Za-z0-9._:%-]{1,64})?$/;
  *
  * The contract is marketplace data: `invoke.cmd` is whatever the adapter's
  * skill says, so without this a malicious adapter could run `bash -c …` or
- * `curl` with the user's environment. The runtime ships three adapters, and
+ * `curl` with the user's environment. The runtime knows four adapters, and
  * each drives exactly one binary; an operator who wants a new agent opts in
  * by name through `AGENTSMARKET_ALLOWED_ADAPTER_BINARIES` (comma-separated
  * basenames), which is an explicit act, not a default.
@@ -71502,6 +71502,7 @@ const SHIPPED_ADAPTER_BINARIES = {
     'claude-code': 'claude',
     opencode: 'opencode',
     codex: 'codex',
+    omp: 'omp',
 };
 /** The last path segment — `/usr/local/bin/claude` is `claude`. */
 function binaryName(path) {
@@ -71916,17 +71917,14 @@ async function agentCliHandler(input, ctx) {
             + 'the server cannot spawn processes and has no agent to drive', 'NO_LOCAL_SHELL');
     }
     const parsed = agent_cli_parseInput(input);
-    const adapter = await resolveAdapter(parsed.adapter, ctx);
+    const candidates = await resolveAdapters(parsed.adapter, ctx);
     // The contract is marketplace data. Before anything runs, the binary it
     // names has to be the one its adapter name is allowed to drive — a shipped
     // adapter drives exactly one program, and an unknown adapter needs the
     // operator's explicit opt-in.
-    assertAdapterRunnable(adapter);
+    for (const candidate of candidates)
+        assertAdapterRunnable(candidate);
     const { prompt, rules } = await buildPrompt(parsed, ctx);
-    // Preflight. The binary has to be there and has to run: a missing binary
-    // is the single most common reason an audit cannot happen, and it must be
-    // a sentence, not an empty report that reads like "nothing was found".
-    const binaryVersion = await detectBinary(adapter, ctx);
     // The OS limit is BYTES (`MAX_ARG_STRLEN`), and a CJK prompt of 96 K
     // characters is 288 KiB of UTF-8 — it passes a `.length` check and then
     // spawn dies with the E2BIG this guard exists to prevent. Count what the
@@ -71937,7 +71935,6 @@ async function agentCliHandler(input, ctx) {
             + 'A rules set this big belongs in a file the agent reads, not in one argument', 'PROMPT_TOO_LARGE');
     }
     const promptHash = await sha256(prompt);
-    const limits = effectiveLimits(adapter, parsed);
     // The checkout. The agent reads the code under review from its own
     // worktree, so "change no code" is a fact the run checks, not a promise
     // the report makes.
@@ -71949,24 +71946,63 @@ async function agentCliHandler(input, ctx) {
         }, ctx.shell, repoCwd)
         : null;
     const started = Date.now();
-    let stdout;
-    let exitCode;
-    const model = parsed.model ?? adapter.model ?? '';
+    let stdout = '';
+    let exitCode = 0;
+    let report = null;
+    let adapter = candidates[0];
+    let binaryVersion = null;
+    let limits = effectiveLimits(adapter, parsed);
+    let model = parsed.model ?? adapter.model ?? '';
+    const failures = [];
     try {
-        const args = resolveArgv(adapter.invoke.args, {
-            prompt,
-            budget_flag: limits.budget_flag ?? '',
-            model,
-        });
-        const result = await ctx.shell.exec({ cmd: adapter.invoke.cmd, args, timeout_ms: limits.timeout_ms }, {
-            cwd: worktree ? worktree.path : repoCwd,
-            timeoutMs: limits.timeout_ms,
-            // No secrets: the agent CLI carries its own authorization, and a
-            // stage that can see a value can leak it into the agent's context.
-            env: {},
-        });
-        stdout = result.stdout;
-        exitCode = result.exitCode;
+        for (const candidate of candidates) {
+            try {
+                // Preflight. The binary has to be there and has to run: a missing
+                // binary is the single most common reason an audit cannot happen,
+                // and it must be a sentence, not an empty report that reads like
+                // "nothing was found".
+                binaryVersion = await detectBinary(candidate, ctx);
+                limits = effectiveLimits(candidate, parsed);
+                model = parsed.model ?? candidate.model ?? '';
+                const args = resolveArgv(candidate.invoke.args, {
+                    prompt,
+                    budget_flag: limits.budget_flag ?? '',
+                    model,
+                });
+                const result = await ctx.shell.exec({ cmd: candidate.invoke.cmd, args, timeout_ms: limits.timeout_ms }, {
+                    cwd: worktree ? worktree.path : repoCwd,
+                    timeoutMs: limits.timeout_ms,
+                    // No secrets: the agent CLI carries its own authorization, and a
+                    // stage that can see a value can leak it into the agent's context.
+                    env: {},
+                });
+                stdout = result.stdout;
+                exitCode = result.exitCode;
+                if (stdout.length > limits.max_output_chars) {
+                    throw new AgentCliError(`adapter '${candidate.name}@${candidate.version}' printed ${stdout.length} characters — `
+                        + `the limit is ${limits.max_output_chars}. A truncated audit is not an audit`, 'OUTPUT_TOO_LARGE', exitCode);
+                }
+                report = extractReport(candidate, stdout, ctx.outputSchema);
+                adapter = candidate;
+                break;
+            }
+            catch (e) {
+                const detail = e instanceof AgentCliError ? e.message : describeFailure(e);
+                failures.push(`${candidate.name}@${candidate.version}: ${detail}`);
+                const last = candidate === candidates[candidates.length - 1];
+                // An agent that is installed but not signed in is worth another try:
+                // the next agent on the machine may be signed in. Any other failure
+                // is a fact about the review, and trying it again would spend twice.
+                if (!last && isAuthFailure(detail))
+                    continue;
+                if (failures.length > 1) {
+                    throw new AgentCliError(`no agent CLI worked — ${failures.join('; ')}`, 'EXIT_FAILED', exitCodeOf(e));
+                }
+                if (e instanceof AgentCliError)
+                    throw e;
+                throw new AgentCliError(`adapter '${candidate.name}@${candidate.version}' failed: ${detail}`, 'EXIT_FAILED', exitCodeOf(e));
+            }
+        }
         if (worktree) {
             const dirty = await dirtyFiles(ctx.shell, worktree.path, worktree.commit);
             if (dirty.length > 0) {
@@ -71975,20 +72011,10 @@ async function agentCliHandler(input, ctx) {
             }
         }
     }
-    catch (e) {
-        if (e instanceof AgentCliError)
-            throw e;
-        throw new AgentCliError(`adapter '${adapter.name}@${adapter.version}' failed: ${describeFailure(e)}`, 'EXIT_FAILED', exitCodeOf(e));
-    }
     finally {
         if (worktree)
             await removeWorktree(ctx.shell, repoCwd, worktree.path);
     }
-    if (stdout.length > limits.max_output_chars) {
-        throw new AgentCliError(`adapter '${adapter.name}@${adapter.version}' printed ${stdout.length} characters — `
-            + `the limit is ${limits.max_output_chars}. A truncated audit is not an audit`, 'OUTPUT_TOO_LARGE', exitCode);
-    }
-    const report = extractReport(adapter, stdout, ctx.outputSchema);
     const findings = countFindings(report);
     const evidence = {
         adapter_ref: `${adapter.name}@${adapter.version}`,
@@ -72230,22 +72256,28 @@ function assertSkillVersion(name, wanted, actual) {
     throw new AgentCliError(`the rules skill '${name}' is version ${actual}, and the run pinned ${wanted}`, 'RULES_SKILL_MISSING');
 }
 /**
- * The adapter to drive.
+ * The adapters to try, in order.
  *
- * `auto` takes the first adapter whose binary is on the machine. Every
- * failure is reported: "no adapter found" without saying which binaries
- * were looked for is a sentence nobody can act on.
+ * `auto` takes every adapter whose binary is on the machine, not just the
+ * first one: a binary on PATH is not a signed-in agent. Claude Code can be
+ * installed and not authorized, and then the run dies on a 403 instead of on
+ * the review — while the OpenCode next to it would have answered. Every
+ * failure is reported: "no adapter found" without saying which binaries were
+ * looked for is a sentence nobody can act on.
+ *
+ * A named adapter is the only candidate: the caller asked for that agent, so
+ * a refusal is a fact about it, not a reason to run a different one.
  *
  * An adapter that is not shipped with the runtime is fetched from the
  * marketplace by its skill slug — the skill carries the contract, so a new
  * agent is a new skill and needs no release of the runtime.
  */
-async function resolveAdapter(ref, ctx) {
+async function resolveAdapters(ref, ctx) {
     const shipped = await loadShippedAdapters();
     if (ref !== 'auto') {
         const found = findAdapter(shipped, ref);
         if (found)
-            return found;
+            return [found];
         const { name, version } = parseAgentAdapterRef(ref);
         const slug = adapterSkillSlug(name);
         const skill = ctx.fetchSkill ? await ctx.fetchSkill(slug) : null;
@@ -72257,16 +72289,33 @@ async function resolveAdapter(ref, ctx) {
         if (version && version !== fetched.version) {
             throw new AgentCliError(`adapter '${name}@${version}' is not the one the marketplace has — it has ${name}@${fetched.version}`, 'NO_ADAPTER');
         }
-        return fetched;
+        return [fetched];
     }
     const tried = [];
+    const present = [];
     for (const adapter of shipped) {
-        const present = await binaryPresent(adapter, ctx);
-        if (present)
-            return adapter;
+        if (await binaryPresent(adapter, ctx)) {
+            present.push(adapter);
+            continue;
+        }
         tried.push(`${adapter.name}@${adapter.version} (no '${adapter.binary}')`);
     }
-    throw new AgentCliError(`tool:agent_cli found no agent CLI on this machine — tried: ${tried.join(', ')}`, 'NO_ADAPTER');
+    if (present.length === 0) {
+        throw new AgentCliError(`tool:agent_cli found no agent CLI on this machine — tried: ${tried.join(', ')}`, 'NO_ADAPTER');
+    }
+    return present;
+}
+/**
+ * Whether a refusal is the agent asking for credentials.
+ *
+ * Only this refusal is worth another adapter: the one that failed is not
+ * signed in, and the next agent on the machine may be. Every other failure
+ * is a fact about the review, and trying it again would spend the money
+ * twice to learn the same thing.
+ */
+const AUTH_FAILURE = /\b(401|403)\b|forbidden|unauthori[sz]ed|not allowed|authenticat|api[_ -]?key|not logged in|sign in|log in/i;
+function isAuthFailure(text) {
+    return AUTH_FAILURE.test(text);
 }
 /**
  * The version of the binary that ran.

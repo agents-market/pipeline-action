@@ -25,7 +25,7 @@
     "typecheck": "tsc --noEmit -p tsconfig.json"
   },
   "dependencies": {
-    "@agentsmarket/pipeline-runtime": "^0.13.0"
+    "@agentsmarket/pipeline-runtime": "^0.13.2"
   },
   "devDependencies": {
     "@types/node": "^22.20.7",
