@@ -71605,14 +71605,24 @@ function requirePositiveInt(value, label) {
  */
 function parseAgentAdapterRef(ref) {
     const trimmed = ref.trim();
-    const bare = trimmed.startsWith('agent-adapter:')
+    let bare = trimmed.startsWith('agent-adapter:')
         ? trimmed.slice('agent-adapter:'.length)
         : trimmed;
-    const at = bare.lastIndexOf('@');
-    if (at <= 0 || at === bare.length - 1) {
-        return { name: bare };
+    let hash;
+    const hashAt = bare.indexOf('#');
+    if (hashAt >= 0) {
+        const fragment = bare.slice(hashAt + 1);
+        if (!/^sha256:[0-9a-f]{64}$/.test(fragment)) {
+            throw new AgentAdapterContractError(`adapter '${trimmed}' pins '${fragment}' — expected sha256:<64 lowercase hex>`);
+        }
+        hash = fragment;
+        bare = bare.slice(0, hashAt);
     }
-    return { name: bare.slice(0, at), version: bare.slice(at + 1) };
+    const at = bare.lastIndexOf('@');
+    const out = at <= 0 || at === bare.length - 1
+        ? { name: bare }
+        : { name: bare.slice(0, at), version: bare.slice(at + 1) };
+    return hash === undefined ? out : { ...out, hash };
 }
 /**
  * The adapter a reference names.
@@ -72340,7 +72350,7 @@ async function resolveAdapters(ref, ctx) {
         const found = findAdapter(shipped, ref);
         if (found)
             return [found];
-        const { name, version } = parseAgentAdapterRef(ref);
+        const { name, version, hash } = parseAgentAdapterRef(ref);
         const slug = adapterSkillSlug(name);
         const skill = ctx.fetchSkill ? await ctx.fetchSkill(slug) : null;
         if (!skill) {
@@ -72350,6 +72360,15 @@ async function resolveAdapters(ref, ctx) {
         const fetched = parseAdapterSkill(skill.full_md ?? '');
         if (version && version !== fetched.version) {
             throw new AgentCliError(`adapter '${name}@${version}' is not the one the marketplace has — it has ${name}@${fetched.version}`, 'NO_ADAPTER');
+        }
+        // A pinned content hash is the only thing that makes the name and the
+        // version a promise: a marketplace can republish the same version with a
+        // different body, and without this the run would obey it.
+        if (hash !== undefined) {
+            const actual = await sha256(skill.full_md ?? '');
+            if (`sha256:${actual}` !== hash) {
+                throw new AgentCliError(`adapter '${name}' does not match the pinned ${hash} — the marketplace body changed`, 'ADAPTER_HASH_MISMATCH');
+            }
         }
         return [fetched];
     }
