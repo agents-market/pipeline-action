@@ -11,8 +11,12 @@
  * ANTHROPIC_API_KEY / OPENROUTER_API_KEY).
  *
  * Context mode (v0.3.0 — TASKS row 90): the `context_mode` input declares how
- * much code context the LLM sees beyond the PR diff. The actual fetching is
- * pipeline-runtime's responsibility; we only plumb the declaration through.
+ * much code context the LLM sees beyond the PR diff. The runtime does not
+ * fetch that context yet, and the action no longer prices it: the cost output
+ * reports the tokens actually spent (audit #326). The input is accepted and
+ * carried to the executor deps so a runtime that learns to fetch the context
+ * can price it then, from real tokens. The default is `diff` — the mode that
+ * describes what happens today.
  *
  * Provider fallback (v0.4.0 — TASKS row 105): the action optionally chains a
  * secondary LLM provider that catches transient primary failures (429, 408,
@@ -60,7 +64,7 @@ export const SUPPORTED_CONTEXT_MODES: readonly ContextMode[] = [
   'full',
 ];
 
-export const DEFAULT_CONTEXT_MODE: ContextMode = 'imports';
+export const DEFAULT_CONTEXT_MODE: ContextMode = 'diff';
 
 export type FallbackOnErrorMode = 'rate_limit' | 'timeout' | 'server_error' | 'any';
 
