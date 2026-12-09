@@ -11,8 +11,12 @@
  * ANTHROPIC_API_KEY / OPENROUTER_API_KEY).
  *
  * Context mode (v0.3.0 — TASKS row 90): the `context_mode` input declares how
- * much code context the LLM sees beyond the PR diff. The actual fetching is
- * pipeline-runtime's responsibility; we only plumb the declaration through.
+ * much code context the LLM sees beyond the PR diff. The runtime does not
+ * fetch that context yet, and the action no longer prices it: the cost output
+ * reports the tokens actually spent (audit #326). The input is accepted and
+ * carried to the executor deps so a runtime that learns to fetch the context
+ * can price it then, from real tokens. The default is `diff` — the mode that
+ * describes what happens today.
  *
  * Provider fallback (v0.4.0 — TASKS row 105): the action optionally chains a
  * secondary LLM provider that catches transient primary failures (429, 408,
@@ -60,7 +64,7 @@ export const SUPPORTED_CONTEXT_MODES: readonly ContextMode[] = [
   'full',
 ];
 
-export const DEFAULT_CONTEXT_MODE: ContextMode = 'imports';
+export const DEFAULT_CONTEXT_MODE: ContextMode = 'diff';
 
 export type FallbackOnErrorMode = 'rate_limit' | 'timeout' | 'server_error' | 'any';
 
@@ -153,14 +157,22 @@ export interface ActionInputs {
 
 const DEFAULT_MODEL = 'MiniMax-M3';
 
-function readEnvBool(name: string, fallback: boolean): boolean {
-  const raw = process.env[name];
+function readEnvBool(
+  name: string,
+  fallback: boolean,
+  env: NodeJS.ProcessEnv = process.env,
+): boolean {
+  const raw = env[name];
   if (raw === undefined || raw === '') return fallback;
   return raw === 'true' || raw === '1';
 }
 
-function readEnvString(name: string, fallback: string | null): string | null {
-  const raw = process.env[name];
+function readEnvString(
+  name: string,
+  fallback: string | null,
+  env: NodeJS.ProcessEnv = process.env,
+): string | null {
+  const raw = env[name];
   if (raw === undefined || raw === '') return fallback;
   return raw;
 }
@@ -294,47 +306,49 @@ export function resolveMarketplaceKey(
 }
 
 export function readInputs(env: NodeJS.ProcessEnv = process.env): ActionInputs {
-  const model = readEnvString('INPUT_MODEL', DEFAULT_MODEL) ?? DEFAULT_MODEL;
+  const model = readEnvString('INPUT_MODEL', DEFAULT_MODEL, env) ?? DEFAULT_MODEL;
   const provider = normalizeProvider(
-    readEnvString('INPUT_PROVIDER', DEFAULT_PROVIDER) ?? DEFAULT_PROVIDER,
+    readEnvString('INPUT_PROVIDER', DEFAULT_PROVIDER, env) ?? DEFAULT_PROVIDER,
     model,
   );
 
-  const rawPrimaryProvider = readEnvString('INPUT_PRIMARY_PROVIDER', null);
-  const rawPrimaryModel = readEnvString('INPUT_PRIMARY_MODEL', null);
+  const rawPrimaryProvider = readEnvString('INPUT_PRIMARY_PROVIDER', null, env);
+  const rawPrimaryModel = readEnvString('INPUT_PRIMARY_MODEL', null, env);
   const primaryProvider = rawPrimaryProvider
     ? normalizeProvider(rawPrimaryProvider, rawPrimaryModel ?? model)
     : provider;
   const primaryModel = rawPrimaryModel && rawPrimaryModel.length > 0 ? rawPrimaryModel : model;
 
-  const rawFallbackProvider = readEnvString('INPUT_FALLBACK_PROVIDER', null);
-  const rawFallbackModel = readEnvString('INPUT_FALLBACK_MODEL', null);
+  const rawFallbackProvider = readEnvString('INPUT_FALLBACK_PROVIDER', null, env);
+  const rawFallbackModel = readEnvString('INPUT_FALLBACK_MODEL', null, env);
   const fallbackResolved = resolveFallback(
     rawFallbackProvider,
     rawFallbackModel,
-    process.env.INPUT_FALLBACK_ON_ERROR,
-    readEnvString('INPUT_API_KEY', null),
+    env.INPUT_FALLBACK_ON_ERROR,
+    readEnvString('INPUT_API_KEY', null, env),
     primaryProvider,
+    env,
   );
 
   const apiKey = resolveApiKeyForProvider(
-    readEnvString('INPUT_API_KEY', null),
+    readEnvString('INPUT_API_KEY', null, env),
     primaryProvider,
+    env,
   );
 
   return {
     api_key: apiKey,
     provider,
-    pipeline_file: readEnvString('INPUT_PIPELINE_FILE', null),
-    pipeline_yaml: readEnvString('INPUT_PIPELINE_YAML', null),
-    pipeline: readEnvString('INPUT_PIPELINE', null),
-    agent_key: resolveMarketplaceKey(readEnvString('INPUT_AGENT_KEY', null), env),
+    pipeline_file: readEnvString('INPUT_PIPELINE_FILE', null, env),
+    pipeline_yaml: readEnvString('INPUT_PIPELINE_YAML', null, env),
+    pipeline: readEnvString('INPUT_PIPELINE', null, env),
+    agent_key: resolveMarketplaceKey(readEnvString('INPUT_AGENT_KEY', null, env), env),
     model,
-    inputs_json: readEnvString('INPUT_INPUTS_JSON', null),
-    fail_fast: readEnvBool('INPUT_FAIL_FAST', true),
-    mock: readEnvBool('INPUT_MOCK', false),
-    context_mode: normalizeContextMode(process.env.INPUT_CONTEXT_MODE),
-    allow_shell: readEnvBool('INPUT_ALLOW_SHELL', false),
+    inputs_json: readEnvString('INPUT_INPUTS_JSON', null, env),
+    fail_fast: readEnvBool('INPUT_FAIL_FAST', true, env),
+    mock: readEnvBool('INPUT_MOCK', false, env),
+    context_mode: normalizeContextMode(env.INPUT_CONTEXT_MODE),
+    allow_shell: readEnvBool('INPUT_ALLOW_SHELL', false, env),
 
     primary_provider: primaryProvider,
     primary_model: primaryModel,
@@ -342,10 +356,10 @@ export function readInputs(env: NodeJS.ProcessEnv = process.env): ActionInputs {
     fallback_model: fallbackResolved.model,
     fallback_on_error: fallbackResolved.fallback_on_error,
 
-    webhook_url: readEnvString('INPUT_WEBHOOK_URL', null),
-    webhook_format: normalizeWebhookFormat(process.env.INPUT_WEBHOOK_FORMAT ?? null),
+    webhook_url: readEnvString('INPUT_WEBHOOK_URL', null, env),
+    webhook_format: normalizeWebhookFormat(env.INPUT_WEBHOOK_FORMAT ?? null),
 
-    output_format: normalizeOutputFormat(process.env.INPUT_OUTPUT_FORMAT),
+    output_format: normalizeOutputFormat(env.INPUT_OUTPUT_FORMAT),
   };
 }
 

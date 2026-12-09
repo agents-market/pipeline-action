@@ -59,7 +59,7 @@ import {
   computeStatus,
   readFailOnFromEnv,
 } from './status-check.js';
-import { computeCostInUsdc, CONTEXT_MODE_MULTIPLIERS } from './cost.js';
+import { computeCostInUsdc } from './cost.js';
 import { decideExecutionMode, resolveServerSlug, checkShellConsent } from './execution-mode.js';
 import { runOnMarketplace } from './server-run.js';
 import { Timings } from './timing.js';
@@ -315,19 +315,11 @@ export async function run(args: {
       ? fallbackActiveMicro
       : result.totalCostMicroUsdc;
 
-  // v0.3.2 — cost computation via the extracted pure function. The
-  // multiplier is the documented 1x/3x/10x/100x from CONTEXT_MODE_MULTIPLIERS;
-  // currently a no-op at 1.0 because the runtime already accounts for
-  // context fetching. Threaded through for forward compatibility.
-  // The context multiplier prices the extra tokens this action asks the model to
-  // read on a local run. On the marketplace path the server already billed the
-  // real tokens and took the real tokens; multiplying a settled invoice by 3 or
-  // 100 would report a cost nobody was charged. 1x here means "what the server
-  // charged", which is the truth on that path.
-  const costMultiplier = mode.mode === 'server'
-    ? 1
-    : CONTEXT_MODE_MULTIPLIERS[inputs.context_mode];
-  const totalCostUsdc = computeCostInUsdc(effectiveTotalMicroUsdc, costMultiplier);
+  // The number is what the run spent — the runtime's own usage, no multiplier.
+  // `context_mode` used to scale it 3/10/100x for context the runtime never
+  // fetched (audit #326); the input is still accepted and carried to the deps,
+  // and a runtime that fetches that context can price it from real tokens.
+  const totalCostUsdc = computeCostInUsdc(effectiveTotalMicroUsdc);
   // ---- Stage 4/4: format_output ----
   timings.start('format_output');
   const { findings, stats: formatStats } = formatFindingsWithStats(result.outputs);
@@ -401,17 +393,9 @@ export async function run(args: {
         `calls (primary → fallback due to '${fallback.fallbackOnError}' error class)`,
     );
   }
-  // v0.3.2 — bonus auto-suggestion per TASKS row 110: if the LLM call itself
-  // dominates the wall-clock and the user picked an expensive context mode,
-  // suggest a cheaper mode for the next run. Skipped when run_pipeline_ms
-  // is missing (stage never recorded) or the mode is already `diff`.
-  const runPipelineMs = timings.toJSON().run_pipeline_ms;
-  if (runPipelineMs > 5000 && inputs.context_mode !== 'diff') {
-    notice(
-      `⚡ run_pipeline_ms=${runPipelineMs} > 5000 with context_mode='${inputs.context_mode}' ` +
-        `— consider 'diff' (1x cost) for faster iterations.`,
-    );
-  }
+  // (The `context_mode` auto-suggestion that lived here is gone with the
+  // multiplier: the mode does not change the run time either, so advising a
+  // "cheaper" mode would advise nothing.)
 
   // v0.3.4 — webhook notification (Slack / Discord / Teams). Failures are
   // non-fatal: the pipeline result is unaffected, `webhook_status` output
