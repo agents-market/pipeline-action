@@ -115,10 +115,10 @@ export interface PostReviewOpts {
   /** Normalized findings from `formatFindings`. */
   findings: ReadonlyArray<ReviewFinding>;
   /**
-   * Severity floor for inline-comment generation — only findings above the
-   * threshold become inline review comments on creation. Body summary always
-   * lists every finding (no threshold). Treated as informational for v0.3.3;
-   * unused when `findings` is empty.
+   * Severity floor for inline-comment generation — only findings at or above
+   * the threshold become inline review comments on creation. Body summary
+   * always lists every finding (no threshold), so a low finding a consumer
+   * chose not to thread still appears in the review body.
    */
   severity_threshold: SeverityLevel;
   /**
@@ -344,6 +344,7 @@ export async function postReview(opts: PostReviewOpts): Promise<PostReviewResult
     pull_number,
     commit_sha,
     findings,
+    severity_threshold,
     fail_on,
   } = opts;
 
@@ -394,7 +395,13 @@ export async function postReview(opts: PostReviewOpts): Promise<PostReviewResult
   //    primary mechanism. Inline comments stay with the original review
   //    until the next CREATE (i.e. when the marker is gone, e.g. user
   //    resolved the thread manually).
-  const inlineComments = buildInlineComments(findings);
+  // Only the inline threads obey the threshold; the body above lists every
+  // finding, as the option's contract says.
+  const inlineFindings =
+    severity_threshold === 'all' || !isSeverity(severity_threshold)
+      ? [...findings]
+      : findings.filter((f) => severityRank(f.severity) >= severityRank(severity_threshold));
+  const inlineComments = buildInlineComments(inlineFindings);
   const body = renderReviewBody({
     commitSha: commit_sha,
     findings,
