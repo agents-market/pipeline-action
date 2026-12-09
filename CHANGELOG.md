@@ -1,5 +1,13 @@
 # Changelog — `@agentsmarket/pipeline-action`
 
+## [0.6.3](https://github.com/agents-market/main/compare/pipeline-action-v0.6.2...pipeline-action-v0.6.3) (2026-12-08)
+
+
+### Bug Fixes
+
+* **pipeline-action:** the cost output is what the run spent, not a multiplier for a mode ([414c612](https://github.com/agents-market/main/commit/414c612d806bf4af3dcb876472a1e430ce9c83d3))
+* **pipeline-action:** the cost output is what the run spent, not a multiplier for a mode ([7bf6b12](https://github.com/agents-market/main/commit/7bf6b1221ee53f9127f10ad2fee595bed3ba5f03))
+
 ## [0.6.2](https://github.com/agents-market/main/compare/pipeline-action-v0.6.1...pipeline-action-v0.6.2) (2026-12-06)
 
 
