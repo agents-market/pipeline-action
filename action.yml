@@ -38,26 +38,18 @@ inputs:
     description: 'Findings at or above this severity fail the status check (`status=failed`). One of `low|medium|high|critical|all`. Default `critical`.'
     required: false
     default: 'critical'
-  fail_fast:
-    description: 'Stop on first stage error.'
-    required: false
-    default: 'true'
   mock:
     description: 'Use a deterministic mock provider (no real LLM API). Useful for dry-runs + tests.'
     required: false
     default: 'false'
   context_mode:
-    description: "How much code context the LLM sees beyond the PR diff. 'diff' = PR diff only (cost ~1x). 'imports' (default) = diff + imported types (~3x). 'related' = diff + files importing changed files (~10x). 'full' = diff + all .ts/.py files in repo (~100x). Actual fetching is pipeline-runtime's responsibility; this input only declares the wiring."
+    description: "How much code context the LLM sees beyond the PR diff: 'diff' (default), 'imports', 'related', 'full'. The runtime does not fetch the extra context yet, and the action does not price it — the cost output reports the tokens actually spent. The input is accepted and carried to the pipeline deps so a runtime that learns to fetch that context can price it then."
     required: false
-    default: 'imports'
+    default: 'diff'
   allow_shell:
     description: "Allow a `shell:` stage in the pipeline to run a command on this runner. Default `false`: a shell stage executes an author-chosen command with this runner's tokens, secrets and network, so the pipeline author gets no say — only you do. Read the `shell:` lines of pipeline.yaml, then set this to `true` if you trust them. Never has an effect in server mode (marketplace key set): the server does not run commands and always refuses such a pipeline."
     required: false
     default: 'false'
-  use_dedup_reviews:
-    description: 'v0.3.3+ — When true (default), the bundled `postReview()` helper posts a single PR Review per commit and edits it on subsequent runs via the PR Review API (anchored to a session marker). When false, falls back to the v0.3.1 behaviour of posting a new issue-style comment per pipeline run (no dedup). Set to false if a consumer wants the legacy behaviour for any reason.'
-    required: false
-    default: 'true'
   webhook_url:
     description: 'v0.3.4 — Slack / Discord / Teams incoming-webhook URL. When set, posts the run summary + findings to the webhook after each successful run (Slack Block Kit, Discord embeds, or Teams MessageCard depending on the URL host or `webhook_format`). Leave empty to disable. The URL embeds the signing secret — no extra auth header is sent.'
     required: false
@@ -70,11 +62,9 @@ inputs:
   primary_provider:
     description: "v0.4.0+ — Override for the primary provider. Defaults to the `provider` input when unset."
     required: false
-    default: 'minimax'
   primary_model:
     description: "v0.4.0+ — Override for the primary model. Defaults to the `model` input when unset."
     required: false
-    default: 'MiniMax-M3'
   fallback_provider:
     description: "v0.4.0+ — Secondary provider that catches transient primary failures (429 rate-limit, 408/timeout, 5xx server error). One of `minimax | openai | anthropic`. Default `openai`, but when the matching API key is unset the fallback is silently disabled so v0.3.x consumers see no behaviour change."
     required: false

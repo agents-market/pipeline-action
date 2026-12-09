@@ -192,11 +192,19 @@ function pickProvider(providerName: ProviderName, modelName: string, apiKey: str
   return provider;
 }
 
-function buildRuntimePricing(apiKey: string | null): PricingResolver {
-  if (!apiKey) return zeroPricing;
+function buildRuntimePricing(provider: ProviderName, apiKey: string | null): PricingResolver {
+  // Only an OpenRouter key may reach openrouter.ai. The composite used to get
+  // the primary provider's key, so a MiniMax or Anthropic secret was sent as a
+  // Bearer token to an unrelated third party whenever the MiniMax table missed
+  // the model. Without an OpenRouter key the price list is read anonymously —
+  // the endpoint is public.
+  const openRouterKey = provider === 'openrouter'
+    ? apiKey
+    : (process.env.OPENROUTER_API_KEY ?? null);
+  if (!apiKey && !openRouterKey) return zeroPricing;
   return new CompositePricingResolver([
     new MiniMaxPricingResolver(),
-    new OpenRouterPricingResolver({ apiKey }),
+    new OpenRouterPricingResolver(openRouterKey ? { apiKey: openRouterKey } : {}),
     zeroPricing,
   ]);
 }
@@ -286,7 +294,7 @@ export async function buildExecutorDeps(params: ActionParams): Promise<StageExec
           `[fallback] disabled: ${String((err as Error)?.message ?? err).replace(/\s+/g, ' ')}`,
         );
       }
-      const runtimePricing = buildRuntimePricing(apiKey);
+      const runtimePricing = buildRuntimePricing(primaryProviderName, apiKey);
       effectiveProvider = new FallbackProvider(primary, fallbackProvider, {
         hasFallback: true,
         fallbackOnError: params.inputs.fallback_on_error,
@@ -306,7 +314,7 @@ export async function buildExecutorDeps(params: ActionParams): Promise<StageExec
     ...(fallbackProvider && fallbackProvider.name !== provider.name ? [fallbackProvider] : []),
   ]);
 
-  const pricing = buildRuntimePricing(apiKey);
+  const pricing = buildRuntimePricing(primaryProviderName, apiKey);
 
   const deps: StageExecutorDeps & { context_mode: ContextMode } = {
     provider,

@@ -211,12 +211,29 @@ export function parseServerResponse(stdout: string): ServerResponse | null {
 
   const first = trimmed.indexOf('{');
   if (first === -1) return null;
+  // The scan is bounded on purpose: every candidate slice used to be re-parsed,
+  // so a 1.2 MB stdout full of `}` took minutes and the step hit the server
+  // timeout with no log line (audit #422). Progress before the JSON ends a few
+  // candidates from the tail; a document that needs more than this is not a
+  // document with a log line in front of it.
+  let attempts = 0;
+  let parsedBytes = 0;
   for (let end = trimmed.length; end > first; end--) {
+    if (trimmed[end - 1] !== '}') continue;
+    if (attempts >= MAX_SALVAGE_ATTEMPTS) break;
+    if (parsedBytes + (end - first) > MAX_SALVAGE_BYTES) break;
     const slice = trimmed.slice(first, end);
-    if (!slice.endsWith('}')) continue;
+    attempts++;
+    parsedBytes += slice.length;
     try {
       return JSON.parse(slice) as ServerResponse;
     } catch { /* keep shrinking */ }
   }
   return null;
 }
+
+/** How many candidate slices the salvage may parse before giving up. */
+const MAX_SALVAGE_ATTEMPTS = 64;
+
+/** How many bytes the salvage may hand to `JSON.parse` in total. */
+const MAX_SALVAGE_BYTES = 16_000_000;
