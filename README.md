@@ -8,7 +8,7 @@ GitHub Action that runs an agentsmarket `pipeline.yaml` inside a step. Streams e
 
 **v0.4.2 — manifest contract fix.** Removed the broken `runs.pre:` block (was a YAML sequence instead of a JS path — the GH runner refused to load the manifest and the action never ran). v0.3.0..v0.4.1 were silently unrunnable for the same reason; v0.4.2 restores them. Cumulative feature surface is identical to v0.3.1.
 
-**v0.4.1 — consolidation hotfix (cumulative of v0.3.x + v0.4.0).** v0.3.1 wired the 6 PR-review outputs (`findings_json`, `summary_only_findings_json`, `findings_count_json`, `status`, `failed_count`, `max_severity`) to action boundaries; v0.3.2 added `cost_usdc` + `timing_json` machine-readable outputs for downstream observability; v0.3.3 shipped **PR Review deduplication** (TASKS row 102): a single PR Review per commit, edited on subsequent runs via GitHub's PR Review API (`octokit.rest.pulls.createReview` + `updateReview`); v0.3.4 added webhook notifications (Slack/Discord/Teams); v0.4.0 added provider fallback (MiniMax → OpenAI/Anthropic) and SARIF 2.1.0 output format for GitHub Code Scanning. **v0.4.1 is the first cumulative release** — five parallel feature branches were shipped as separate releases while main never received their commits; `@v0.4.0` standalone releases were incomplete. v0.4.1 restores the cumulative contract — every input/output from every merged feature is present in `action.yml`. Backward-compat: set `use_dedup_reviews: false` to fall back to the v0.3.1 issue-comment behaviour. The new `src/post-review.ts` exports `postReview({ octokit, owner, repo, pull_number, commit_sha, findings, severity_threshold, fail_on })` for direct use in `actions/github-script` blocks. All v0.3.0/v0.3.1 features remain: `context_mode` input (`diff | imports | related | full`), exponential backoff retry for 429/5xx, per-job pipeline source cache, pre-step `agentsmarket validate` (catches malformed `pipeline.yaml` before any LLM call, saves $). Build on v0.2.1's provider selection. Pre-step requires `@agentsmarket/cli` (npm, v0.9.0+). LLM-only stages work; `uses:` skill stages surface "skill not found" (R12.2-R12.4 ship marketplace-fetched skills). **Consumer contract:** consumers wire v0.3.1 outputs to GH status checks + PR review threads via `actions/github-script` using the `postReview()` helper. See `github-workflows/workflows/ai-code-review.yml` for the canonical pattern.
+**v0.4.1 — consolidation hotfix (cumulative of v0.3.x + v0.4.0).** v0.3.1 wired the 6 PR-review outputs (`findings_json`, `summary_only_findings_json`, `findings_count_json`, `status`, `failed_count`, `max_severity`) to action boundaries; v0.3.2 added `cost_usdc` + `timing_json` machine-readable outputs for downstream observability; v0.3.3 shipped **PR Review deduplication** (TASKS row 102): a single PR Review per commit, edited on subsequent runs via GitHub's PR Review API (`octokit.rest.pulls.createReview` + `updateReview`); v0.3.4 added webhook notifications (Slack/Discord/Teams); v0.4.0 added provider fallback (MiniMax → OpenAI/Anthropic) and SARIF 2.1.0 output format for GitHub Code Scanning. **v0.4.1 is the first cumulative release** — five parallel feature branches were shipped as separate releases while main never received their commits; `@v0.4.0` standalone releases were incomplete. v0.4.1 restores the cumulative contract — every input/output from every merged feature is present in `action.yml`. The new `src/post-review.ts` exports `postReview({ octokit, owner, repo, pull_number, commit_sha, findings, severity_threshold, fail_on })` for direct use in `actions/github-script` blocks. All v0.3.0/v0.3.1 features remain: `context_mode` input (`diff | imports | related | full`), per-job pipeline source cache, pre-step `agentsmarket validate` (catches malformed `pipeline.yaml` before any LLM call, saves $). Build on v0.2.1's provider selection. Pre-step requires `@agentsmarket/cli` (npm, v0.9.0+). LLM-only stages work; `uses:` skill stages surface "skill not found" (R12.2-R12.4 ship marketplace-fetched skills). **Consumer contract:** consumers wire v0.3.1 outputs to GH status checks + PR review threads via `actions/github-script` using the `postReview()` helper. See `github-workflows/workflows/ai-code-review.yml` for the canonical pattern.
 
 ## Usage
 
@@ -17,7 +17,7 @@ GitHub Action that runs an agentsmarket `pipeline.yaml` inside a step. Streams e
 Pin the full commit SHA of the release you tested:
 
 ```yaml
-- uses: agents-market/pipeline-action@f22d21fec0155710affd673705f787f9710e3769 # v0.6.0
+- uses: agents-market/pipeline-action@e19563bb643a42831237266bdab910f8286a1c7d # v0.6.2
 ```
 
 A SHA is the only ref that cannot change under you, and this repository has
@@ -44,7 +44,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: agents-market/pipeline-action@f22d21fec0155710affd673705f787f9710e3769 # v0.6.0
+      - uses: agents-market/pipeline-action@e19563bb643a42831237266bdab910f8286a1c7d # v0.6.2
         with:
           api_key: ${{ secrets.MINIMAX_API_KEY }}
           pipeline_yaml: |
@@ -67,10 +67,8 @@ jobs:
 | `agent_key` | no | `$AGENTSMARKET_PRIVATE_KEY` | Buyer identity for server execution. Setting it (with no provider `*_API_KEY`) is what selects server execution. |
 | `model` | no | `MiniMax-M3` | Default model identifier (must be supported by `provider`) |
 | `inputs_json` | no | `{}` | JSON object passed to pipeline `inputs` |
-| `fail_fast` | no | `true` | Stop on first stage error |
 | `mock` | no | `false` | Use deterministic mock provider (no real API) |
-| `context_mode` | no | `imports` | How much code context the LLM sees beyond the PR diff. One of `diff` (PR diff only, ~1x cost), `imports` (diff + imported types, ~3x), `related` (diff + files importing changed files, ~10x), `full` (diff + all `.ts`/`.py` files, ~100x). The actual fetching is `pipeline-runtime`'s responsibility — see TASKS row 90. |
-| `use_dedup_reviews` | no | `true` | v0.3.3+ — when `true` (default), the bundled `postReview()` helper is the canonical posting path (single PR Review per commit, edited on update via the PR Review API). Set to `false` to opt out and fall back to the v0.3.1 issue-comment behaviour. See [PR Review Dedup (v0.3.3+)](#pr-review-dedup-v033). |
+| `context_mode` | no | `diff` | How much code context the LLM sees beyond the PR diff: `diff`, `imports`, `related`, `full`. The runtime does not fetch the extra context yet, and the action does not price it — `cost_usdc` reports the tokens actually spent. The input is carried to the pipeline deps so a runtime that learns to fetch that context can price it from real tokens. |
 | `primary_provider` | no | `minimax` | v0.4.0+ — explicit primary provider override. Defaults to the `provider` input when unset. |
 | `primary_model` | no | `MiniMax-M3` | v0.4.0+ — explicit primary model override. Defaults to the `model` input when unset. |
 | `fallback_provider` | no | `openai` | v0.4.0+ — secondary provider that catches transient primary failures (HTTP 429, 408/timeout, 5xx). One of `minimax \| openai \| anthropic`. **Silently disabled** when the matching API key (`OPENAI_API_KEY`, etc.) is unset — v0.3.x consumers see zero change. |
@@ -94,7 +92,7 @@ keys already say, and it would eventually disagree with them.
 **Neither set → the action stops and tells you** which keys to pass.
 
 ```yaml
-- uses: agents-market/pipeline-action@f22d21fec0155710affd673705f787f9710e3769 # v0.6.0
+- uses: agents-market/pipeline-action@e19563bb643a42831237266bdab910f8286a1c7d # v0.6.2
   with:
     pipeline_file: .agentsmarket/pipelines/code-review@1.0.1/pipeline.yaml
     pipeline: code-review          # optional; defaults to the spec's `name:`
@@ -114,9 +112,8 @@ a security release reaches you without a bump here.
 
 Cost outputs on this path report **what you were charged**
 (`total_charged_usdc` — resource cost plus the per-call rent), not the resource
-cost alone, and the `context_mode` multiplier does not apply: the server already
-read the context and billed it. Micro-USDC goes in, dollars come out, exactly as
-on the local path.
+cost alone, and the cost is the tokens the server billed — there is no
+`context_mode` multiplier on either path. Micro-USDC goes in, dollars come out.
 
 `mock: true` always runs locally. A dry run must not spend money.
 
@@ -142,7 +139,7 @@ The API key resolves from the `api_key` input first, then from the provider-spec
 | `openrouter` | `OPENROUTER_API_KEY` | `openai/gpt-4o`, `anthropic/claude-3.5-sonnet`, … |
 
 ```yaml
-- uses: agents-market/pipeline-action@f22d21fec0155710affd673705f787f9710e3769 # v0.6.0
+- uses: agents-market/pipeline-action@e19563bb643a42831237266bdab910f8286a1c7d # v0.6.2
   with:
     provider: openai
     model: gpt-4-turbo
@@ -225,7 +222,7 @@ Webhooks are self-authenticated: Slack/Discord/Teams embed the signing token in 
 3. Wire it into the step:
 
 ```yaml
-- uses: agents-market/pipeline-action@f22d21fec0155710affd673705f787f9710e3769 # v0.6.0
+- uses: agents-market/pipeline-action@e19563bb643a42831237266bdab910f8286a1c7d # v0.6.2
   with:
     pipeline_file: .github/pipelines/ai-review.yaml
     webhook_url: ${{ secrets.SLACK_WEBHOOK_URL }}
@@ -251,7 +248,7 @@ PR: <https://github.com/acme/widget/pull/7|acme/widget#7>
 3. Wire it into the step:
 
 ```yaml
-- uses: agents-market/pipeline-action@f22d21fec0155710affd673705f787f9710e3769 # v0.6.0
+- uses: agents-market/pipeline-action@e19563bb643a42831237266bdab910f8286a1c7d # v0.6.2
   with:
     pipeline_file: .github/pipelines/ai-review.yaml
     webhook_url: ${{ secrets.DISCORD_WEBHOOK_URL }}
@@ -267,7 +264,7 @@ The channel receives a Discord embed with a red side bar (critical findings) and
 3. Wire it into the step:
 
 ```yaml
-- uses: agents-market/pipeline-action@f22d21fec0155710affd673705f787f9710e3769 # v0.6.0
+- uses: agents-market/pipeline-action@e19563bb643a42831237266bdab910f8286a1c7d # v0.6.2
   with:
     pipeline_file: .github/pipelines/ai-review.yaml
     webhook_url: ${{ secrets.TEAMS_WEBHOOK_URL }}
@@ -286,7 +283,7 @@ Use `webhook_status` in a downstream step if you want to branch on the outcome (
 
 ```yaml
 - id: notify
-  uses: agents-market/pipeline-action@f22d21fec0155710affd673705f787f9710e3769 # v0.6.0
+  uses: agents-market/pipeline-action@e19563bb643a42831237266bdab910f8286a1c7d # v0.6.2
   with:
     webhook_url: ${{ secrets.SLACK_WEBHOOK_URL }}
 
@@ -328,12 +325,6 @@ Where `{commit_sha}` is a 40-character lowercase hex SHA. Changing the format re
 - On **CREATE**: every finding with a `file + line` becomes an inline review comment (scoped to the review).
 - On **UPDATE**: the GitHub REST API does not allow replacing inline comments in bulk via `updateReview`. The new body carries the full diff so maintainers see the changes without scrolling inline threads. Inline comment editing via `updateReviewComment` is tracked as v0.3.4 follow-up work.
 
-### Inputs that drive dedup behaviour
-
-| Name | Required | Default | Description |
-|------|----------|---------|-------------|
-| `use_dedup_reviews` | no | `true` | When `true` (default), the bundled `postReview()` helper is the canonical posting path. Set to `false` to opt out and fall back to the v0.3.1 issue-comment behaviour. |
-
 ### Integration example
 
 Inside `actions/github-script@v7`:
@@ -369,7 +360,7 @@ LLM providers occasionally have outages, rate-limit spikes, or capacity issues. 
 ### Example: primary MiniMax + fallback OpenAI
 
 ```yaml
-- uses: agents-market/pipeline-action@f22d21fec0155710affd673705f787f9710e3769 # v0.6.0
+- uses: agents-market/pipeline-action@e19563bb643a42831237266bdab910f8286a1c7d # v0.6.2
   with:
     provider: minimax                          # primary
     primary_model: MiniMax-M3
@@ -459,12 +450,6 @@ Where `{commit_sha}` is a 40-character lowercase hex SHA. Changing the format re
 
 - On **CREATE**: every finding with a `file + line` becomes an inline review comment (scoped to the review).
 - On **UPDATE**: the GitHub REST API does not allow replacing inline comments in bulk via `updateReview`. The new body carries the full diff so maintainers see the changes without scrolling inline threads. Inline comment editing via `updateReviewComment` is tracked as v0.3.4 follow-up work.
-
-### Inputs that drive dedup behaviour
-
-| Name | Required | Default | Description |
-|------|----------|---------|-------------|
-| `use_dedup_reviews` | no | `true` | When `true` (default), the bundled `postReview()` helper is the canonical posting path. Set to `false` to opt out and fall back to the v0.3.1 issue-comment behaviour. |
 
 ### Integration example
 
@@ -556,7 +541,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: agents-market/pipeline-action@f22d21fec0155710affd673705f787f9710e3769 # v0.6.0
+      - uses: agents-market/pipeline-action@e19563bb643a42831237266bdab910f8286a1c7d # v0.6.2
         id: review
         with:
           api_key: ${{ secrets.MINIMAX_API_KEY }}
@@ -583,38 +568,29 @@ The `category` input disambiguates alerts from this action from any other Code S
 
 ### `context_mode`
 
-Controls how much code context the LLM sees beyond the PR diff. Default `imports`. Cost ratios are heuristic guidance — actual fetching is `pipeline-runtime`'s responsibility, so the action simply declares the mode on the executor deps.
+Declares how much code context the LLM sees beyond the PR diff. Default `diff`.
+
+The runtime does not fetch that context yet, and the action no longer prices the declaration: `cost_usdc` reports the tokens the run actually spent. Earlier versions multiplied it 3x (`imports`), 10x (`related`) or 100x (`full`) for context nothing fetched — a 10 KB review reported $0.146 against $0.051 for the same tokens (audit #326).
 
 ```yaml
-- uses: agents-market/pipeline-action@f22d21fec0155710affd673705f787f9710e3769 # v0.6.0
+- uses: agents-market/pipeline-action@e19563bb643a42831237266bdab910f8286a1c7d # v0.6.2
   with:
     provider: openai
     model: gpt-4-turbo
     api_key: ${{ secrets.OPENAI_API_KEY }}
     pipeline_file: ./pipelines/review.yaml
-    context_mode: related     # diff | imports (default) | related | full
+    context_mode: related     # diff (default) | imports | related | full
 ```
 
 Unknown values throw with the supported list + default in the error message.
 
-### Exponential backoff retry
+### Transient failures
 
-The LLM pipeline call is wrapped in an exponential-backoff retry. Retries fire only on transient errors:
-
-- HTTP 429 (rate limit)
-- HTTP 5xx (server error)
-- SDK `RateLimitError`-class names (Anthropic, OpenAI, OpenRouter)
-- The Anthropic literal `Token Plan usage limit reached`
-
-Non-retryable errors (4xx other than 429, auth errors, validation errors) short-circuit immediately — never waste money retrying a bad request.
-
-Backoff formula: `min(baseDelayMs * 2^attempt, maxDelayMs)` with ±20% jitter. Defaults: `maxRetries=3`, `baseDelayMs=1000ms`, `maxDelayMs=30000ms`.
-
-Each retry emits a `::notice::` line to `$GITHUB_STEP_SUMMARY`:
-
-```
-↻ retry 2/3 after 2000ms (RateLimitError: provider returned 429)
-```
+A stage that fails with a transient status (429 or 503) is retried **by the
+runtime**, per stage, with exponential backoff — 3 attempts. The action does
+not wrap the whole pipeline in another retry: re-running it would re-bill every
+stage that already succeeded and write their outputs twice. A failure that
+survives the runtime's attempts ends the step with exit code 1.
 
 ### Pipeline source cache
 

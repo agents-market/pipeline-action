@@ -45,8 +45,7 @@ import {
   writeActionSummary,
 } from './streaming.js';
 import type { ActionParams } from './action-params.js';
-import { PROVIDER_ENV_VARS, resolveApiKeyForProvider } from './inputs.js';
-import { withRetry } from './retry.js';
+import { resolveApiKeyForProvider } from './inputs.js';
 import { getCachedPipelineSource } from './source-cache.js';
 import {
   formatFindings,
@@ -59,7 +58,7 @@ import {
   computeStatus,
   readFailOnFromEnv,
 } from './status-check.js';
-import { computeCostInUsdc, CONTEXT_MODE_MULTIPLIERS } from './cost.js';
+import { computeCostInUsdc } from './cost.js';
 import { decideExecutionMode, resolveServerSlug, checkShellConsent } from './execution-mode.js';
 import { runOnMarketplace } from './server-run.js';
 import { Timings } from './timing.js';
@@ -109,15 +108,17 @@ export async function run(args: {
   const timings = new Timings();
 
   timings.start('fetch_source');
-  // Source cache (v0.3.0): when the pipeline came from a file, warm the
-  // per-job cache so re-runs within the same GH Actions job (matrix
-  // builds, multiple steps) skip the disk read. The fetcher returns the
-  // already-loaded content — no extra disk hit on a cold cache.
+  // Source cache (v0.3.0): when the pipeline came from a file, re-runs in the
+  // same GH Actions job (multiple steps) read the spec from the cache instead
+  // of the disk. The cached text is USED — the fetcher only runs on a miss or
+  // when the file's mtime/size moved on.
+  let rawSpec = params.pipeline_spec;
   if (params.resolved_from === 'file' && inputs.pipeline_file) {
     const cached = await getCachedPipelineSource(
       inputs.pipeline_file,
       async () => params.pipeline_spec,
     );
+    rawSpec = cached.content;
     notice(
       cached.cacheHit
         ? `↻ pipeline source cache hit: ${inputs.pipeline_file}`
@@ -129,7 +130,7 @@ export async function run(args: {
   timings.start('validate');
   let resolvedSpec: string;
   try {
-    resolvedSpec = expandPipelineText(params.pipeline_spec, buildPipelineEnv(inputs));
+    resolvedSpec = expandPipelineText(rawSpec, buildPipelineExpansionEnv(inputs));
   } catch (e) {
     timings.end('validate');
     error(`✗ ${(e as Error).message}`);
@@ -254,38 +255,28 @@ export async function run(args: {
   // server merges.
   const pipelineInputs = applyInputDefaults(params.pipeline_inputs, spec.inputs);
   try {
-    result = await withRetry(
-      () =>
-        runPipelineV2({
-          spec: { stages: stagesForRuntime },
-          inputs: pipelineInputs,
-          deps,
-          hooks: {
-            onStageStart: (stageId: string) => {
-              group(`▶ stage: ${stageId}`, () => {
-                notice(`started at ${new Date().toISOString()}`);
-              });
-            },
-            onStageComplete: (stageId: string, ms: number, output: string) => {
-              writeOutput(`stage_${stageId}_ms`, String(ms));
-              writeOutput(`stage_${stageId}_output`, output);
-              notice(`✓ stage ${stageId} completed in ${ms}ms (${output.length} chars)`);
-            },
-          },
-        } satisfies RunPipelineOptions),
-      {
-        maxRetries: 3,
-        baseDelayMs: 1000,
-        maxDelayMs: 30_000,
-        jitter: true,
-        onRetry: (info) => {
-          notice(
-            `↻ retry ${info.attempt + 1}/${info.maxRetries} after ${info.delayMs}ms ` +
-              `(${info.errorName}: ${info.errorMessage})`,
-          );
+    // The runtime already retries a transient stage failure (3 attempts,
+    // 429/503). An action-level retry around the whole pipeline would re-run
+    // and re-bill every stage that already succeeded, and re-write their
+    // $GITHUB_OUTPUT keys — so there is none. A failure past the runtime's
+    // retries is reported as it is.
+    result = await runPipelineV2({
+      spec: { stages: stagesForRuntime },
+      inputs: pipelineInputs,
+      deps,
+      hooks: {
+        onStageStart: (stageId: string) => {
+          group(`▶ stage: ${stageId}`, () => {
+            notice(`started at ${new Date().toISOString()}`);
+          });
+        },
+        onStageComplete: (stageId: string, ms: number, output: string) => {
+          writeOutput(`stage_${stageId}_ms`, String(ms));
+          writeOutput(`stage_${stageId}_output`, output);
+          notice(`✓ stage ${stageId} completed in ${ms}ms (${output.length} chars)`);
         },
       },
-    );
+    } satisfies RunPipelineOptions);
   } catch (e) {
     timings.end('run_pipeline');
     error(`✗ pipeline failed ${providerTag}: ${(e as Error).message}`);
@@ -315,19 +306,11 @@ export async function run(args: {
       ? fallbackActiveMicro
       : result.totalCostMicroUsdc;
 
-  // v0.3.2 — cost computation via the extracted pure function. The
-  // multiplier is the documented 1x/3x/10x/100x from CONTEXT_MODE_MULTIPLIERS;
-  // currently a no-op at 1.0 because the runtime already accounts for
-  // context fetching. Threaded through for forward compatibility.
-  // The context multiplier prices the extra tokens this action asks the model to
-  // read on a local run. On the marketplace path the server already billed the
-  // real tokens and took the real tokens; multiplying a settled invoice by 3 or
-  // 100 would report a cost nobody was charged. 1x here means "what the server
-  // charged", which is the truth on that path.
-  const costMultiplier = mode.mode === 'server'
-    ? 1
-    : CONTEXT_MODE_MULTIPLIERS[inputs.context_mode];
-  const totalCostUsdc = computeCostInUsdc(effectiveTotalMicroUsdc, costMultiplier);
+  // The number is what the run spent — the runtime's own usage, no multiplier.
+  // `context_mode` used to scale it 3/10/100x for context the runtime never
+  // fetched (audit #326); the input is still accepted and carried to the deps,
+  // and a runtime that fetches that context can price it from real tokens.
+  const totalCostUsdc = computeCostInUsdc(effectiveTotalMicroUsdc);
   // ---- Stage 4/4: format_output ----
   timings.start('format_output');
   const { findings, stats: formatStats } = formatFindingsWithStats(result.outputs);
@@ -385,8 +368,8 @@ export async function run(args: {
   // `cost_usdc` matches the value of `total_cost_usdc` (kept for back-compat); the new
   // name standardizes on the convention used by the MiniMax x402 micropayment pipeline.
   writeOutput('cost_usdc', totalCostUsdc.toFixed(6));
-  writeOutput('timing_json', timings.toJSONString());
   timings.end('format_output');
+  writeOutput('timing_json', timings.toJSONString());
 
   // v0.4.0 — provider-fallback observability. Always written so the consumer
   // can read `provider_used='primary'` regardless of whether the fallback
@@ -401,17 +384,9 @@ export async function run(args: {
         `calls (primary → fallback due to '${fallback.fallbackOnError}' error class)`,
     );
   }
-  // v0.3.2 — bonus auto-suggestion per TASKS row 110: if the LLM call itself
-  // dominates the wall-clock and the user picked an expensive context mode,
-  // suggest a cheaper mode for the next run. Skipped when run_pipeline_ms
-  // is missing (stage never recorded) or the mode is already `diff`.
-  const runPipelineMs = timings.toJSON().run_pipeline_ms;
-  if (runPipelineMs > 5000 && inputs.context_mode !== 'diff') {
-    notice(
-      `⚡ run_pipeline_ms=${runPipelineMs} > 5000 with context_mode='${inputs.context_mode}' ` +
-        `— consider 'diff' (1x cost) for faster iterations.`,
-    );
-  }
+  // (The `context_mode` auto-suggestion that lived here is gone with the
+  // multiplier: the mode does not change the run time either, so advising a
+  // "cheaper" mode would advise nothing.)
 
   // v0.3.4 — webhook notification (Slack / Discord / Teams). Failures are
   // non-fatal: the pipeline result is unaffected, `webhook_status` output
@@ -444,9 +419,26 @@ export async function run(args: {
   return 0;
 }
 
-function buildPipelineEnv(inputs: import('./inputs.js').ActionInputs): NodeJS.ProcessEnv {
-  const env: NodeJS.ProcessEnv = { ...process.env };
-  if (inputs.api_key) env[PROVIDER_ENV_VARS[inputs.provider]] = inputs.api_key;
+/**
+ * Env a pipeline spec may read through `${VAR}`.
+ *
+ * The expanded text is sent to the model, written to `$GITHUB_OUTPUT` as
+ * `stage_<id>_output`, rendered into the step summary and posted to the
+ * webhook — so a secret that reaches the expansion reaches all of them. The
+ * provider key is never added here (the providers get it directly), and
+ * secret-shaped variables from the runner env are dropped: a spec that asks
+ * for one fails with MISSING_ENV_VAR instead of leaking it.
+ */
+const SECRET_ENV_NAME = /(^|_)(KEY|TOKEN|SECRET|PASSWORD|PASSWD|CREDENTIALS?)($|_)/i;
+
+export function buildPipelineExpansionEnv(
+  inputs: import('./inputs.js').ActionInputs,
+  baseEnv: NodeJS.ProcessEnv = process.env,
+): NodeJS.ProcessEnv {
+  const env: NodeJS.ProcessEnv = {};
+  for (const [name, value] of Object.entries(baseEnv)) {
+    if (!SECRET_ENV_NAME.test(name)) env[name] = value;
+  }
   env.AGENTSMARKET_PROVIDER = inputs.provider;
   env.AGENTSMARKET_DEFAULT_MODEL = inputs.model;
   if (inputs.mock) env.AGENTSMARKET_MOCK = 'true';
