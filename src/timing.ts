@@ -24,7 +24,11 @@ export class Timings {
     const startedAt = this.starts.get(name);
     if (startedAt === undefined) return;
     const elapsedMs = performance.now() - startedAt;
-    this.durations.set(name, Math.round(elapsedMs));
+    // A stage that ran reports at least 1ms: rounding a sub-millisecond stage
+    // to zero made a fast `format_output` indistinguishable from an
+    // unmeasured one, which is the defect this instrumentation exists to
+    // avoid. A stage that never started still reads 0 via `toJSON`.
+    this.durations.set(name, Math.max(1, Math.round(elapsedMs)));
     this.starts.delete(name);
   }
 
