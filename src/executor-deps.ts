@@ -8,6 +8,7 @@
  *   - provider=openai   -> OpenAIChatProvider
  *   - provider=anthropic -> AnthropicProvider
  *   - provider=openrouter -> OpenRouterProvider (multi-model gateway)
+ *   - provider=opencode   -> OpenAIChatProvider against the OpenCode Go gateway
  *
  * Every failure path names the provider + model + expected env var so a red
  * CI step is debuggable without opening the source.
@@ -39,6 +40,7 @@ import {
   OpenRouterPricingResolver,
   CompositePricingResolver,
   createModelResolver,
+  getProvider,
   LLMProviderRegistry,
   NodeShellExecutor,
   mockStageAnswer,
@@ -52,10 +54,13 @@ import {
   type TokenUsage as _TokenUsageAlias,
 } from '@agentsmarket/pipeline-runtime';
 
+import { randomUUID } from 'node:crypto';
+
 import type { ActionParams } from './action-params.js';
 import {
   PROVIDER_ENV_VARS,
   resolveApiKeyForProvider,
+  resolveProviderKey,
   type ProviderName,
   type ContextMode,
 } from './inputs.js';
@@ -179,6 +184,18 @@ function pickProvider(providerName: ProviderName, modelName: string, apiKey: str
     case 'openrouter':
       provider = new OpenRouterProvider({ apiKey });
       break;
+    case 'opencode':
+      // Same wire protocol as OpenAI, another gateway. The session header is
+      // what the gateway routes on; one action run is one conversation.
+      provider = new OpenAIChatProvider({
+        apiKey,
+        baseURL: getProvider('opencode')?.baseUrl,
+        name: 'opencode',
+        defaultHeaders: {
+          'x-opencode-session': process.env.OPENCODE_SESSION_ID || `ses_${randomUUID()}`,
+        },
+      });
+      break;
   }
   if (!provider.supports(modelName)) {
     const available = provider.models.join(', ');
@@ -278,10 +295,10 @@ export async function buildExecutorDeps(params: ActionParams): Promise<StageExec
   if (!params.inputs.mock && params.inputs.fallback_provider) {
     const fallbackName = params.inputs.fallback_provider;
     const fallbackModel = params.inputs.fallback_model;
-    const fallbackKey =
-      apiKey && PROVIDER_ENV_VARS[fallbackName] === PROVIDER_ENV_VARS[primaryProviderName]
-        ? apiKey
-        : process.env[PROVIDER_ENV_VARS[fallbackName]] ?? null;
+    // The same rule `readInputs` used to decide the fallback exists (#509):
+    // the explicit key belongs to the primary, so a fallback with its own
+    // provider reads its own env var.
+    const fallbackKey = resolveProviderKey(apiKey, fallbackName, primaryProviderName);
     if (fallbackKey) {
       try {
         fallbackProvider = pickProvider(fallbackName, fallbackModel, fallbackKey);

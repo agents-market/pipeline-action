@@ -77,7 +77,7 @@ export function decideExecutionMode(input: ExecutionModeInput): ExecutionModeDec
     error:
       'No credentials for either execution path. Set AGENTSMARKET_PRIVATE_KEY to run on ' +
       'the marketplace (you pay the pipeline author and the marketplace), or set ' +
-      'MINIMAX_API_KEY / OPENAI_API_KEY / ANTHROPIC_API_KEY / OPENROUTER_API_KEY to run ' +
+      'MINIMAX_API_KEY / OPENAI_API_KEY / ANTHROPIC_API_KEY / OPENROUTER_API_KEY / OPENCODE_API_KEY to run ' +
       'locally (you pay the model tokens yourself).',
   };
 }
