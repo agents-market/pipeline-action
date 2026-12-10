@@ -825,7 +825,7 @@ function decideExecutionMode(input) {
         mode: null,
         error: 'No credentials for either execution path. Set AGENTSMARKET_PRIVATE_KEY to run on ' +
             'the marketplace (you pay the pipeline author and the marketplace), or set ' +
-            'MINIMAX_API_KEY / OPENAI_API_KEY / ANTHROPIC_API_KEY / OPENROUTER_API_KEY to run ' +
+            'MINIMAX_API_KEY / OPENAI_API_KEY / ANTHROPIC_API_KEY / OPENROUTER_API_KEY / OPENCODE_API_KEY to run ' +
             'locally (you pay the model tokens yourself).',
     };
 }
@@ -909,6 +909,7 @@ function resolveServerSlug(explicit, specName) {
  *   - provider=openai   -> OpenAIChatProvider
  *   - provider=anthropic -> AnthropicProvider
  *   - provider=openrouter -> OpenRouterProvider (multi-model gateway)
+ *   - provider=opencode   -> OpenAIChatProvider against the OpenCode Go gateway
  *
  * Every failure path names the provider + model + expected env var so a red
  * CI step is debuggable without opening the source.
@@ -934,6 +935,7 @@ Object.defineProperty(exports, "__esModule", ({ value: true }));
 exports.localRunSelected = localRunSelected;
 exports.buildExecutorDeps = buildExecutorDeps;
 const pipeline_runtime_1 = __nccwpck_require__(34);
+const node_crypto_1 = __nccwpck_require__(598);
 const inputs_js_1 = __nccwpck_require__(601);
 const execution_mode_js_1 = __nccwpck_require__(2);
 const fallback_js_1 = __nccwpck_require__(122);
@@ -1046,6 +1048,18 @@ function pickProvider(providerName, modelName, apiKey) {
         case 'openrouter':
             provider = new pipeline_runtime_1.OpenRouterProvider({ apiKey });
             break;
+        case 'opencode':
+            // Same wire protocol as OpenAI, another gateway. The session header is
+            // what the gateway routes on; one action run is one conversation.
+            provider = new pipeline_runtime_1.OpenAIChatProvider({
+                apiKey,
+                baseURL: (0, pipeline_runtime_1.getProvider)('opencode')?.baseUrl,
+                name: 'opencode',
+                defaultHeaders: {
+                    'x-opencode-session': process.env.OPENCODE_SESSION_ID || `ses_${(0, node_crypto_1.randomUUID)()}`,
+                },
+            });
+            break;
     }
     if (!provider.supports(modelName)) {
         const available = provider.models.join(', ');
@@ -1135,9 +1149,10 @@ async function buildExecutorDeps(params) {
     if (!params.inputs.mock && params.inputs.fallback_provider) {
         const fallbackName = params.inputs.fallback_provider;
         const fallbackModel = params.inputs.fallback_model;
-        const fallbackKey = apiKey && inputs_js_1.PROVIDER_ENV_VARS[fallbackName] === inputs_js_1.PROVIDER_ENV_VARS[primaryProviderName]
-            ? apiKey
-            : process.env[inputs_js_1.PROVIDER_ENV_VARS[fallbackName]] ?? null;
+        // The same rule `readInputs` used to decide the fallback exists (#509):
+        // the explicit key belongs to the primary, so a fallback with its own
+        // provider reads its own env var.
+        const fallbackKey = (0, inputs_js_1.resolveProviderKey)(apiKey, fallbackName, primaryProviderName);
         if (fallbackKey) {
             try {
                 fallbackProvider = pickProvider(fallbackName, fallbackModel, fallbackKey);
@@ -1829,16 +1844,17 @@ exports.normalizeProvider = normalizeProvider;
 exports.normalizeFallbackOnError = normalizeFallbackOnError;
 exports.normalizeContextMode = normalizeContextMode;
 exports.normalizeOutputFormat = normalizeOutputFormat;
+exports.resolveProviderKey = resolveProviderKey;
 exports.resolveApiKeyForProvider = resolveApiKeyForProvider;
 exports.resolveFallback = resolveFallback;
 exports.resolveMarketplaceKey = resolveMarketplaceKey;
 exports.readInputs = readInputs;
-exports.parseInputJson = parseInputJson;
 exports.SUPPORTED_PROVIDERS = [
     'minimax',
     'openai',
     'anthropic',
     'openrouter',
+    'opencode',
 ];
 exports.DEFAULT_PROVIDER = 'minimax';
 exports.DEFAULT_FALLBACK_PROVIDER = 'openai';
@@ -1847,6 +1863,7 @@ exports.PROVIDER_ENV_VARS = {
     openai: 'OPENAI_API_KEY',
     anthropic: 'ANTHROPIC_API_KEY',
     openrouter: 'OPENROUTER_API_KEY',
+    opencode: 'OPENCODE_API_KEY',
 };
 exports.SUPPORTED_CONTEXT_MODES = [
     'diff',
@@ -1946,11 +1963,28 @@ function normalizeOutputFormat(raw) {
         `Supported values: ${exports.SUPPORTED_OUTPUT_FORMATS.join(', ')}. ` +
         `Drop the input to use the default ('${exports.DEFAULT_OUTPUT_FORMAT}').`);
 }
-function resolveApiKeyForProvider(explicitKey, provider, env = process.env) {
-    if (explicitKey && explicitKey.length > 0)
+/**
+ * The key a provider runs with.
+ *
+ * The explicit `api_key` input belongs to the run's primary provider; it is
+ * not a key every provider may reuse. `readInputs` asks this function whether
+ * a fallback is configured, and `buildExecutorDeps` asks it which key to
+ * install — one rule, so the gate and the wiring cannot disagree (#509).
+ */
+function resolveProviderKey(explicitKey, provider, keyOwner, env = process.env) {
+    // Two providers can share an env var (none do today); when they do, the
+    // explicit key is theirs. Otherwise the key is the owner's alone.
+    if (explicitKey &&
+        explicitKey.length > 0 &&
+        exports.PROVIDER_ENV_VARS[provider] === exports.PROVIDER_ENV_VARS[keyOwner]) {
         return explicitKey;
+    }
     const fromEnv = env[exports.PROVIDER_ENV_VARS[provider]];
     return fromEnv && fromEnv.length > 0 ? fromEnv : null;
+}
+function resolveApiKeyForProvider(explicitKey, provider, env = process.env) {
+    // The primary provider owns the explicit key, so it always wins there.
+    return resolveProviderKey(explicitKey, provider, provider, env);
 }
 function resolveFallback(rawProvider, rawModel, fallbackOnError, explicitKey, primaryProvider, env = process.env) {
     const fallbackOnErrorResolved = normalizeFallbackOnError(fallbackOnError);
@@ -1962,16 +1996,21 @@ function resolveFallback(rawProvider, rawModel, fallbackOnError, explicitKey, pr
     try {
         normalized = normalizeProvider(providerRaw, rawModel ?? '');
     }
-    catch {
-        throw new Error(`Unsupported fallback_provider '${providerRaw}'. ` +
+    catch (e) {
+        // The model is half of the check normalizeProvider runs, so it belongs in
+        // the message; the original error rides along as the cause so the stack
+        // points at the normalization that failed (#512).
+        const fallbackModel = (rawModel ?? '').trim();
+        throw new Error(`Unsupported fallback_provider '${providerRaw}'` +
+            `${fallbackModel ? ` (fallback_model '${fallbackModel}')` : ''}. ` +
             `Supported providers: ${exports.SUPPORTED_PROVIDERS.join(', ')}. ` +
-            `Drop the input to disable fallback.`);
+            `Drop the input to disable fallback.`, { cause: e });
     }
     if (normalized === primaryProvider) {
         throw new Error(`fallback_provider '${normalized}' must differ from primary_provider '${primaryProvider}'. ` +
             `Drop the input to disable fallback.`);
     }
-    const key = resolveApiKeyForProvider(explicitKey, normalized, env);
+    const key = resolveProviderKey(explicitKey, normalized, primaryProvider, env);
     if (!key) {
         return { provider: null, model: '', fallback_on_error: fallbackOnErrorResolved };
     }
@@ -2006,19 +2045,28 @@ function readInputs(env = process.env) {
     const primaryProvider = rawPrimaryProvider
         ? normalizeProvider(rawPrimaryProvider, rawPrimaryModel ?? model)
         : provider;
-    const primaryModel = rawPrimaryModel && rawPrimaryModel.length > 0 ? rawPrimaryModel : model;
+    const trimmedPrimaryModel = rawPrimaryModel?.trim();
+    const primaryModel = trimmedPrimaryModel && trimmedPrimaryModel.length > 0
+        ? trimmedPrimaryModel
+        : model.trim();
     const rawFallbackProvider = readEnvString('INPUT_FALLBACK_PROVIDER', null, env);
     const rawFallbackModel = readEnvString('INPUT_FALLBACK_MODEL', null, env);
     const fallbackResolved = resolveFallback(rawFallbackProvider, rawFallbackModel, env.INPUT_FALLBACK_ON_ERROR, readEnvString('INPUT_API_KEY', null, env), primaryProvider, env);
     const apiKey = resolveApiKeyForProvider(readEnvString('INPUT_API_KEY', null, env), primaryProvider, env);
     return {
         api_key: apiKey,
-        provider,
+        // `provider`/`model` are the v0.3.x names of `primary_provider`/
+        // `primary_model`. `buildExecutorDeps` runs the primary pair, while the
+        // banner, the step summary and AGENTSMARKET_PROVIDER read this pair (#513):
+        // when they disagreed, a run could call OpenAI and report minimax, and a
+        // stage reading ${AGENTSMARKET_PROVIDER} named a provider that never ran.
+        // The names stay, the values do not diverge.
+        provider: primaryProvider,
         pipeline_file: readEnvString('INPUT_PIPELINE_FILE', null, env),
         pipeline_yaml: readEnvString('INPUT_PIPELINE_YAML', null, env),
         pipeline: readEnvString('INPUT_PIPELINE', null, env),
         agent_key: resolveMarketplaceKey(readEnvString('INPUT_AGENT_KEY', null, env), env),
-        model,
+        model: primaryModel,
         inputs_json: readEnvString('INPUT_INPUTS_JSON', null, env),
         mock: readEnvBool('INPUT_MOCK', false, env),
         context_mode: normalizeContextMode(env.INPUT_CONTEXT_MODE),
@@ -2032,21 +2080,6 @@ function readInputs(env = process.env) {
         webhook_format: normalizeWebhookFormat(env.INPUT_WEBHOOK_FORMAT ?? null),
         output_format: normalizeOutputFormat(env.INPUT_OUTPUT_FORMAT),
     };
-}
-function parseInputJson(raw, where) {
-    if (!raw)
-        return {};
-    let parsed;
-    try {
-        parsed = JSON.parse(raw);
-    }
-    catch (e) {
-        throw new Error(`Invalid ${where} JSON: ${e.message}`);
-    }
-    if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) {
-        throw new Error(`${where} must be a JSON object (got ${Array.isArray(parsed) ? 'array' : typeof parsed})`);
-    }
-    return parsed;
 }
 
 
