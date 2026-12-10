@@ -2006,7 +2006,10 @@ function readInputs(env = process.env) {
     const primaryProvider = rawPrimaryProvider
         ? normalizeProvider(rawPrimaryProvider, rawPrimaryModel ?? model)
         : provider;
-    const primaryModel = rawPrimaryModel && rawPrimaryModel.length > 0 ? rawPrimaryModel : model;
+    const trimmedPrimaryModel = rawPrimaryModel?.trim();
+    const primaryModel = trimmedPrimaryModel && trimmedPrimaryModel.length > 0
+        ? trimmedPrimaryModel
+        : model.trim();
     const rawFallbackProvider = readEnvString('INPUT_FALLBACK_PROVIDER', null, env);
     const rawFallbackModel = readEnvString('INPUT_FALLBACK_MODEL', null, env);
     const fallbackResolved = resolveFallback(rawFallbackProvider, rawFallbackModel, env.INPUT_FALLBACK_ON_ERROR, readEnvString('INPUT_API_KEY', null, env), primaryProvider, env);
@@ -4365,7 +4368,7 @@ exports.ACTION_VERSION = package_json_1.default.version;
 
 /***/ }),
 
-/***/ 411:
+/***/ 86:
 /***/ ((module, __unused_webpack_exports, __nccwpck_require__) => {
 
 "use strict";
@@ -71640,7 +71643,7 @@ async function loadShippedAdapters() {
         Promise.resolve(/* import() */).then(__nccwpck_require__.t.bind(__nccwpck_require__, 455, 19)),
         Promise.resolve(/* import() */).then(__nccwpck_require__.t.bind(__nccwpck_require__, 136, 19)),
     ]);
-    const dir = fileURLToPath(new URL(/* asset import */ __nccwpck_require__(411), __nccwpck_require__.b));
+    const dir = fileURLToPath(new URL(/* asset import */ __nccwpck_require__(86), __nccwpck_require__.b));
     let entries;
     try {
         entries = await readdir(dir);
@@ -71682,7 +71685,7 @@ async function loadShippedSkill(name) {
         Promise.resolve(/* import() */).then(__nccwpck_require__.t.bind(__nccwpck_require__, 455, 19)),
         Promise.resolve(/* import() */).then(__nccwpck_require__.t.bind(__nccwpck_require__, 136, 19)),
     ]);
-    const dir = fileURLToPath(new URL(/* asset import */ __nccwpck_require__(411), __nccwpck_require__.b));
+    const dir = fileURLToPath(new URL(/* asset import */ __nccwpck_require__(86), __nccwpck_require__.b));
     try {
         return await readFile(`${dir}/${name}/SKILL.md`, 'utf8');
     }

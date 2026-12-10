@@ -316,7 +316,10 @@ export function readInputs(env: NodeJS.ProcessEnv = process.env): ActionInputs {
   const primaryProvider = rawPrimaryProvider
     ? normalizeProvider(rawPrimaryProvider, rawPrimaryModel ?? model)
     : provider;
-  const primaryModel = rawPrimaryModel && rawPrimaryModel.length > 0 ? rawPrimaryModel : model;
+  const trimmedPrimaryModel = rawPrimaryModel?.trim();
+  const primaryModel = trimmedPrimaryModel && trimmedPrimaryModel.length > 0
+    ? trimmedPrimaryModel
+    : model.trim();
 
   const rawFallbackProvider = readEnvString('INPUT_FALLBACK_PROVIDER', null, env);
   const rawFallbackModel = readEnvString('INPUT_FALLBACK_MODEL', null, env);
