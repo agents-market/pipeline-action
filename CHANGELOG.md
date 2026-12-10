@@ -1,5 +1,14 @@
 # Changelog — `@agentsmarket/pipeline-action`
 
+## [0.6.5](https://github.com/agents-market/main/compare/pipeline-action-v0.6.4...pipeline-action-v0.6.5) (2026-12-10)
+
+
+### Bug Fixes
+
+* **pipeline-action:** bound the salvage scan, accept SHA-256 markers, retry MiniMax 429s ([#472](https://github.com/agents-market/main/issues/472)) ([7efb76a](https://github.com/agents-market/main/commit/7efb76a1d96fc67a98e433a09876203eb8f23436))
+* **pipeline-action:** one provider, one key for the fallback gate ([#526](https://github.com/agents-market/main/issues/526)) ([65a6de9](https://github.com/agents-market/main/commit/65a6de98e8e7b68c448c6b7ca86f48099830f52f))
+* primary_model accepts a whitespace-only value, which reaches pickPr ([#516](https://github.com/agents-market/main/issues/516)) ([f87013e](https://github.com/agents-market/main/commit/f87013e7061fcdff40113508b4c6c7e1259e22ab))
+
 ## [0.6.4](https://github.com/agents-market/main/compare/pipeline-action-v0.6.3...pipeline-action-v0.6.4) (2026-12-09)
 
 
