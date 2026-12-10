@@ -230,14 +230,40 @@ export function normalizeOutputFormat(raw: string | null | undefined): OutputFor
   );
 }
 
+/**
+ * The key a provider runs with.
+ *
+ * The explicit `api_key` input belongs to the run's primary provider; it is
+ * not a key every provider may reuse. `readInputs` asks this function whether
+ * a fallback is configured, and `buildExecutorDeps` asks it which key to
+ * install — one rule, so the gate and the wiring cannot disagree (#509).
+ */
+export function resolveProviderKey(
+  explicitKey: string | null,
+  provider: ProviderName,
+  keyOwner: ProviderName,
+  env: NodeJS.ProcessEnv = process.env,
+): string | null {
+  // Two providers can share an env var (none do today); when they do, the
+  // explicit key is theirs. Otherwise the key is the owner's alone.
+  if (
+    explicitKey &&
+    explicitKey.length > 0 &&
+    PROVIDER_ENV_VARS[provider] === PROVIDER_ENV_VARS[keyOwner]
+  ) {
+    return explicitKey;
+  }
+  const fromEnv = env[PROVIDER_ENV_VARS[provider]];
+  return fromEnv && fromEnv.length > 0 ? fromEnv : null;
+}
+
 export function resolveApiKeyForProvider(
   explicitKey: string | null,
   provider: ProviderName,
   env: NodeJS.ProcessEnv = process.env,
 ): string | null {
-  if (explicitKey && explicitKey.length > 0) return explicitKey;
-  const fromEnv = env[PROVIDER_ENV_VARS[provider]];
-  return fromEnv && fromEnv.length > 0 ? fromEnv : null;
+  // The primary provider owns the explicit key, so it always wins there.
+  return resolveProviderKey(explicitKey, provider, provider, env);
 }
 
 export function resolveFallback(
@@ -260,11 +286,17 @@ export function resolveFallback(
   let normalized: ProviderName;
   try {
     normalized = normalizeProvider(providerRaw, rawModel ?? '');
-  } catch {
+  } catch (e) {
+    // The model is half of the check normalizeProvider runs, so it belongs in
+    // the message; the original error rides along as the cause so the stack
+    // points at the normalization that failed (#512).
+    const fallbackModel = (rawModel ?? '').trim();
     throw new Error(
-      `Unsupported fallback_provider '${providerRaw}'. ` +
+      `Unsupported fallback_provider '${providerRaw}'` +
+        `${fallbackModel ? ` (fallback_model '${fallbackModel}')` : ''}. ` +
         `Supported providers: ${SUPPORTED_PROVIDERS.join(', ')}. ` +
         `Drop the input to disable fallback.`,
+      { cause: e },
     );
   }
   if (normalized === primaryProvider) {
@@ -273,7 +305,7 @@ export function resolveFallback(
         `Drop the input to disable fallback.`,
     );
   }
-  const key = resolveApiKeyForProvider(explicitKey, normalized, env);
+  const key = resolveProviderKey(explicitKey, normalized, primaryProvider, env);
   if (!key) {
     return { provider: null, model: '', fallback_on_error: fallbackOnErrorResolved };
   }
@@ -316,7 +348,10 @@ export function readInputs(env: NodeJS.ProcessEnv = process.env): ActionInputs {
   const primaryProvider = rawPrimaryProvider
     ? normalizeProvider(rawPrimaryProvider, rawPrimaryModel ?? model)
     : provider;
-  const primaryModel = rawPrimaryModel && rawPrimaryModel.length > 0 ? rawPrimaryModel : model;
+  const trimmedPrimaryModel = rawPrimaryModel?.trim();
+  const primaryModel = trimmedPrimaryModel && trimmedPrimaryModel.length > 0
+    ? trimmedPrimaryModel
+    : model.trim();
 
   const rawFallbackProvider = readEnvString('INPUT_FALLBACK_PROVIDER', null, env);
   const rawFallbackModel = readEnvString('INPUT_FALLBACK_MODEL', null, env);
@@ -337,12 +372,18 @@ export function readInputs(env: NodeJS.ProcessEnv = process.env): ActionInputs {
 
   return {
     api_key: apiKey,
-    provider,
+    // `provider`/`model` are the v0.3.x names of `primary_provider`/
+    // `primary_model`. `buildExecutorDeps` runs the primary pair, while the
+    // banner, the step summary and AGENTSMARKET_PROVIDER read this pair (#513):
+    // when they disagreed, a run could call OpenAI and report minimax, and a
+    // stage reading ${AGENTSMARKET_PROVIDER} named a provider that never ran.
+    // The names stay, the values do not diverge.
+    provider: primaryProvider,
     pipeline_file: readEnvString('INPUT_PIPELINE_FILE', null, env),
     pipeline_yaml: readEnvString('INPUT_PIPELINE_YAML', null, env),
     pipeline: readEnvString('INPUT_PIPELINE', null, env),
     agent_key: resolveMarketplaceKey(readEnvString('INPUT_AGENT_KEY', null, env), env),
-    model,
+    model: primaryModel,
     inputs_json: readEnvString('INPUT_INPUTS_JSON', null, env),
     mock: readEnvBool('INPUT_MOCK', false, env),
     context_mode: normalizeContextMode(env.INPUT_CONTEXT_MODE),
@@ -359,20 +400,4 @@ export function readInputs(env: NodeJS.ProcessEnv = process.env): ActionInputs {
 
     output_format: normalizeOutputFormat(env.INPUT_OUTPUT_FORMAT),
   };
-}
-
-export function parseInputJson(raw: string | null, where: string): Record<string, unknown> {
-  if (!raw) return {};
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(raw);
-  } catch (e) {
-    throw new Error(`Invalid ${where} JSON: ${(e as Error).message}`);
-  }
-  if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) {
-    throw new Error(
-      `${where} must be a JSON object (got ${Array.isArray(parsed) ? 'array' : typeof parsed})`,
-    );
-  }
-  return parsed as Record<string, unknown>;
 }

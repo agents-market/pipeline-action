@@ -4,7 +4,7 @@ author: agentsmarket.world
 
 inputs:
   api_key:
-    description: 'LLM provider API key (falls back to MINIMAX_API_KEY / OPENAI_API_KEY / ANTHROPIC_API_KEY / OPENROUTER_API_KEY depending on provider).'
+    description: 'LLM provider API key for the selected primary provider (`primary_provider` when set, otherwise `provider`). Falls back to that provider''s env var: MINIMAX_API_KEY / OPENAI_API_KEY / ANTHROPIC_API_KEY / OPENROUTER_API_KEY. It is never reused for a different fallback provider.'
     required: false
   provider:
     description: 'LLM provider: minimax|openai|anthropic|openrouter (default: minimax). Used as the primary provider unless `primary_provider` is explicitly set.'
