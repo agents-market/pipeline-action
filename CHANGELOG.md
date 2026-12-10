@@ -1,5 +1,22 @@
 # Changelog — `@agentsmarket/pipeline-action`
 
+## [0.6.4](https://github.com/agents-market/main/compare/pipeline-action-v0.6.3...pipeline-action-v0.6.4) (2026-12-09)
+
+
+### Bug Fixes
+
+* `readInputs(env)` ignores its `env` argument for every input except ([#452](https://github.com/agents-market/main/issues/452)) ([6132bb8](https://github.com/agents-market/main/commit/6132bb8f4594d8c8fe85b92bf07e9f9ea1dd2164))
+* **pipeline-action:** primary_provider default makes the provider input a no-op ([#443](https://github.com/agents-market/main/issues/443)) ([62f879a](https://github.com/agents-market/main/commit/62f879a3f0169d0a27ac700e623a0ab8359440e0))
+* **pipeline-action:** read the declared inputs, keep the key with its provider ([#420](https://github.com/agents-market/main/issues/420) [#423](https://github.com/agents-market/main/issues/423) [#424](https://github.com/agents-market/main/issues/424) [#426](https://github.com/agents-market/main/issues/426) [#427](https://github.com/agents-market/main/issues/427) [#428](https://github.com/agents-market/main/issues/428) [#429](https://github.com/agents-market/main/issues/429)) ([#470](https://github.com/agents-market/main/issues/470)) ([c67b74c](https://github.com/agents-market/main/commit/c67b74c2b54917d56436660073df94998b45f9fd))
+
+## [0.6.3](https://github.com/agents-market/main/compare/pipeline-action-v0.6.2...pipeline-action-v0.6.3) (2026-12-08)
+
+
+### Bug Fixes
+
+* **pipeline-action:** the cost output is what the run spent, not a multiplier for a mode ([414c612](https://github.com/agents-market/main/commit/414c612d806bf4af3dcb876472a1e430ce9c83d3))
+* **pipeline-action:** the cost output is what the run spent, not a multiplier for a mode ([7bf6b12](https://github.com/agents-market/main/commit/7bf6b1221ee53f9127f10ad2fee595bed3ba5f03))
+
 ## [0.6.2](https://github.com/agents-market/main/compare/pipeline-action-v0.6.1...pipeline-action-v0.6.2) (2026-12-06)
 
 
