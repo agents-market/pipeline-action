@@ -44,6 +44,7 @@ import type {
   SeverityLevel,
 } from './output-formatter.js';
 import { ACTION_VERSION } from './version.js';
+import { computeStatus } from './status-check.js';
 import {
   isSeverity,
   severityRank,
@@ -545,14 +546,13 @@ function computeBodyStatus(
   findings: ReadonlyArray<ReviewFinding>,
   failOn: SeverityLevel,
 ): BodyStatus {
-  const threshold = isSeverity(failOn) ? failOn : 'critical';
-  const minRank = severityRank(threshold);
-  for (const f of findings) {
-    if (severityRank(f.severity) >= minRank) {
-      return { badge: '❌', label: 'failed' };
-    }
-  }
-  return { badge: '✅', label: 'passed' };
+  // The body and the status output must agree, including `fail_on: all`,
+  // where one low finding fails the check. This used to fall back to
+  // 'critical' for 'all' and showed a green badge next to a red gate.
+  const { status } = computeStatus([...findings], failOn);
+  return status === 'failed'
+    ? { badge: '❌', label: 'failed' }
+    : { badge: '✅', label: 'passed' };
 }
 
 function severityEmoji(s: ReviewFinding['severity']): string {

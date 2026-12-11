@@ -343,7 +343,13 @@ export class FallbackProvider implements LLMProvider {
   }
 
   private fallbackModelForCost(opts: GenerateOptions, fallback: LLMProvider): string {
-    if (typeof opts.model === 'string' && opts.model.length > 0) return opts.model;
+    if (
+      typeof opts.model === 'string' &&
+      opts.model.length > 0 &&
+      fallback.supports(opts.model)
+    ) {
+      return opts.model;
+    }
     return fallback.simpleModel;
   }
 }
