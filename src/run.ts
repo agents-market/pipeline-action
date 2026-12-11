@@ -94,6 +94,24 @@ interface RawPipelineSpec {
   stages: RawStageSpec[];
 }
 
+/**
+ * The cost/provider outputs, pinned to action.yml: with no fallback wrapper
+ * the run's whole cost is primary, because that is what the manifest tells a
+ * consumer reconciling `cost_primary_usdc + cost_fallback_usdc` against
+ * `total_cost_usdc` (it used to write 0 there, on every server and
+ * no-fallback run).
+ */
+export function describeRunCost(
+  fallback: FallbackProvider | null,
+  totalMicroUsdc: number,
+): { providerUsed: string; primaryMicroUsdc: number; fallbackMicroUsdc: number } {
+  return {
+    providerUsed: fallback?.lastProviderUsed ?? 'primary',
+    primaryMicroUsdc: fallback ? fallback.cost_primary_micro_usdc : totalMicroUsdc,
+    fallbackMicroUsdc: fallback ? fallback.cost_fallback_micro_usdc : 0,
+  };
+}
+
 export async function run(args: {
   params: ActionParams;
   deps: StageExecutorDeps;
@@ -295,16 +313,19 @@ export async function run(args: {
   const fallback = mode.mode === 'server' || !(deps.provider instanceof FallbackProvider)
     ? null
     : deps.provider;
-  const providerUsed = fallback ? (fallback.lastProviderUsed ?? 'primary') : 'primary';
-  const costPrimaryMicroUsdc = fallback ? fallback.cost_primary_micro_usdc : 0;
-  const costFallbackMicroUsdc = fallback ? fallback.cost_fallback_micro_usdc : 0;
-  const primaryErrorMessage = fallback?.lastPrimaryError?.message ?? '';
-
-  const fallbackActiveMicro = costPrimaryMicroUsdc + costFallbackMicroUsdc;
+  const fallbackActiveMicro = fallback
+    ? fallback.cost_primary_micro_usdc + fallback.cost_fallback_micro_usdc
+    : 0;
   const effectiveTotalMicroUsdc =
     fallback !== null && (fallback.callCount > 0 || fallbackActiveMicro > 0)
       ? fallbackActiveMicro
       : result.totalCostMicroUsdc;
+  const {
+    providerUsed,
+    primaryMicroUsdc: costPrimaryMicroUsdc,
+    fallbackMicroUsdc: costFallbackMicroUsdc,
+  } = describeRunCost(fallback, effectiveTotalMicroUsdc);
+  const primaryErrorMessage = fallback?.lastPrimaryError?.message ?? '';
 
   // The number is what the run spent — the runtime's own usage, no multiplier.
   // `context_mode` used to scale it 3/10/100x for context the runtime never
@@ -425,9 +446,14 @@ export async function run(args: {
  * The expanded text is sent to the model, written to `$GITHUB_OUTPUT` as
  * `stage_<id>_output`, rendered into the step summary and posted to the
  * webhook — so a secret that reaches the expansion reaches all of them. The
- * provider key is never added here (the providers get it directly), and
- * secret-shaped variables from the runner env are dropped: a spec that asks
- * for one fails with MISSING_ENV_VAR instead of leaking it.
+ * provider key is never added here (the providers get it directly), the
+ * action's own `INPUT_*` map is kept out, and secret-shaped variables from
+ * the runner env are dropped: a spec that asks for one fails with
+ * MISSING_ENV_VAR instead of leaking it.
+ *
+ * `INPUT_*` is dropped as a whole because webhook_url is a credential that
+ * matches no keyword in SECRET_ENV_NAME — notifier.ts documents the Slack /
+ * Discord URL as its only auth. Specs read AGENTSMARKET_* instead.
  */
 const SECRET_ENV_NAME = /(^|_)(KEY|TOKEN|SECRET|PASSWORD|PASSWD|CREDENTIALS?)($|_)/i;
 
@@ -437,6 +463,7 @@ export function buildPipelineExpansionEnv(
 ): NodeJS.ProcessEnv {
   const env: NodeJS.ProcessEnv = {};
   for (const [name, value] of Object.entries(baseEnv)) {
+    if (name.startsWith('INPUT_')) continue;
     if (!SECRET_ENV_NAME.test(name)) env[name] = value;
   }
   env.AGENTSMARKET_PROVIDER = inputs.provider;

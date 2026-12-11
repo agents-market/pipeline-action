@@ -165,7 +165,7 @@ function readEnvBool(
 ): boolean {
   const raw = env[name];
   if (raw === undefined || raw === '') return fallback;
-  return raw === 'true' || raw === '1';
+  return /^(true|1|yes|on)$/i.test(raw.trim());
 }
 
 function readEnvString(
