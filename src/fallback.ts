@@ -18,9 +18,10 @@
  *
  *   - {@link callProviderWithFallback} is the public entry point per task
  *     spec: takes a prompt + options, returns `{ result, provider_used,
- *     primary_error }`. Internally, both `generateText` and `generateJson`
- *     delegate here so the runtime's pipeline loop sees one LLM call per
- *     stage regardless of whether fallback fired.
+ *     primary_error }`. Both `generateText` and `generateJson` delegate here
+ *     so the runtime's pipeline loop sees one LLM call per stage regardless
+ *     of whether fallback fired, and both share the counters and the cost
+ *     totals.
  *
  *   - Error classification uses {@link isRetryableError}, a focused predicate
  *     (NOT a copy of `defaultRetryable` from `retry.ts`) that respects the
@@ -44,11 +45,12 @@
  */
 
 import { z } from 'zod';
-import type {
-  LLMProvider,
-  GenerateOptions,
-  GenerateResult,
-  TokenUsage,
+import {
+  parseJsonLenient,
+  type LLMProvider,
+  type GenerateOptions,
+  type GenerateResult,
+  type TokenUsage,
 } from '@agentsmarket/pipeline-runtime';
 
 export type FallbackOnErrorMode = 'rate_limit' | 'timeout' | 'server_error' | 'any';
@@ -275,17 +277,12 @@ export class FallbackProvider implements LLMProvider {
     schema: z.ZodSchema<T>,
     opts: GenerateOptions,
   ): Promise<T> {
-    try {
-      return await this.primary.generateJson(prompt, schema, opts);
-    } catch (primaryError) {
-      const err =
-        primaryError instanceof Error ? primaryError : new Error(String(primaryError));
-      this.lastPrimaryError = err;
-      if (!this.fallback || !isRetryableError(err, this.fallbackOnError)) {
-        throw primaryError;
-      }
-      return await this.fallback.generateJson(prompt, schema, opts);
-    }
+    // Through generateText on purpose: a provider's generateJson returns the
+    // parsed value without usage, so calling it directly left the call
+    // unpriced and unattributed. The text path shares tryPrimary/tryFallback
+    // — counters, per-provider cost, provider_used and the fallback notice.
+    const { text } = await this.generateText(prompt, opts);
+    return schema.parse(parseJsonLenient(text));
   }
 
   private async tryPrimary(
@@ -343,7 +340,13 @@ export class FallbackProvider implements LLMProvider {
   }
 
   private fallbackModelForCost(opts: GenerateOptions, fallback: LLMProvider): string {
-    if (typeof opts.model === 'string' && opts.model.length > 0) return opts.model;
+    if (
+      typeof opts.model === 'string' &&
+      opts.model.length > 0 &&
+      fallback.supports(opts.model)
+    ) {
+      return opts.model;
+    }
     return fallback.simpleModel;
   }
 }

@@ -278,7 +278,7 @@ function extractFromText(text: string, stageId: string): ReviewFinding[] {
   for (const line of lines) {
     const sevMatch = line.match(sevRe);
     if (!sevMatch) continue;
-    const sevRaw = sevMatch[1];
+    const sevRaw = sevMatch[1].toLowerCase();
     if (!sevRaw || !isSeverity(sevRaw)) continue;
 
     const locMatch = line.match(locRe);
