@@ -1,5 +1,19 @@
 # Changelog — `@agentsmarket/pipeline-action`
 
+## [0.6.6](https://github.com/agents-market/main/compare/pipeline-action-v0.6.5...pipeline-action-v0.6.6) (2026-12-11)
+
+
+### Bug Fixes
+
+* **action:** a local run enforces the spec's limits and defaults ([#570](https://github.com/agents-market/main/issues/570)) ([371286a](https://github.com/agents-market/main/commit/371286a45b1b26f2c1ce15126b886918d3438284)), closes [#547](https://github.com/agents-market/main/issues/547)
+* **action:** cost_primary_usdc carries the whole cost when fallback is off ([#564](https://github.com/agents-market/main/issues/564)) ([caf4d85](https://github.com/agents-market/main/commit/caf4d859a680f4d3a5e572108008ffc4f3dc196b)), closes [#549](https://github.com/agents-market/main/issues/549)
+* **action:** generateJson goes through the fallback wrapper's accounting ([#571](https://github.com/agents-market/main/issues/571)) ([59b1baf](https://github.com/agents-market/main/commit/59b1bafea906ad7fd7efc7f716e4fbd2f69b552c)), closes [#543](https://github.com/agents-market/main/issues/543)
+* **action:** keep the action's own inputs out of spec expansion ([#563](https://github.com/agents-market/main/issues/563)) ([f5820f6](https://github.com/agents-market/main/commit/f5820f66e0477319c60c17a6acdffc5b55275d5b)), closes [#548](https://github.com/agents-market/main/issues/548)
+* **action:** the review body badge uses the action's own status ([#566](https://github.com/agents-market/main/issues/566)) ([2bce758](https://github.com/agents-market/main/commit/2bce758e6e84b8a38eee4b6bf8bf07b2b65d3ee1)), closes [#546](https://github.com/agents-market/main/issues/546)
+* Boolean inputs only accept the exact lowercase strings 'true'/'1' ([#551](https://github.com/agents-market/main/issues/551)) ([c682d8d](https://github.com/agents-market/main/commit/c682d8d5b274f9af34446c4176ce1c99cf6e4650))
+* Fallback-served calls are priced at the primary provider's model ([#552](https://github.com/agents-market/main/issues/552)) ([2f042be](https://github.com/agents-market/main/commit/2f042bea073602758f3467c574784631be0a09f9))
+* Plain-text findings fallback silently drops uppercase severities ([#556](https://github.com/agents-market/main/issues/556)) ([4330afd](https://github.com/agents-market/main/commit/4330afda406ce094f1f67bc321cb0bdcdae7e5a5))
+
 ## [0.6.5](https://github.com/agents-market/main/compare/pipeline-action-v0.6.4...pipeline-action-v0.6.5) (2026-12-10)
 
 
