@@ -5521,6 +5521,7 @@ __nccwpck_require__.d(__webpack_exports__, {
   NoopEventSink: () => (/* reexport */ NoopEventSink),
   OUTPUT_VALIDATION_RETRY_ATTEMPTS: () => (/* reexport */ OUTPUT_VALIDATION_RETRY_ATTEMPTS),
   OpenAIChatProvider: () => (/* reexport */ OpenAIChatProvider),
+  OpenCodePricingResolver: () => (/* reexport */ OpenCodePricingResolver),
   OpenRouterPricingResolver: () => (/* reexport */ OpenRouterPricingResolver),
   OpenRouterProvider: () => (/* reexport */ OpenRouterProvider),
   OutputValidationError: () => (/* reexport */ OutputValidationError),
@@ -39033,7 +39034,7 @@ class OpenAIChatProvider {
         });
     }
     async generateText(prompt, opts = {}) {
-        const model = opts.model ?? (opts.complexity === 'complex' ? this.complexModel : this.simpleModel);
+        const model = this.gatewayModelId(opts.model ?? (opts.complexity === 'complex' ? this.complexModel : this.simpleModel));
         const messages = openai_chat_buildOpenAIMessages(opts.messages, prompt, opts.system);
         const response = await this.client.chat.completions.create({
             model,
@@ -39058,6 +39059,21 @@ class OpenAIChatProvider {
         });
         const parsed = parseJsonLenient(text);
         return schema.parse(parsed);
+    }
+    /**
+     * The id the gateway knows the model by.
+     *
+     * The agent CLI names a Go model `opencode-go/<id>`; the gateway's catalog
+     * lists the bare `<id>` and answers `400 Model opencode-go/… isn't included
+     * in OpenCode Go` to the prefixed one. One id has to work for both, so the
+     * prefix is dropped on the way in — and `opencode-go/<id>` becomes the one
+     * id that names the model for the agent, the gateway and the variables
+     * alike.
+     */
+    gatewayModelId(model) {
+        return this.name === 'opencode' && model.startsWith('opencode-go/')
+            ? model.slice('opencode-go/'.length)
+            : model;
     }
 }
 function openai_chat_buildOpenAIMessages(messages, fallbackPrompt, system) {
@@ -68269,6 +68285,111 @@ class MiniMaxPricingResolver {
         return Math.ceil(usd * USDC_PER_USD);
     }
 }
+const OPENCODE_BASE_URL = 'https://opencode.ai/inference/go/openai/v1';
+const UTC_DAYS = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'];
+/** Does the multiplier's window cover this moment? */
+function gatewayWindowCovers(when, at) {
+    if (!when)
+        return false;
+    const days = when.utc_days?.in;
+    if (days?.length && !days.includes(UTC_DAYS[at.getUTCDay()]))
+        return false;
+    const branches = when.any ?? [];
+    if (!branches.length)
+        return true;
+    return branches.some((branch) => (branch.all ?? []).every((condition) => {
+        const hours = condition.utc_hours;
+        if (!hours)
+            return true;
+        // "01:00".."04:00" compares as text: the clock is zero-padded, so the
+        // string order is the time order.
+        const now = `${String(at.getUTCHours()).padStart(2, '0')}:${String(at.getUTCMinutes()).padStart(2, '0')}`;
+        if (hours.gte && now < hours.gte)
+            return false;
+        if (hours.lt && now >= hours.lt)
+            return false;
+        return true;
+    }));
+}
+/** What the gateway charges at this moment: the largest factor that applies. */
+function gatewayFactor(multipliers, at) {
+    let factor = 1;
+    for (const multiplier of multipliers) {
+        if (!gatewayWindowCovers(multiplier.when, at))
+            continue;
+        factor = Math.max(factor, multiplier.factor ?? 1);
+    }
+    return factor;
+}
+class OpenCodePricingResolver {
+    opts;
+    cache = new Map();
+    fetched = false;
+    fetchPromise = null;
+    constructor(opts = {}) {
+        this.opts = opts;
+    }
+    async fetchAll() {
+        if (this.fetched)
+            return;
+        if (this.fetchPromise)
+            return this.fetchPromise;
+        this.fetchPromise = (async () => {
+            const url = `${this.opts.baseURL ?? OPENCODE_BASE_URL}/models`;
+            // A pricing lookup must not hold the run open: the catalogue is one
+            // more network call after a stage already answered.
+            const res = await fetch(url, {
+                headers: { 'Content-Type': 'application/json' },
+                signal: AbortSignal.timeout(5_000),
+            });
+            if (!res.ok)
+                throw new Error(`OpenCode pricing fetch failed: ${res.status}`);
+            const data = await res.json();
+            for (const model of data.data ?? []) {
+                const input = model.cost?.text?.input?.price;
+                const output = model.cost?.text?.output?.price;
+                if (typeof input !== 'number' || typeof output !== 'number')
+                    continue;
+                this.cache.set(model.id, {
+                    cost: { input, output, multipliers: model.cost?.multipliers ?? [] },
+                    ts: Date.now(),
+                });
+            }
+            this.fetched = true;
+        })();
+        return this.fetchPromise;
+    }
+    async getCost(modelId) {
+        if (!this.fetched)
+            await this.fetchAll();
+        const entry = this.cache.get(modelId);
+        if (!entry)
+            return null;
+        if (Date.now() - entry.ts > PRICING_CACHE_TTL_MS) {
+            this.fetched = false;
+            this.fetchPromise = null;
+            this.cache.delete(modelId);
+            await this.fetchAll();
+            return this.cache.get(modelId)?.cost ?? null;
+        }
+        return entry.cost;
+    }
+    async resolveCostUsd(model, usage) {
+        // The agent CLI names a Go model `opencode-go/<id>`; the gateway's
+        // catalogue lists the bare `<id>`. One model, one id.
+        const id = model.startsWith('opencode-go/') ? model.slice('opencode-go/'.length) : model;
+        const cost = await this.getCost(id);
+        if (!cost)
+            throw new Error(`OpenCode pricing not found for model: ${model}`);
+        const at = (this.opts.now ?? (() => new Date()))();
+        const factor = gatewayFactor(cost.multipliers, at);
+        return ((usage.inputTokens * cost.input + usage.outputTokens * cost.output) * factor) / 1_000_000;
+    }
+    async resolveCostMicroUsdc(model, usage) {
+        const usd = await this.resolveCostUsd(model, usage);
+        return Math.ceil(usd * USDC_PER_USD);
+    }
+}
 class StaticPricingResolver {
     table;
     constructor(table) {
@@ -68311,6 +68432,7 @@ function createDefaultPricingResolver(opts = {}) {
     return new CompositePricingResolver([
         new MiniMaxPricingResolver(),
         new OpenRouterPricingResolver({ apiKey: opts.openrouterApiKey, baseURL: opts.openrouterBaseURL }),
+        new OpenCodePricingResolver({ baseURL: opts.opencodeBaseURL }),
     ]);
 }
 
@@ -72995,10 +73117,15 @@ function shortFindingId(id) {
 }
 /** The file and the lines of a `path:line` or `path:line-line` location. */
 function parseLocation(location) {
+    // The model may answer the location with a note: "src/a.ts:5-7 (exported
+    // through src/index.ts:1)". The note is not part of the path, and a path
+    // that carries it names no file — the fix stage opens it and finds nothing.
     const trimmed = location.trim();
-    const match = /^(.*):(\d+)(?:-(\d+))?$/.exec(trimmed);
+    const note = trimmed.search(/\s+\(/);
+    const head = note === -1 ? trimmed : trimmed.slice(0, note).trim();
+    const match = /^(.*):(\d+)(?:-(\d+))?$/.exec(head);
     if (!match)
-        return { path: trimmed, start_line: null, end_line: null };
+        return { path: head, start_line: null, end_line: null };
     const start = Number(match[2]);
     return { path: match[1], start_line: start, end_line: match[3] === undefined ? start : Number(match[3]) };
 }
@@ -73830,6 +73957,11 @@ async function auditIssuesHandler(input, ctx) {
             continue;
         }
         if (replaced) {
+            // The label has to exist before the edit. `gh issue edit` applies the
+            // removal and then fails on the unknown label, so without this the
+            // issue ends up with no label at all — and the fix loop skips an issue
+            // that carries no `agentsmarket-audit:*` label.
+            await ensureLabel(shell, action.label, repo);
             await run(shell, [
                 'issue', 'edit', String(replaced.number), ...repoArgs(repo),
                 '--title', action.title, '--body', action.body,
@@ -87675,6 +87807,16 @@ function buildDeps(provider, pipelineDir) {
         getPipelineAuthorId: () => 'test-agent',
         isLocal: true,
         registry: new LLMProviderRegistry([provider]),
+        toolSkills: {
+            // The agent CLI is a real program on the user's machine, and a mock
+            // test has none: the real handler would refuse with "no local shell".
+            // The fake answers with the shape the stage's own schema asks for —
+            // the same shape the real agent is shown.
+            agent_cli: async (_input, ctx) => ({
+                text: JSON.stringify(ctx.outputSchema ? mockValueForSchema(ctx.outputSchema) : {}),
+                usage: { inputTokens: 0, outputTokens: 0 },
+            }),
+        },
         ...(pipelineDir ? { fetchPipeline: buildLocalFetcher(pipelineDir) } : {}),
     };
 }
