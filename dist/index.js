@@ -944,6 +944,7 @@ function resolveServerSlug(explicit, specName) {
  * is in this runner, so they are answered here.
  */
 Object.defineProperty(exports, "__esModule", ({ value: true }));
+exports.pricingModel = pricingModel;
 exports.localRunSelected = localRunSelected;
 exports.buildExecutorDeps = buildExecutorDeps;
 const pipeline_runtime_1 = __nccwpck_require__(62);
@@ -1099,10 +1100,21 @@ function buildRuntimePricing(provider, apiKey) {
         zeroPricing,
     ]);
 }
-function asMicroPricer(resolver) {
+function asMicroPricer(resolver, provider) {
     return {
-        resolveCostMicroUsdc: (model, usage) => resolver.resolveCostMicroUsdc(model, usage),
+        resolveCostMicroUsdc: (model, usage) => resolver.resolveCostMicroUsdc(provider ? pricingModel(provider, model) : model, usage),
     };
+}
+/**
+ * The id a price list knows for a provider's bare model.
+ *
+ * The OpenRouter table keys OpenAI and Anthropic models by gateway id
+ * (`openai/gpt-4o-mini`); the fallback's `fallback_model` is the provider's
+ * bare id, which that table does not know. MiniMax's table is bare and an
+ * OpenRouter model is already namespaced, so neither gets a prefix.
+ */
+function pricingModel(provider, model) {
+    return provider === 'openai' || provider === 'anthropic' ? `${provider}/${model}` : model;
 }
 /**
  * Stand-in for the local provider on the marketplace execution path.
@@ -1181,6 +1193,9 @@ async function buildExecutorDeps(params) {
                 hasFallback: true,
                 fallbackOnError: params.inputs.fallback_on_error,
                 pricing: asMicroPricer(runtimePricing),
+                // The fallback's tokens are billed by the fallback's provider, so its
+                // calls get a resolver built for that provider's key (#625).
+                fallbackPricing: asMicroPricer(buildRuntimePricing(fallbackName, fallbackKey), fallbackName),
             });
         }
     }
@@ -1415,6 +1430,7 @@ class FallbackProvider {
     primary;
     fallback;
     pricing;
+    fallbackPricing;
     cost_primary_micro_usdc = 0;
     cost_fallback_micro_usdc = 0;
     callCount = 0;
@@ -1432,6 +1448,7 @@ class FallbackProvider {
         this.hasFallback = opts.hasFallback && fallback !== null;
         this.fallbackOnError = opts.fallbackOnError ?? exports.DEFAULT_FALLBACK_ON_ERROR;
         this.pricing = opts.pricing;
+        this.fallbackPricing = opts.fallbackPricing ?? opts.pricing;
         this.name = primary.name;
         const seen = new Set();
         const merged = [];
@@ -1552,7 +1569,7 @@ class FallbackProvider {
         const modelForCost = this.fallbackModelForCost(opts, fallback);
         try {
             const result = await fallback.generateText(prompt, opts);
-            const micro = await this.pricing.resolveCostMicroUsdc(modelForCost, result.usage);
+            const micro = await this.fallbackPricing.resolveCostMicroUsdc(modelForCost, result.usage);
             this.cost_fallback_micro_usdc += micro;
             this._lastResult = result;
             this._lastProviderUsed = 'fallback';
@@ -1596,7 +1613,7 @@ function createFallbackProvider(primary, fallback, opts) {
 /***/ }),
 
 /***/ 157:
-/***/ ((__unused_webpack_module, exports) => {
+/***/ ((__unused_webpack_module, exports, __nccwpck_require__) => {
 
 "use strict";
 
@@ -1655,9 +1672,10 @@ exports.severityToSarifLevel = severityToSarifLevel;
 exports.findingFingerprint = findingFingerprint;
 exports.findingRuleId = findingRuleId;
 exports.formatFindingsAsSarif = formatFindingsAsSarif;
+const version_js_1 = __nccwpck_require__(918);
 /** Tool identity — single source of truth for `tool.driver`. */
 const TOOL_NAME_DEFAULT = 'agentsmarket-pipeline-action';
-const TOOL_VERSION_DEFAULT = '0.4.0';
+const TOOL_VERSION_DEFAULT = version_js_1.ACTION_VERSION;
 const TOOL_INFORMATION_URI_DEFAULT = 'https://agentsmarket.world';
 /**
  * Severity → SARIF level mapping. Industry standard per GitHub Code Scanning:
@@ -2077,8 +2095,7 @@ function resolveFallback(rawProvider, rawModel, fallbackOnError, explicitKey, pr
             `Drop the input to disable fallback.`, { cause: e });
     }
     if (normalized === primaryProvider) {
-        throw new Error(`fallback_provider '${normalized}' must differ from primary_provider '${primaryProvider}'. ` +
-            `Drop the input to disable fallback.`);
+        return { provider: null, model: '', fallback_on_error: fallbackOnErrorResolved };
     }
     const key = resolveProviderKey(explicitKey, normalized, primaryProvider, env);
     if (!key) {
@@ -3433,10 +3450,18 @@ Object.defineProperty(exports, "ACTION_VERSION", ({ enumerable: true, get: funct
  * no-fallback run).
  */
 function describeRunCost(fallback, totalMicroUsdc) {
+    if (!fallback) {
+        return { providerUsed: 'primary', primaryMicroUsdc: totalMicroUsdc, fallbackMicroUsdc: 0 };
+    }
+    const primaryMicroUsdc = fallback.cost_primary_micro_usdc;
+    const knownMicroUsdc = primaryMicroUsdc + fallback.cost_fallback_micro_usdc;
+    // The total can exceed the wrapper's sum when a fallback price was unknown
+    // and the runtime's own figure is the floor (#625). The gap is the
+    // fallback's spend, so the two outputs still add up to the total.
     return {
-        providerUsed: fallback?.lastProviderUsed ?? 'primary',
-        primaryMicroUsdc: fallback ? fallback.cost_primary_micro_usdc : totalMicroUsdc,
-        fallbackMicroUsdc: fallback ? fallback.cost_fallback_micro_usdc : 0,
+        providerUsed: fallback.lastProviderUsed ?? 'primary',
+        primaryMicroUsdc,
+        fallbackMicroUsdc: fallback.cost_fallback_micro_usdc + Math.max(0, totalMicroUsdc - knownMicroUsdc),
     };
 }
 async function run(args) {
@@ -3626,7 +3651,8 @@ async function run(args) {
     const totalMs = Date.now() - startedAt;
     // v0.4.0 — when fallback fires, the runtime prices against the stage's
     // declared model while actual tokens came from the fallback provider.
-    // Trust the wrapper's accumulators over `result.totalCostMicroUsdc`.
+    // Trust the wrapper's accumulators, except when the fallback's price is
+    // unknown (zero): then the runtime's own figure is the floor.
     // In server mode there is no local provider and no fallback: the marketplace
     // picked the model. Reading the local wrapper would report zeros.
     const fallback = mode.mode === 'server' || !(deps.provider instanceof fallback_js_1.FallbackProvider)
@@ -3635,10 +3661,20 @@ async function run(args) {
     const fallbackActiveMicro = fallback
         ? fallback.cost_primary_micro_usdc + fallback.cost_fallback_micro_usdc
         : 0;
-    const effectiveTotalMicroUsdc = fallback !== null && (fallback.callCount > 0 || fallbackActiveMicro > 0)
-        ? fallbackActiveMicro
-        : result.totalCostMicroUsdc;
-    const { providerUsed, primaryMicroUsdc: costPrimaryMicroUsdc, fallbackMicroUsdc: costFallbackMicroUsdc, } = describeRunCost(fallback, effectiveTotalMicroUsdc);
+    const wrapperActive = fallback !== null && (fallback.callCount > 0 || fallbackActiveMicro > 0);
+    // A fallback that was called but priced at zero is a price the resolver did
+    // not know, not a free call: keep the runtime's own figure rather than let
+    // the zero erase the spend (#625). A priced fallback is trusted even when
+    // it is cheaper than the runtime's primary-rate estimate.
+    const fallbackUnpriced = fallback !== null &&
+        fallback.fallbackCallCount > 0 &&
+        fallback.cost_fallback_micro_usdc === 0;
+    const effectiveTotalMicroUsdc = !wrapperActive
+        ? result.totalCostMicroUsdc
+        : fallbackUnpriced
+            ? Math.max(fallbackActiveMicro, result.totalCostMicroUsdc)
+            : fallbackActiveMicro;
+    const { providerUsed, primaryMicroUsdc: costPrimaryMicroUsdc, fallbackMicroUsdc: costFallbackMicroUsdc, } = describeRunCost(wrapperActive ? fallback : null, effectiveTotalMicroUsdc);
     const primaryErrorMessage = fallback?.lastPrimaryError?.message ?? '';
     // The number is what the run spent — the runtime's own usage, no multiplier.
     // `context_mode` used to scale it 3/10/100x for context the runtime never
@@ -4499,7 +4535,7 @@ exports.ACTION_VERSION = package_json_1.default.version;
 
 /***/ }),
 
-/***/ 86:
+/***/ 407:
 /***/ ((module, __unused_webpack_exports, __nccwpck_require__) => {
 
 "use strict";
@@ -71950,7 +71986,7 @@ async function loadShippedAdapters() {
         Promise.resolve(/* import() */).then(__nccwpck_require__.t.bind(__nccwpck_require__, 455, 19)),
         Promise.resolve(/* import() */).then(__nccwpck_require__.t.bind(__nccwpck_require__, 136, 19)),
     ]);
-    const dir = fileURLToPath(new URL(/* asset import */ __nccwpck_require__(86), __nccwpck_require__.b));
+    const dir = fileURLToPath(new URL(/* asset import */ __nccwpck_require__(407), __nccwpck_require__.b));
     let entries;
     try {
         entries = await readdir(dir);
@@ -71992,7 +72028,7 @@ async function loadShippedSkill(name) {
         Promise.resolve(/* import() */).then(__nccwpck_require__.t.bind(__nccwpck_require__, 455, 19)),
         Promise.resolve(/* import() */).then(__nccwpck_require__.t.bind(__nccwpck_require__, 136, 19)),
     ]);
-    const dir = fileURLToPath(new URL(/* asset import */ __nccwpck_require__(86), __nccwpck_require__.b));
+    const dir = fileURLToPath(new URL(/* asset import */ __nccwpck_require__(407), __nccwpck_require__.b));
     try {
         return await readFile(`${dir}/${name}/SKILL.md`, 'utf8');
     }
@@ -92098,7 +92134,7 @@ async function runPipeline(spec, inputs, opts) {
 /***/ ((module) => {
 
 "use strict";
-module.exports = /*#__PURE__*/JSON.parse('{"name":"@agentsmarket/pipeline-action","version":"0.6.9","description":"GitHub Action that runs an agentsmarket pipeline.yaml inside a step. Streams stage outputs as GH log groups, sets action outputs on success.","license":"MIT","main":"./dist/index.js","repository":{"type":"git","url":"git+https://github.com/agents-market/pipeline-action.git"},"homepage":"https://github.com/agents-market/pipeline-action#readme","files":["dist","src","action.yml","README.md","examples"],"scripts":{"build":"rm -rf dist && ncc build -t src/index.ts -o dist","build:check":"tsc --noEmit","test":"vitest run","lint":"tsc --noEmit","dev":"tsx src/run.ts","typecheck":"tsc --noEmit -p tsconfig.json"},"dependencies":{"@agentsmarket/pipeline-runtime":"workspace:^"},"devDependencies":{"@types/node":"^22.20.7","@vercel/ncc":"^0.45.0","tsx":"^4.23.15","typescript":"^5.6.0","vitest":"^4.1.12"},"engines":{"node":">=20"}}');
+module.exports = /*#__PURE__*/JSON.parse('{"name":"@agentsmarket/pipeline-action","version":"0.6.10","description":"GitHub Action that runs an agentsmarket pipeline.yaml inside a step. Streams stage outputs as GH log groups, sets action outputs on success.","license":"MIT","main":"./dist/index.js","repository":{"type":"git","url":"git+https://github.com/agents-market/pipeline-action.git"},"homepage":"https://github.com/agents-market/pipeline-action#readme","files":["dist","src","action.yml","README.md","examples"],"scripts":{"build":"rm -rf dist && ncc build -t src/index.ts -o dist","build:check":"tsc --noEmit","test":"vitest run","lint":"tsc --noEmit","dev":"tsx src/run.ts","typecheck":"tsc --noEmit -p tsconfig.json"},"dependencies":{"@agentsmarket/pipeline-runtime":"workspace:^"},"devDependencies":{"@types/node":"^22.20.7","@vercel/ncc":"^0.45.0","tsx":"^4.23.15","typescript":"^5.6.0","vitest":"^4.1.12"},"engines":{"node":">=20"}}');
 
 /***/ })
 

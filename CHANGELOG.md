@@ -1,5 +1,14 @@
 # Changelog — `@agentsmarket/pipeline-action`
 
+## [0.6.10](https://github.com/agents-market/main/compare/pipeline-action-v0.6.9...pipeline-action-v0.6.10) (2026-12-13)
+
+
+### Bug Fixes
+
+* **action:** price a fallback call with the fallback's own resolver ([#631](https://github.com/agents-market/main/issues/631)) ([f55d5a1](https://github.com/agents-market/main/commit/f55d5a1d4801416fbc0d1a1805c531c006ba1a60))
+* Default `fallback_provider: 'openai'` crashes every run whose prima ([#629](https://github.com/agents-market/main/issues/629)) ([dca2374](https://github.com/agents-market/main/commit/dca23742fd4e1a970ce4acccf72c6e0f5b718e38))
+* SARIF tool version is hardcoded to 0.4.0 while the package is at 0. ([#628](https://github.com/agents-market/main/issues/628)) ([4aa1f67](https://github.com/agents-market/main/commit/4aa1f678d5945371ece586235cc28b2cf37a19db))
+
 ## [0.6.9](https://github.com/agents-market/main/compare/pipeline-action-v0.6.8...pipeline-action-v0.6.9) (2026-12-13)
 
 
