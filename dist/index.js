@@ -3802,7 +3802,7 @@ async function run(args) {
  * matches no keyword in SECRET_ENV_NAME — notifier.ts documents the Slack /
  * Discord URL as its only auth. Specs read AGENTSMARKET_* instead.
  */
-const SECRET_ENV_NAME = /(^|_)(KEY|TOKEN|SECRET|PASSWORD|PASSWD|CREDENTIALS?)($|_)/i;
+const SECRET_ENV_NAME = /(^|_)(KEY|TOKEN|SECRET|PASSWORD|PASSWD|CREDENTIALS?|URL|CERT)($|_)/i;
 function buildPipelineExpansionEnv(inputs, baseEnv = process.env) {
     const env = {};
     for (const [name, value] of Object.entries(baseEnv)) {
