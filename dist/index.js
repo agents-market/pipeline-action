@@ -1097,6 +1097,9 @@ function buildRuntimePricing(provider, apiKey) {
     return new pipeline_runtime_1.CompositePricingResolver([
         new pipeline_runtime_1.MiniMaxPricingResolver(),
         new pipeline_runtime_1.OpenRouterPricingResolver(openRouterKey ? { apiKey: openRouterKey } : {}),
+        // The OpenCode Go gateway is a declared provider; without its catalogue
+        // every opencode run priced at zero (#636).
+        new pipeline_runtime_1.OpenCodePricingResolver(),
         zeroPricing,
     ]);
 }
@@ -1106,15 +1109,27 @@ function asMicroPricer(resolver, provider) {
     };
 }
 /**
+ * A resolver that names the primary provider's models the way its price list
+ * does, for the runtime's own accounting as well as the wrapper (#634).
+ */
+function providerPricing(resolver, provider) {
+    return {
+        resolveCostMicroUsdc: (model, usage) => resolver.resolveCostMicroUsdc(pricingModel(provider, model), usage),
+        resolveCostUsd: (model, usage) => resolver.resolveCostUsd(pricingModel(provider, model), usage),
+    };
+}
+/**
  * The id a price list knows for a provider's bare model.
  *
  * The OpenRouter table keys OpenAI and Anthropic models by gateway id
- * (`openai/gpt-4o-mini`); the fallback's `fallback_model` is the provider's
- * bare id, which that table does not know. MiniMax's table is bare and an
- * OpenRouter model is already namespaced, so neither gets a prefix.
+ * (`openai/gpt-4o-mini`); the provider's model id is bare, which that table
+ * does not know. MiniMax and OpenCode tables are bare and an OpenRouter model
+ * is already namespaced, so neither gets a prefix.
  */
 function pricingModel(provider, model) {
-    return provider === 'openai' || provider === 'anthropic' ? `${provider}/${model}` : model;
+    if (provider !== 'openai' && provider !== 'anthropic')
+        return model;
+    return model.includes('/') ? model : `${provider}/${model}`;
 }
 /**
  * Stand-in for the local provider on the marketplace execution path.
@@ -1192,7 +1207,7 @@ async function buildExecutorDeps(params) {
             effectiveProvider = new fallback_js_1.FallbackProvider(primary, fallbackProvider, {
                 hasFallback: true,
                 fallbackOnError: params.inputs.fallback_on_error,
-                pricing: asMicroPricer(runtimePricing),
+                pricing: asMicroPricer(runtimePricing, primaryProviderName),
                 // The fallback's tokens are billed by the fallback's provider, so its
                 // calls get a resolver built for that provider's key (#625).
                 fallbackPricing: asMicroPricer(buildRuntimePricing(fallbackName, fallbackKey), fallbackName),
@@ -1211,7 +1226,7 @@ async function buildExecutorDeps(params) {
         provider,
         ...(fallbackView && fallbackView.name !== provider.name ? [fallbackView] : []),
     ]);
-    const pricing = buildRuntimePricing(primaryProviderName, apiKey);
+    const pricing = providerPricing(buildRuntimePricing(primaryProviderName, apiKey), primaryProviderName);
     const deps = {
         provider,
         registry,
@@ -4019,27 +4034,63 @@ function parseServerResponse(stdout) {
         return null;
     // The scan is bounded on purpose: every candidate slice used to be re-parsed,
     // so a 1.2 MB stdout full of `}` took minutes and the step hit the server
-    // timeout with no log line (audit #422). Progress before the JSON ends a few
-    // candidates from the tail; a document that needs more than this is not a
-    // document with a log line in front of it.
+    // timeout with no log line (audit #422). An attempt is now a real top-level
+    // document end, not every `}` in the tail (#635): a trailing run of closing
+    // braces must not spend the budget before the scan reaches the document.
+    const ends = topLevelEnds(trimmed, first);
     let attempts = 0;
     let parsedBytes = 0;
-    for (let end = trimmed.length; end > first; end--) {
-        if (trimmed[end - 1] !== '}')
-            continue;
-        if (attempts >= MAX_SALVAGE_ATTEMPTS)
+    for (let i = ends.length - 1; i >= 0 && attempts < MAX_SALVAGE_ATTEMPTS; i--) {
+        const end = ends[i];
+        const length = end - first;
+        if (parsedBytes + length > MAX_SALVAGE_BYTES)
             break;
-        if (parsedBytes + (end - first) > MAX_SALVAGE_BYTES)
-            break;
-        const slice = trimmed.slice(first, end);
+        parsedBytes += length;
         attempts++;
-        parsedBytes += slice.length;
         try {
-            return JSON.parse(slice);
+            return JSON.parse(trimmed.slice(first, end));
         }
         catch { /* keep shrinking */ }
     }
     return null;
+}
+/**
+ * The ends of every complete top-level value that starts at `first`.
+ *
+ * A forward scan tracks strings and nesting in O(n), so the salvage tries
+ * only real depth-0 ends. Without it, a stdout carrying a valid document and
+ * then 10,000 closing braces charged one attempt per brace and gave up before
+ * the document (#635).
+ */
+function topLevelEnds(source, first) {
+    const ends = [];
+    let depth = 0;
+    let inString = false;
+    let escaped = false;
+    for (let i = first; i < source.length; i++) {
+        const ch = source[i];
+        if (inString) {
+            if (escaped)
+                escaped = false;
+            else if (ch === '\\')
+                escaped = true;
+            else if (ch === '"')
+                inString = false;
+            continue;
+        }
+        if (ch === '"')
+            inString = true;
+        else if (ch === '{' || ch === '[')
+            depth++;
+        else if (ch === '}' || ch === ']') {
+            depth--;
+            if (depth === 0)
+                ends.push(i + 1);
+            else if (depth < 0)
+                break;
+        }
+    }
+    return ends;
 }
 /** How many candidate slices the salvage may parse before giving up. */
 const MAX_SALVAGE_ATTEMPTS = 64;
@@ -92134,7 +92185,7 @@ async function runPipeline(spec, inputs, opts) {
 /***/ ((module) => {
 
 "use strict";
-module.exports = /*#__PURE__*/JSON.parse('{"name":"@agentsmarket/pipeline-action","version":"0.6.10","description":"GitHub Action that runs an agentsmarket pipeline.yaml inside a step. Streams stage outputs as GH log groups, sets action outputs on success.","license":"MIT","main":"./dist/index.js","repository":{"type":"git","url":"git+https://github.com/agents-market/pipeline-action.git"},"homepage":"https://github.com/agents-market/pipeline-action#readme","files":["dist","src","action.yml","README.md","examples"],"scripts":{"build":"rm -rf dist && ncc build -t src/index.ts -o dist","build:check":"tsc --noEmit","test":"vitest run","lint":"tsc --noEmit","dev":"tsx src/run.ts","typecheck":"tsc --noEmit -p tsconfig.json"},"dependencies":{"@agentsmarket/pipeline-runtime":"workspace:^"},"devDependencies":{"@types/node":"^22.20.7","@vercel/ncc":"^0.45.0","tsx":"^4.23.15","typescript":"^5.6.0","vitest":"^4.1.12"},"engines":{"node":">=20"}}');
+module.exports = /*#__PURE__*/JSON.parse('{"name":"@agentsmarket/pipeline-action","version":"0.6.11","description":"GitHub Action that runs an agentsmarket pipeline.yaml inside a step. Streams stage outputs as GH log groups, sets action outputs on success.","license":"MIT","main":"./dist/index.js","repository":{"type":"git","url":"git+https://github.com/agents-market/pipeline-action.git"},"homepage":"https://github.com/agents-market/pipeline-action#readme","files":["dist","src","action.yml","README.md","examples"],"scripts":{"build":"rm -rf dist && ncc build -t src/index.ts -o dist","build:check":"tsc --noEmit","test":"vitest run","lint":"tsc --noEmit","dev":"tsx src/run.ts","typecheck":"tsc --noEmit -p tsconfig.json"},"dependencies":{"@agentsmarket/pipeline-runtime":"workspace:^"},"devDependencies":{"@types/node":"^22.20.7","@vercel/ncc":"^0.45.0","tsx":"^4.23.15","typescript":"^5.6.0","vitest":"^4.1.12"},"engines":{"node":">=20"}}');
 
 /***/ })
 

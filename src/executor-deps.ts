@@ -38,6 +38,7 @@ import {
   AnthropicProvider,
   MiniMaxPricingResolver,
   OpenRouterPricingResolver,
+  OpenCodePricingResolver,
   CompositePricingResolver,
   createModelResolver,
   getProvider,
@@ -222,6 +223,9 @@ function buildRuntimePricing(provider: ProviderName, apiKey: string | null): Pri
   return new CompositePricingResolver([
     new MiniMaxPricingResolver(),
     new OpenRouterPricingResolver(openRouterKey ? { apiKey: openRouterKey } : {}),
+    // The OpenCode Go gateway is a declared provider; without its catalogue
+    // every opencode run priced at zero (#636).
+    new OpenCodePricingResolver(),
     zeroPricing,
   ]);
 }
@@ -234,15 +238,28 @@ function asMicroPricer(resolver: PricingResolver, provider?: ProviderName): Micr
 }
 
 /**
+ * A resolver that names the primary provider's models the way its price list
+ * does, for the runtime's own accounting as well as the wrapper (#634).
+ */
+function providerPricing(resolver: PricingResolver, provider: ProviderName): PricingResolver {
+  return {
+    resolveCostMicroUsdc: (model, usage) =>
+      resolver.resolveCostMicroUsdc(pricingModel(provider, model), usage),
+    resolveCostUsd: (model, usage) => resolver.resolveCostUsd(pricingModel(provider, model), usage),
+  };
+}
+
+/**
  * The id a price list knows for a provider's bare model.
  *
  * The OpenRouter table keys OpenAI and Anthropic models by gateway id
- * (`openai/gpt-4o-mini`); the fallback's `fallback_model` is the provider's
- * bare id, which that table does not know. MiniMax's table is bare and an
- * OpenRouter model is already namespaced, so neither gets a prefix.
+ * (`openai/gpt-4o-mini`); the provider's model id is bare, which that table
+ * does not know. MiniMax and OpenCode tables are bare and an OpenRouter model
+ * is already namespaced, so neither gets a prefix.
  */
 export function pricingModel(provider: ProviderName, model: string): string {
-  return provider === 'openai' || provider === 'anthropic' ? `${provider}/${model}` : model;
+  if (provider !== 'openai' && provider !== 'anthropic') return model;
+  return model.includes('/') ? model : `${provider}/${model}`;
 }
 
 /**
@@ -328,7 +345,7 @@ export async function buildExecutorDeps(params: ActionParams): Promise<StageExec
       effectiveProvider = new FallbackProvider(primary, fallbackProvider, {
         hasFallback: true,
         fallbackOnError: params.inputs.fallback_on_error,
-        pricing: asMicroPricer(runtimePricing),
+        pricing: asMicroPricer(runtimePricing, primaryProviderName),
         // The fallback's tokens are billed by the fallback's provider, so its
         // calls get a resolver built for that provider's key (#625).
         fallbackPricing: asMicroPricer(
@@ -352,7 +369,10 @@ export async function buildExecutorDeps(params: ActionParams): Promise<StageExec
     ...(fallbackView && fallbackView.name !== provider.name ? [fallbackView] : []),
   ]);
 
-  const pricing = buildRuntimePricing(primaryProviderName, apiKey);
+  const pricing = providerPricing(
+    buildRuntimePricing(primaryProviderName, apiKey),
+    primaryProviderName,
+  );
 
   const deps: StageExecutorDeps & { context_mode: ContextMode } = {
     provider,

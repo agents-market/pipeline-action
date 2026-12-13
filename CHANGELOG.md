@@ -1,5 +1,13 @@
 # Changelog — `@agentsmarket/pipeline-action`
 
+## [0.6.11](https://github.com/agents-market/main/compare/pipeline-action-v0.6.10...pipeline-action-v0.6.11) (2026-12-13)
+
+
+### Bug Fixes
+
+* **action:** charge the salvage budget per document end, not per brace ([#638](https://github.com/agents-market/main/issues/638)) ([c38e3a4](https://github.com/agents-market/main/commit/c38e3a41ddc0c46c345eaf3fcb06842bd052f28d))
+* **action:** price the primary and opencode models by the ids the tables know ([#639](https://github.com/agents-market/main/issues/639)) ([550a579](https://github.com/agents-market/main/commit/550a579553d464cebdb656b2f46d4313d191b81e))
+
 ## [0.6.10](https://github.com/agents-market/main/compare/pipeline-action-v0.6.9...pipeline-action-v0.6.10) (2026-12-13)
 
 
