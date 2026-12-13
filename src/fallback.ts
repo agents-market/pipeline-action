@@ -47,6 +47,8 @@
 import { z } from 'zod';
 import {
   parseJsonLenient,
+  JSON_ONLY_INSTRUCTION,
+  JSON_SYSTEM_PROMPT,
   type LLMProvider,
   type GenerateOptions,
   type GenerateResult,
@@ -281,7 +283,11 @@ export class FallbackProvider implements LLMProvider {
     // parsed value without usage, so calling it directly left the call
     // unpriced and unattributed. The text path shares tryPrimary/tryFallback
     // — counters, per-provider cost, provider_used and the fallback notice.
-    const { text } = await this.generateText(prompt, opts);
+    const jsonPrompt = prompt + JSON_ONLY_INSTRUCTION;
+    // `??`, like the providers: an empty system prompt is a prompt the caller
+    // chose, not a missing one.
+    const jsonOpts = { ...opts, system: opts.system ?? JSON_SYSTEM_PROMPT };
+    const { text } = await this.generateText(jsonPrompt, jsonOpts);
     return schema.parse(parseJsonLenient(text));
   }
 
