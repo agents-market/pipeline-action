@@ -1472,7 +1472,13 @@ class FallbackProvider {
         // parsed value without usage, so calling it directly left the call
         // unpriced and unattributed. The text path shares tryPrimary/tryFallback
         // — counters, per-provider cost, provider_used and the fallback notice.
-        const { text } = await this.generateText(prompt, opts);
+        const jsonPrompt = `${prompt}\n\nRespond ONLY with valid JSON. No markdown, no prose, no code fences.`;
+        const jsonOpts = opts.system
+            ? opts
+            // The exact default every provider's generateJson uses; a different
+            // wording is a different prompt, and the point is to match them.
+            : { ...opts, system: 'You are a JSON generator. Output only valid JSON, nothing else.' };
+        const { text } = await this.generateText(jsonPrompt, jsonOpts);
         return schema.parse((0, pipeline_runtime_1.parseJsonLenient)(text));
     }
     async tryPrimary(prompt, opts) {
@@ -4441,7 +4447,7 @@ exports.ACTION_VERSION = package_json_1.default.version;
 
 /***/ }),
 
-/***/ 86:
+/***/ 407:
 /***/ ((module, __unused_webpack_exports, __nccwpck_require__) => {
 
 "use strict";
@@ -71872,7 +71878,7 @@ async function loadShippedAdapters() {
         Promise.resolve(/* import() */).then(__nccwpck_require__.t.bind(__nccwpck_require__, 455, 19)),
         Promise.resolve(/* import() */).then(__nccwpck_require__.t.bind(__nccwpck_require__, 136, 19)),
     ]);
-    const dir = fileURLToPath(new URL(/* asset import */ __nccwpck_require__(86), __nccwpck_require__.b));
+    const dir = fileURLToPath(new URL(/* asset import */ __nccwpck_require__(407), __nccwpck_require__.b));
     let entries;
     try {
         entries = await readdir(dir);
@@ -71914,7 +71920,7 @@ async function loadShippedSkill(name) {
         Promise.resolve(/* import() */).then(__nccwpck_require__.t.bind(__nccwpck_require__, 455, 19)),
         Promise.resolve(/* import() */).then(__nccwpck_require__.t.bind(__nccwpck_require__, 136, 19)),
     ]);
-    const dir = fileURLToPath(new URL(/* asset import */ __nccwpck_require__(86), __nccwpck_require__.b));
+    const dir = fileURLToPath(new URL(/* asset import */ __nccwpck_require__(407), __nccwpck_require__.b));
     try {
         return await readFile(`${dir}/${name}/SKILL.md`, 'utf8');
     }

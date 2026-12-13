@@ -281,7 +281,13 @@ export class FallbackProvider implements LLMProvider {
     // parsed value without usage, so calling it directly left the call
     // unpriced and unattributed. The text path shares tryPrimary/tryFallback
     // — counters, per-provider cost, provider_used and the fallback notice.
-    const { text } = await this.generateText(prompt, opts);
+    const jsonPrompt = `${prompt}\n\nRespond ONLY with valid JSON. No markdown, no prose, no code fences.`;
+    const jsonOpts = opts.system
+      ? opts
+      // The exact default every provider's generateJson uses; a different
+      // wording is a different prompt, and the point is to match them.
+      : { ...opts, system: 'You are a JSON generator. Output only valid JSON, nothing else.' };
+    const { text } = await this.generateText(jsonPrompt, jsonOpts);
     return schema.parse(parseJsonLenient(text));
   }
 
