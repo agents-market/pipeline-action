@@ -190,16 +190,17 @@ export function formatFindingsWithStats(rawOutput: unknown): FormatResult {
     if (value === null || value === undefined) continue;
     const stageFindings = parseStageOutput(value, stageId);
     for (const f of stageFindings) {
-      // Drop findings that have a `line` (so they pass the wrapper's
-      // inline-comment filter) but no real `file` (defaulted to stageId).
-      // Sending "analyze_style" as `path` to the GitHub PR comments API
-      // returns 422 ("could not be resolved") and spams the Annotations
-      // panel. Findings without `line` are safe to keep — the wrapper's
-      // filter (`f.line !== undefined`) already excludes them from the
-      // inline-comment API call, and they still surface in the summary.
-      if (f.line !== undefined && f.file === stageId) {
-        stats.no_file += 1;
-        continue;
+      // `stageId` is the fallback `parseStageOutput` uses when the finding
+      // names no file. It is not a repository path: the inline-comment API
+      // rejects it with 422, and SARIF would anchor an alert to a file that
+      // does not exist (#642). Line-level findings are dropped; file-level
+      // ones keep their place in the summary with no path at all.
+      if (f.file === stageId) {
+        if (f.line !== undefined) {
+          stats.no_file += 1;
+          continue;
+        }
+        f.file = '';
       }
       merged.push(f);
     }
@@ -381,13 +382,14 @@ function clamp01(n: number): number {
 }
 
 /**
- * Dedupe findings by `(file, line, cwe)`. When two findings collide, keep
+ * Dedupe findings by `(file, line, cwe, message)` — the same identity
+ * post-review.ts uses in `findingKey`. When two findings collide, keep
  * the one with the higher confidence; on ties, keep the first seen.
  */
 export function dedupeFindings(findings: ReviewFinding[]): ReviewFinding[] {
   const byKey = new Map<string, ReviewFinding>();
   for (const finding of findings) {
-    const key = `${finding.file}::${finding.line ?? ''}::${finding.cwe ?? ''}`;
+    const key = `${finding.file}::${finding.line ?? ''}::${finding.cwe ?? ''}::${finding.message}`;
     const existing = byKey.get(key);
     if (existing === undefined || finding.confidence > existing.confidence) {
       byKey.set(key, finding);

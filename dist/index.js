@@ -2664,16 +2664,17 @@ function formatFindingsWithStats(rawOutput) {
             continue;
         const stageFindings = parseStageOutput(value, stageId);
         for (const f of stageFindings) {
-            // Drop findings that have a `line` (so they pass the wrapper's
-            // inline-comment filter) but no real `file` (defaulted to stageId).
-            // Sending "analyze_style" as `path` to the GitHub PR comments API
-            // returns 422 ("could not be resolved") and spams the Annotations
-            // panel. Findings without `line` are safe to keep — the wrapper's
-            // filter (`f.line !== undefined`) already excludes them from the
-            // inline-comment API call, and they still surface in the summary.
-            if (f.line !== undefined && f.file === stageId) {
-                stats.no_file += 1;
-                continue;
+            // `stageId` is the fallback `parseStageOutput` uses when the finding
+            // names no file. It is not a repository path: the inline-comment API
+            // rejects it with 422, and SARIF would anchor an alert to a file that
+            // does not exist (#642). Line-level findings are dropped; file-level
+            // ones keep their place in the summary with no path at all.
+            if (f.file === stageId) {
+                if (f.line !== undefined) {
+                    stats.no_file += 1;
+                    continue;
+                }
+                f.file = '';
             }
             merged.push(f);
         }
@@ -2842,13 +2843,14 @@ function clamp01(n) {
     return n;
 }
 /**
- * Dedupe findings by `(file, line, cwe)`. When two findings collide, keep
+ * Dedupe findings by `(file, line, cwe, message)` — the same identity
+ * post-review.ts uses in `findingKey`. When two findings collide, keep
  * the one with the higher confidence; on ties, keep the first seen.
  */
 function dedupeFindings(findings) {
     const byKey = new Map();
     for (const finding of findings) {
-        const key = `${finding.file}::${finding.line ?? ''}::${finding.cwe ?? ''}`;
+        const key = `${finding.file}::${finding.line ?? ''}::${finding.cwe ?? ''}::${finding.message}`;
         const existing = byKey.get(key);
         if (existing === undefined || finding.confidence > existing.confidence) {
             byKey.set(key, finding);
@@ -3445,7 +3447,6 @@ exports.buildPipelineExpansionEnv = buildPipelineExpansionEnv;
 const pipeline_runtime_1 = __nccwpck_require__(62);
 const streaming_js_1 = __nccwpck_require__(834);
 const inputs_js_1 = __nccwpck_require__(601);
-const source_cache_js_1 = __nccwpck_require__(682);
 const output_formatter_js_1 = __nccwpck_require__(750);
 const status_check_js_1 = __nccwpck_require__(39);
 const cost_js_1 = __nccwpck_require__(609);
@@ -3488,18 +3489,12 @@ async function run(args) {
     // 0 in the JSON output, so partial instrumentation stays schema-stable.
     const timings = new timing_js_1.Timings();
     timings.start('fetch_source');
-    // Source cache (v0.3.0): when the pipeline came from a file, re-runs in the
-    // same GH Actions job (multiple steps) read the spec from the cache instead
-    // of the disk. The cached text is USED — the fetcher only runs on a miss or
-    // when the file's mtime/size moved on.
-    let rawSpec = params.pipeline_spec;
-    if (params.resolved_from === 'file' && inputs.pipeline_file) {
-        const cached = await (0, source_cache_js_1.getCachedPipelineSource)(inputs.pipeline_file, async () => params.pipeline_spec);
-        rawSpec = cached.content;
-        (0, streaming_js_1.notice)(cached.cacheHit
-            ? `↻ pipeline source cache hit: ${inputs.pipeline_file}`
-            : `↓ pipeline source cache populated: ${inputs.pipeline_file} (${cached.size} bytes)`);
-    }
+    // The spec is read exactly once, in resolvePipelineSource. The old per-job
+    // cache read the file, then replaced that fresh text with a cached copy
+    // whose only invalidation was mtime+size — a spec could be swapped for an
+    // older one mid-job with no log line (#644). The `fetch_source` timing is
+    // kept so `timing_json` keeps its keys.
+    const rawSpec = params.pipeline_spec;
     timings.end('fetch_source');
     timings.start('validate');
     let resolvedSpec;
@@ -4100,172 +4095,6 @@ const MAX_SALVAGE_BYTES = 16_000_000;
 
 /***/ }),
 
-/***/ 682:
-/***/ (function(__unused_webpack_module, exports, __nccwpck_require__) {
-
-"use strict";
-
-/**
- * v0.3.0 — Per-job pipeline source cache.
- *
- * GitHub Actions wipes `$RUNNER_TEMP` between jobs, so we use it as a
- * free per-job cache directory. A consumer workflow that runs the action
- * multiple times in the same job (matrix builds, multiple steps in a
- * single job) reuses the cached pipeline.yaml content + the mtime hash
- * we record at fetch time.
- *
- * Cache key: SHA-256 of the absolute file path (deterministic, opaque).
- * Cache value: JSON `{ content, mtimeMs, size }` written atomically via
- * `{file}.{pid}.{ts}.tmp` rename so concurrent readers never see a
- * partial file.
- *
- * Invalidation: on every read we re-stat the source file. If the mtime
- * has changed since the cache was written, we treat it as a miss and
- * re-fetch. Size mismatches are treated the same way (defense in depth
- * against clock skew on some filesystems).
- *
- * Cache location: `$RUNNER_TEMP/pipeline-action-cache/` (per-job temp
- * directory). Cleared between jobs automatically by GH Actions — no
- * manual cleanup needed.
- */
-var __createBinding = (this && this.__createBinding) || (Object.create ? (function(o, m, k, k2) {
-    if (k2 === undefined) k2 = k;
-    var desc = Object.getOwnPropertyDescriptor(m, k);
-    if (!desc || ("get" in desc ? !m.__esModule : desc.writable || desc.configurable)) {
-      desc = { enumerable: true, get: function() { return m[k]; } };
-    }
-    Object.defineProperty(o, k2, desc);
-}) : (function(o, m, k, k2) {
-    if (k2 === undefined) k2 = k;
-    o[k2] = m[k];
-}));
-var __setModuleDefault = (this && this.__setModuleDefault) || (Object.create ? (function(o, v) {
-    Object.defineProperty(o, "default", { enumerable: true, value: v });
-}) : function(o, v) {
-    o["default"] = v;
-});
-var __importStar = (this && this.__importStar) || (function () {
-    var ownKeys = function(o) {
-        ownKeys = Object.getOwnPropertyNames || function (o) {
-            var ar = [];
-            for (var k in o) if (Object.prototype.hasOwnProperty.call(o, k)) ar[ar.length] = k;
-            return ar;
-        };
-        return ownKeys(o);
-    };
-    return function (mod) {
-        if (mod && mod.__esModule) return mod;
-        var result = {};
-        if (mod != null) for (var k = ownKeys(mod), i = 0; i < k.length; i++) if (k[i] !== "default") __createBinding(result, mod, k[i]);
-        __setModuleDefault(result, mod);
-        return result;
-    };
-})();
-Object.defineProperty(exports, "__esModule", ({ value: true }));
-exports.getCachedPipelineSource = getCachedPipelineSource;
-exports.readCacheFile = readCacheFile;
-exports.clearCache = clearCache;
-const crypto = __importStar(__nccwpck_require__(598));
-const fs = __importStar(__nccwpck_require__(455));
-const os = __importStar(__nccwpck_require__(161));
-const path = __importStar(__nccwpck_require__(760));
-function hashKey(file) {
-    return crypto.createHash('sha256').update(path.resolve(file)).digest('hex').slice(0, 32);
-}
-function defaultCacheDir() {
-    const runnerTemp = process.env.RUNNER_TEMP;
-    if (runnerTemp && runnerTemp.length > 0)
-        return path.join(runnerTemp, 'pipeline-action-cache');
-    return path.join(os.tmpdir(), 'pipeline-action-cache');
-}
-async function ensureDir(dir) {
-    await fs.mkdir(dir, { recursive: true });
-}
-async function readJsonFile(file) {
-    try {
-        const raw = await fs.readFile(file, 'utf8');
-        return JSON.parse(raw);
-    }
-    catch (e) {
-        if (e.code === 'ENOENT')
-            return null;
-        throw e;
-    }
-}
-async function atomicWriteFile(file, contents) {
-    const unique = crypto.randomBytes(8).toString('hex');
-    const tmp = `${file}.${process.pid}.${Date.now()}.${unique}.tmp`;
-    await fs.writeFile(tmp, contents, 'utf8');
-    await fs.rename(tmp, file);
-}
-/**
- * Fetch the pipeline source for `file`, caching the result on disk for
- * subsequent calls in the same GH Actions job.
- *
- * Behavior:
- *  - On first call (cache miss): runs `fetchFn()`, stores the result, returns.
- *  - On subsequent calls (cache hit): returns the cached content without
- *    invoking `fetchFn`, unless the source file's mtime/size has changed
- *    since the cache was populated (in which case it's a miss and we re-fetch).
- */
-async function getCachedPipelineSource(file, fetchFn, opts = {}) {
-    const cacheDir = opts.cacheDir ?? defaultCacheDir();
-    const statFn = opts.stat ??
-        (async (f) => {
-            const s = await fs.stat(f);
-            return { mtimeMs: s.mtimeMs, size: s.size };
-        });
-    await ensureDir(cacheDir);
-    const cacheFile = path.join(cacheDir, `${hashKey(file)}.json`);
-    let currentStat = null;
-    try {
-        currentStat = await statFn(file);
-    }
-    catch {
-        currentStat = null;
-    }
-    const cached = await readJsonFile(cacheFile);
-    if (cached !== null && currentStat !== null) {
-        if (cached.mtimeMs === currentStat.mtimeMs && cached.size === currentStat.size) {
-            return { content: cached.content, mtimeMs: cached.mtimeMs, size: cached.size, cacheHit: true };
-        }
-    }
-    const content = await fetchFn();
-    let mtimeMs = currentStat?.mtimeMs ?? 0;
-    let size = currentStat?.size ?? Buffer.byteLength(content, 'utf8');
-    if (currentStat === null) {
-        try {
-            const freshStat = await statFn(file);
-            mtimeMs = freshStat.mtimeMs;
-            size = freshStat.size;
-        }
-        catch {
-            mtimeMs = 0;
-            size = Buffer.byteLength(content, 'utf8');
-        }
-    }
-    const record = { content, mtimeMs, size };
-    await atomicWriteFile(cacheFile, JSON.stringify(record));
-    return { content, mtimeMs, size, cacheHit: false };
-}
-/** Test helper: read a cache file directly (returns null if absent). */
-async function readCacheFile(file, opts = {}) {
-    const cacheDir = opts.cacheDir ?? defaultCacheDir();
-    const cacheFile = path.join(cacheDir, `${hashKey(file)}.json`);
-    const cached = await readJsonFile(cacheFile);
-    if (cached === null)
-        return null;
-    return { ...cached, cacheHit: true };
-}
-/** Test helper: wipe the cache root. Not used in production. */
-async function clearCache(opts = {}) {
-    const cacheDir = opts.cacheDir ?? defaultCacheDir();
-    await fs.rm(cacheDir, { recursive: true, force: true });
-}
-
-
-/***/ }),
-
 /***/ 39:
 /***/ ((__unused_webpack_module, exports, __nccwpck_require__) => {
 
@@ -4586,7 +4415,7 @@ exports.ACTION_VERSION = package_json_1.default.version;
 
 /***/ }),
 
-/***/ 407:
+/***/ 86:
 /***/ ((module, __unused_webpack_exports, __nccwpck_require__) => {
 
 "use strict";
@@ -72037,7 +71866,7 @@ async function loadShippedAdapters() {
         Promise.resolve(/* import() */).then(__nccwpck_require__.t.bind(__nccwpck_require__, 455, 19)),
         Promise.resolve(/* import() */).then(__nccwpck_require__.t.bind(__nccwpck_require__, 136, 19)),
     ]);
-    const dir = fileURLToPath(new URL(/* asset import */ __nccwpck_require__(407), __nccwpck_require__.b));
+    const dir = fileURLToPath(new URL(/* asset import */ __nccwpck_require__(86), __nccwpck_require__.b));
     let entries;
     try {
         entries = await readdir(dir);
@@ -72079,7 +71908,7 @@ async function loadShippedSkill(name) {
         Promise.resolve(/* import() */).then(__nccwpck_require__.t.bind(__nccwpck_require__, 455, 19)),
         Promise.resolve(/* import() */).then(__nccwpck_require__.t.bind(__nccwpck_require__, 136, 19)),
     ]);
-    const dir = fileURLToPath(new URL(/* asset import */ __nccwpck_require__(407), __nccwpck_require__.b));
+    const dir = fileURLToPath(new URL(/* asset import */ __nccwpck_require__(86), __nccwpck_require__.b));
     try {
         return await readFile(`${dir}/${name}/SKILL.md`, 'utf8');
     }
