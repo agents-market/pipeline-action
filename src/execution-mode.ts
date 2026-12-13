@@ -102,11 +102,32 @@ export function checkShellConsent(input: {
   mode: ExecutionMode;
   pipelineName: string;
   allowShell: boolean;
-  stages: Array<{ id?: string; shell?: unknown }>;
+  stages: Array<{ id?: string; shell?: unknown; loop?: { body?: unknown } }>;
   /** Used to render the command; the runtime owns the parsing rules. */
   normalizeShell: (raw: unknown) => { cmd: string; args?: string[] } | null;
 }): { ok: true } | { error: string } {
-  const first = input.stages.find((s) => s.shell !== undefined && s.shell !== null);
+  const collectShellStages = (
+    stages: Array<{ id?: string; shell?: unknown; loop?: { body?: unknown } }>,
+  ): Array<{ id?: string; shell?: unknown }> => {
+    const shellStages: Array<{ id?: string; shell?: unknown }> = [];
+    for (const stage of stages) {
+      if (stage.shell !== undefined && stage.shell !== null) shellStages.push(stage);
+      const body = stage.loop?.body;
+      if (Array.isArray(body)) {
+        shellStages.push(
+          ...collectShellStages(
+            body.filter(
+              (entry): entry is { id?: string; shell?: unknown; loop?: { body?: unknown } } =>
+                typeof entry === 'object' && entry !== null,
+            ),
+          ),
+        );
+      }
+    }
+    return shellStages;
+  };
+
+  const first = collectShellStages(input.stages)[0];
   if (!first) return { ok: true };
 
   const stageId = first.id ?? '<no-id>';
