@@ -66,6 +66,7 @@ import {
   type ContextMode,
 } from './inputs.js';
 import { decideExecutionMode } from './execution-mode.js';
+import { warning } from './streaming.js';
 import {
   FallbackProvider,
   type MicroUsdcPricer,
@@ -336,8 +337,10 @@ export async function buildExecutorDeps(params: ActionParams): Promise<StageExec
         // A fallback that does not exist must SAY so. The error used to be
         // swallowed into `fallback = null`, so the run had no fallback and no
         // message — the pipeline simply died on the primary's error, and the
-        // configuration mistake was invisible.
-        console.warn(
+        // configuration mistake was invisible. `warning()` is a
+        // `::warning::` workflow command, so the UI annotates it; a plain
+        // console.warn left it in a log scroll and the run stayed green (#651).
+        warning(
           `[fallback] disabled: ${String((err as Error)?.message ?? err).replace(/\s+/g, ' ')}`,
         );
       }
