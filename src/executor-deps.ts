@@ -323,12 +323,14 @@ export async function buildExecutorDeps(params: ActionParams): Promise<StageExec
   const provider = effectiveProvider;
   // The registry must know BOTH providers by their own names: the wrapper
   // answers to the primary's name, and a stage that names the fallback
-  // provider ('provider: ${input.provider}' = openai) has to find it. A
-  // registry of one wrapper was why every spec that names its provider died
-  // with "Available providers: fallback".
+  // provider ('provider: ${input.provider}' = openai) has to find it. The
+  // fallback entry is the wrapper's view, not the raw provider — a raw one
+  // would spend tokens the wrapper never sees, and the per-provider cost
+  // outputs would stop adding up to the run's total (#603, #617).
+  const fallbackView = provider instanceof FallbackProvider ? provider.fallbackView : null;
   const registry = new LLMProviderRegistry([
     provider,
-    ...(fallbackProvider && fallbackProvider.name !== provider.name ? [fallbackProvider] : []),
+    ...(fallbackView && fallbackView.name !== provider.name ? [fallbackView] : []),
   ]);
 
   const pricing = buildRuntimePricing(primaryProviderName, apiKey);

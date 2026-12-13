@@ -47,6 +47,8 @@
 import { z } from 'zod';
 import {
   parseJsonLenient,
+  JSON_ONLY_INSTRUCTION,
+  JSON_SYSTEM_PROMPT,
   type LLMProvider,
   type GenerateOptions,
   type GenerateResult,
@@ -170,6 +172,19 @@ export interface FallbackCallResult {
   primary_error?: Error;
 }
 
+/** The prompt and options a JSON answer gets, wherever it is sent from. */
+function shapeJson(
+  prompt: string,
+  opts: GenerateOptions,
+): { prompt: string; opts: GenerateOptions } {
+  return {
+    prompt: prompt + JSON_ONLY_INSTRUCTION,
+    // `??`, like the providers: an empty system prompt is a prompt the caller
+    // chose, not a missing one.
+    opts: { ...opts, system: opts.system ?? JSON_SYSTEM_PROMPT },
+  };
+}
+
 export class FallbackProvider implements LLMProvider {
   /**
    * The primary provider's name.
@@ -203,6 +218,7 @@ export class FallbackProvider implements LLMProvider {
 
   private _lastResult: GenerateResult | undefined = undefined;
   private _lastProviderUsed: ProviderRole | undefined = undefined;
+  private _fallbackView: LLMProvider | null | undefined = undefined;
 
   constructor(
     primary: LLMProvider,
@@ -281,8 +297,47 @@ export class FallbackProvider implements LLMProvider {
     // parsed value without usage, so calling it directly left the call
     // unpriced and unattributed. The text path shares tryPrimary/tryFallback
     // — counters, per-provider cost, provider_used and the fallback notice.
-    const { text } = await this.generateText(prompt, opts);
+    const shaped = shapeJson(prompt, opts);
+    const { text } = await this.generateText(shaped.prompt, shaped.opts);
     return schema.parse(parseJsonLenient(text));
+  }
+
+  /**
+   * The fallback provider as a stage that names it sees it.
+   *
+   * The registry used to hold the raw provider under its own name, so a
+   * stage declaring `provider: <fallback>` spent tokens this wrapper never
+   * saw: the cost landed only in the runtime's total, and
+   * `cost_primary_usdc + cost_fallback_usdc` disagreed with
+   * `total_cost_usdc` (#603). Once another stage did go through the wrapper,
+   * `total_cost_usdc` preferred the wrapper's smaller sum and under-reported
+   * the run (#617). Every call that reaches a provider goes through this
+   * wrapper: a direct fallback call is a fallback call.
+   */
+  get fallbackView(): LLMProvider | null {
+    if (this._fallbackView !== undefined) return this._fallbackView;
+    const fallback = this.fallback;
+    this._fallbackView = !fallback
+      ? null
+      : {
+          name: fallback.name,
+          models: fallback.models,
+          simpleModel: fallback.simpleModel,
+          complexModel: fallback.complexModel,
+          supports: (model: string) => fallback.supports(model),
+          generateText: async (prompt: string, opts: GenerateOptions = {}) =>
+            (await this.useFallback(fallback, prompt, opts)).result,
+          generateJson: async <T>(
+            prompt: string,
+            schema: z.ZodSchema<T>,
+            opts: GenerateOptions = {},
+          ): Promise<T> => {
+            const shaped = shapeJson(prompt, opts);
+            const { result } = await this.useFallback(fallback, shaped.prompt, shaped.opts);
+            return schema.parse(parseJsonLenient(result.text));
+          },
+        };
+    return this._fallbackView;
   }
 
   private async tryPrimary(
@@ -310,6 +365,22 @@ export class FallbackProvider implements LLMProvider {
     opts: GenerateOptions,
     primaryError: Error,
   ): Promise<FallbackCallResult> {
+    return this.useFallback(fallback, prompt, opts, primaryError);
+  }
+
+  /**
+   * One call to the fallback provider, priced and counted.
+   *
+   * `primaryError` is absent when a stage named the fallback provider itself:
+   * nothing failed, so there is no primary error to report and no
+   * both-providers-failed error to build.
+   */
+  private async useFallback(
+    fallback: LLMProvider,
+    prompt: string,
+    opts: GenerateOptions,
+    primaryError?: Error,
+  ): Promise<FallbackCallResult> {
     this.fallbackCallCount += 1;
     const modelForCost = this.fallbackModelForCost(opts, fallback);
     try {
@@ -318,10 +389,11 @@ export class FallbackProvider implements LLMProvider {
       this.cost_fallback_micro_usdc += micro;
       this._lastResult = result;
       this._lastProviderUsed = 'fallback';
-      return { result, provider_used: 'fallback', primary_error: primaryError };
+      return { result, provider_used: 'fallback', ...(primaryError ? { primary_error: primaryError } : {}) };
     } catch (fallbackError) {
       const fbErr =
         fallbackError instanceof Error ? fallbackError : new Error(String(fallbackError));
+      if (!primaryError) throw fbErr;
       throw new BothProvidersFailedError(primaryError, fbErr);
     }
   }
