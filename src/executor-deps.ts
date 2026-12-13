@@ -226,10 +226,23 @@ function buildRuntimePricing(provider: ProviderName, apiKey: string | null): Pri
   ]);
 }
 
-function asMicroPricer(resolver: PricingResolver): MicroUsdcPricer {
+function asMicroPricer(resolver: PricingResolver, provider?: ProviderName): MicroUsdcPricer {
   return {
-    resolveCostMicroUsdc: (model, usage) => resolver.resolveCostMicroUsdc(model, usage),
+    resolveCostMicroUsdc: (model, usage) =>
+      resolver.resolveCostMicroUsdc(provider ? pricingModel(provider, model) : model, usage),
   };
+}
+
+/**
+ * The id a price list knows for a provider's bare model.
+ *
+ * The OpenRouter table keys OpenAI and Anthropic models by gateway id
+ * (`openai/gpt-4o-mini`); the fallback's `fallback_model` is the provider's
+ * bare id, which that table does not know. MiniMax's table is bare and an
+ * OpenRouter model is already namespaced, so neither gets a prefix.
+ */
+export function pricingModel(provider: ProviderName, model: string): string {
+  return provider === 'openai' || provider === 'anthropic' ? `${provider}/${model}` : model;
 }
 
 /**
@@ -316,6 +329,12 @@ export async function buildExecutorDeps(params: ActionParams): Promise<StageExec
         hasFallback: true,
         fallbackOnError: params.inputs.fallback_on_error,
         pricing: asMicroPricer(runtimePricing),
+        // The fallback's tokens are billed by the fallback's provider, so its
+        // calls get a resolver built for that provider's key (#625).
+        fallbackPricing: asMicroPricer(
+          buildRuntimePricing(fallbackName, fallbackKey),
+          fallbackName,
+        ),
       });
     }
   }
