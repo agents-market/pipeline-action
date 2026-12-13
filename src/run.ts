@@ -47,7 +47,6 @@ import {
 } from './streaming.js';
 import type { ActionParams } from './action-params.js';
 import { resolveApiKeyForProvider } from './inputs.js';
-import { getCachedPipelineSource } from './source-cache.js';
 import {
   formatFindings,
   formatFindingsWithStats,
@@ -137,23 +136,12 @@ export async function run(args: {
   const timings = new Timings();
 
   timings.start('fetch_source');
-  // Source cache (v0.3.0): when the pipeline came from a file, re-runs in the
-  // same GH Actions job (multiple steps) read the spec from the cache instead
-  // of the disk. The cached text is USED — the fetcher only runs on a miss or
-  // when the file's mtime/size moved on.
-  let rawSpec = params.pipeline_spec;
-  if (params.resolved_from === 'file' && inputs.pipeline_file) {
-    const cached = await getCachedPipelineSource(
-      inputs.pipeline_file,
-      async () => params.pipeline_spec,
-    );
-    rawSpec = cached.content;
-    notice(
-      cached.cacheHit
-        ? `↻ pipeline source cache hit: ${inputs.pipeline_file}`
-        : `↓ pipeline source cache populated: ${inputs.pipeline_file} (${cached.size} bytes)`,
-    );
-  }
+  // The spec is read exactly once, in resolvePipelineSource. The old per-job
+  // cache read the file, then replaced that fresh text with a cached copy
+  // whose only invalidation was mtime+size — a spec could be swapped for an
+  // older one mid-job with no log line (#644). The `fetch_source` timing is
+  // kept so `timing_json` keeps its keys.
+  const rawSpec = params.pipeline_spec;
   timings.end('fetch_source');
 
   timings.start('validate');
