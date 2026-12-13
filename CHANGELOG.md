@@ -1,5 +1,12 @@
 # Changelog — `@agentsmarket/pipeline-action`
 
+## [0.6.7](https://github.com/agents-market/main/compare/pipeline-action-v0.6.6...pipeline-action-v0.6.7) (2026-12-13)
+
+
+### Bug Fixes
+
+* allow_shell consent is bypassed by a shell stage nested in loop.bod ([#605](https://github.com/agents-market/main/issues/605)) ([8daa098](https://github.com/agents-market/main/commit/8daa098507175fec6564dfece14056d5c7aaf153))
+
 ## [0.6.6](https://github.com/agents-market/main/compare/pipeline-action-v0.6.5...pipeline-action-v0.6.6) (2026-12-11)
 
 
