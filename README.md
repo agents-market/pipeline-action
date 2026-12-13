@@ -8,7 +8,7 @@ GitHub Action that runs an agentsmarket `pipeline.yaml` inside a step. Streams e
 
 **v0.4.2 — manifest contract fix.** Removed the broken `runs.pre:` block (was a YAML sequence instead of a JS path — the GH runner refused to load the manifest and the action never ran). v0.3.0..v0.4.1 were silently unrunnable for the same reason; v0.4.2 restores them. Cumulative feature surface is identical to v0.3.1.
 
-**v0.4.1 — consolidation hotfix (cumulative of v0.3.x + v0.4.0).** v0.3.1 wired the 6 PR-review outputs (`findings_json`, `summary_only_findings_json`, `findings_count_json`, `status`, `failed_count`, `max_severity`) to action boundaries; v0.3.2 added `cost_usdc` + `timing_json` machine-readable outputs for downstream observability; v0.3.3 shipped **PR Review deduplication** (TASKS row 102): a single PR Review per commit, edited on subsequent runs via GitHub's PR Review API (`octokit.rest.pulls.createReview` + `updateReview`); v0.3.4 added webhook notifications (Slack/Discord/Teams); v0.4.0 added provider fallback (MiniMax → OpenAI/Anthropic) and SARIF 2.1.0 output format for GitHub Code Scanning. **v0.4.1 is the first cumulative release** — five parallel feature branches were shipped as separate releases while main never received their commits; `@v0.4.0` standalone releases were incomplete. v0.4.1 restores the cumulative contract — every input/output from every merged feature is present in `action.yml`. The new `src/post-review.ts` exports `postReview({ octokit, owner, repo, pull_number, commit_sha, findings, severity_threshold, fail_on })` for direct use in `actions/github-script` blocks. All v0.3.0/v0.3.1 features remain: `context_mode` input (`diff | imports | related | full`), per-job pipeline source cache, pre-step `agentsmarket validate` (catches malformed `pipeline.yaml` before any LLM call, saves $). Build on v0.2.1's provider selection. Pre-step requires `@agentsmarket/cli` (npm, v0.9.0+). LLM-only stages work; `uses:` skill stages surface "skill not found" (R12.2-R12.4 ship marketplace-fetched skills). **Consumer contract:** consumers wire v0.3.1 outputs to GH status checks + PR review threads via `actions/github-script` using the `postReview()` helper. See `github-workflows/workflows/ai-code-review.yml` for the canonical pattern.
+**v0.4.1 — consolidation hotfix (cumulative of v0.3.x + v0.4.0).** v0.3.1 wired the 6 PR-review outputs (`findings_json`, `summary_only_findings_json`, `findings_count_json`, `status`, `failed_count`, `max_severity`) to action boundaries; v0.3.2 added `cost_usdc` + `timing_json` machine-readable outputs for downstream observability; v0.3.3 shipped **PR Review deduplication** (TASKS row 102): a single PR Review per commit, edited on subsequent runs via GitHub's PR Review API (`octokit.rest.pulls.createReview` + `updateReview`); v0.3.4 added webhook notifications (Slack/Discord/Teams); v0.4.0 added provider fallback (MiniMax → OpenAI/Anthropic) and SARIF 2.1.0 output format for GitHub Code Scanning. **v0.4.1 is the first cumulative release** — five parallel feature branches were shipped as separate releases while main never received their commits; `@v0.4.0` standalone releases were incomplete. v0.4.1 restores the cumulative contract — every input/output from every merged feature is present in `action.yml`. The new `src/post-review.ts` exports `postReview({ octokit, owner, repo, pull_number, commit_sha, findings, severity_threshold, fail_on })` for direct use in `actions/github-script` blocks. All v0.3.0/v0.3.1 features remain: `context_mode` input (`diff | imports | related | full`), pre-step `agentsmarket validate` (catches malformed `pipeline.yaml` before any LLM call, saves $). Build on v0.2.1's provider selection. Pre-step requires `@agentsmarket/cli` (npm, v0.9.0+). LLM-only stages work; `uses:` skill stages surface "skill not found" (R12.2-R12.4 ship marketplace-fetched skills). **Consumer contract:** consumers wire v0.3.1 outputs to GH status checks + PR review threads via `actions/github-script` using the `postReview()` helper. See `github-workflows/workflows/ai-code-review.yml` for the canonical pattern.
 
 ## Usage
 
@@ -17,7 +17,7 @@ GitHub Action that runs an agentsmarket `pipeline.yaml` inside a step. Streams e
 Pin the full commit SHA of the release you tested:
 
 ```yaml
-- uses: agents-market/pipeline-action@0ce2ec616be92d44379f30ad8d084f9606b57285 # v0.6.11
+- uses: agents-market/pipeline-action@dd55b8e18facfea704a3a3f1176205ab50d25d4d # v0.6.11
 ```
 
 A SHA is the only ref that cannot change under you, and this repository has
@@ -44,7 +44,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: agents-market/pipeline-action@0ce2ec616be92d44379f30ad8d084f9606b57285 # v0.6.11
+      - uses: agents-market/pipeline-action@dd55b8e18facfea704a3a3f1176205ab50d25d4d # v0.6.11
         with:
           api_key: ${{ secrets.MINIMAX_API_KEY }}
           pipeline_yaml: |
@@ -92,7 +92,7 @@ keys already say, and it would eventually disagree with them.
 **Neither set → the action stops and tells you** which keys to pass.
 
 ```yaml
-- uses: agents-market/pipeline-action@0ce2ec616be92d44379f30ad8d084f9606b57285 # v0.6.11
+- uses: agents-market/pipeline-action@dd55b8e18facfea704a3a3f1176205ab50d25d4d # v0.6.11
   with:
     pipeline_file: .agentsmarket/pipelines/code-review@1.0.1/pipeline.yaml
     pipeline: code-review          # optional; defaults to the spec's `name:`
@@ -139,7 +139,7 @@ The API key resolves from the `api_key` input first, then from the provider-spec
 | `openrouter` | `OPENROUTER_API_KEY` | `openai/gpt-4o`, `anthropic/claude-3.5-sonnet`, … |
 
 ```yaml
-- uses: agents-market/pipeline-action@0ce2ec616be92d44379f30ad8d084f9606b57285 # v0.6.11
+- uses: agents-market/pipeline-action@dd55b8e18facfea704a3a3f1176205ab50d25d4d # v0.6.11
   with:
     provider: openai
     model: gpt-4-turbo
@@ -222,7 +222,7 @@ Webhooks are self-authenticated: Slack/Discord/Teams embed the signing token in 
 3. Wire it into the step:
 
 ```yaml
-- uses: agents-market/pipeline-action@0ce2ec616be92d44379f30ad8d084f9606b57285 # v0.6.11
+- uses: agents-market/pipeline-action@dd55b8e18facfea704a3a3f1176205ab50d25d4d # v0.6.11
   with:
     pipeline_file: .github/pipelines/ai-review.yaml
     webhook_url: ${{ secrets.SLACK_WEBHOOK_URL }}
@@ -248,7 +248,7 @@ PR: <https://github.com/acme/widget/pull/7|acme/widget#7>
 3. Wire it into the step:
 
 ```yaml
-- uses: agents-market/pipeline-action@0ce2ec616be92d44379f30ad8d084f9606b57285 # v0.6.11
+- uses: agents-market/pipeline-action@dd55b8e18facfea704a3a3f1176205ab50d25d4d # v0.6.11
   with:
     pipeline_file: .github/pipelines/ai-review.yaml
     webhook_url: ${{ secrets.DISCORD_WEBHOOK_URL }}
@@ -264,7 +264,7 @@ The channel receives a Discord embed with a red side bar (critical findings) and
 3. Wire it into the step:
 
 ```yaml
-- uses: agents-market/pipeline-action@0ce2ec616be92d44379f30ad8d084f9606b57285 # v0.6.11
+- uses: agents-market/pipeline-action@dd55b8e18facfea704a3a3f1176205ab50d25d4d # v0.6.11
   with:
     pipeline_file: .github/pipelines/ai-review.yaml
     webhook_url: ${{ secrets.TEAMS_WEBHOOK_URL }}
@@ -283,7 +283,7 @@ Use `webhook_status` in a downstream step if you want to branch on the outcome (
 
 ```yaml
 - id: notify
-  uses: agents-market/pipeline-action@0ce2ec616be92d44379f30ad8d084f9606b57285 # v0.6.11
+  uses: agents-market/pipeline-action@dd55b8e18facfea704a3a3f1176205ab50d25d4d # v0.6.11
   with:
     webhook_url: ${{ secrets.SLACK_WEBHOOK_URL }}
 
@@ -360,7 +360,7 @@ LLM providers occasionally have outages, rate-limit spikes, or capacity issues. 
 ### Example: primary MiniMax + fallback OpenAI
 
 ```yaml
-- uses: agents-market/pipeline-action@0ce2ec616be92d44379f30ad8d084f9606b57285 # v0.6.11
+- uses: agents-market/pipeline-action@dd55b8e18facfea704a3a3f1176205ab50d25d4d # v0.6.11
   with:
     provider: minimax                          # primary
     primary_model: MiniMax-M3
@@ -541,7 +541,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: agents-market/pipeline-action@0ce2ec616be92d44379f30ad8d084f9606b57285 # v0.6.11
+      - uses: agents-market/pipeline-action@dd55b8e18facfea704a3a3f1176205ab50d25d4d # v0.6.11
         id: review
         with:
           api_key: ${{ secrets.MINIMAX_API_KEY }}
@@ -573,7 +573,7 @@ Declares how much code context the LLM sees beyond the PR diff. Default `diff`.
 The runtime does not fetch that context yet, and the action no longer prices the declaration: `cost_usdc` reports the tokens the run actually spent. Earlier versions multiplied it 3x (`imports`), 10x (`related`) or 100x (`full`) for context nothing fetched — a 10 KB review reported $0.146 against $0.051 for the same tokens (audit #326).
 
 ```yaml
-- uses: agents-market/pipeline-action@0ce2ec616be92d44379f30ad8d084f9606b57285 # v0.6.11
+- uses: agents-market/pipeline-action@dd55b8e18facfea704a3a3f1176205ab50d25d4d # v0.6.11
   with:
     provider: openai
     model: gpt-4-turbo
@@ -592,18 +592,10 @@ not wrap the whole pipeline in another retry: re-running it would re-bill every
 stage that already succeeded and write their outputs twice. A failure that
 survives the runtime's attempts ends the step with exit code 1.
 
-### Pipeline source cache
+### Pipeline source
 
-When `pipeline_file` is used, the action caches the file content on disk at `$RUNNER_TEMP/pipeline-action-cache/` for the lifetime of the GH Actions job. Matrix builds and multi-step workflows within the same job skip the disk read on subsequent invocations.
-
-Cache invalidation: every read re-stats the source file; a mtime or size mismatch forces a re-fetch. `$RUNNER_TEMP` is wiped between jobs by GH Actions — no manual cleanup required.
-
-The cache is logged to the step summary:
-
-```
-↓ pipeline source cache populated: ./pipelines/review.yaml (1247 bytes)
-↻ pipeline source cache hit: ./pipelines/review.yaml
-```
+`pipeline_file` is read once per action invocation. The file is the source of
+truth: no per-job copy can replace the spec that was just read.
 
 ### Pre-step `agentsmarket validate`
 
@@ -639,7 +631,6 @@ src/
   run.ts            Main flow: load → expand → execute → emit outputs (wrapped in withRetry)
   streaming.ts      Workflow commands (::group::, ::notice::, ::set-output) + writeActionSummary
   retry.ts          (v0.3.0) withRetry<T>() — exponential backoff for 429/5xx
-  source-cache.ts   (v0.3.0) getCachedPipelineSource — per-job memoization of pipeline.yaml reads
   output-formatter.ts  (v0.3.0) formatFindings / filterBySeverity / dedupeFindings / countFindings — PR-review output layer
   status-check.ts   (v0.3.0) computeStatus — pass/fail decision from findings
 examples/

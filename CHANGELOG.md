@@ -1,5 +1,12 @@
 # Changelog — `@agentsmarket/pipeline-action`
 
+## [0.6.12](https://github.com/agents-market/main/compare/pipeline-action-v0.6.11...pipeline-action-v0.6.12) (2026-12-13)
+
+
+### Bug Fixes
+
+* **action:** findings identity, file-level paths, and the stale source cache ([#646](https://github.com/agents-market/main/issues/646)) ([7fa66e3](https://github.com/agents-market/main/commit/7fa66e3d5f1c89c4e5143a8500b410d4d14b93bb))
+
 ## [0.6.11](https://github.com/agents-market/main/compare/pipeline-action-v0.6.10...pipeline-action-v0.6.11) (2026-12-13)
 
 
