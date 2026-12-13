@@ -1,5 +1,12 @@
 # Changelog — `@agentsmarket/pipeline-action`
 
+## [0.6.13](https://github.com/agents-market/main/compare/pipeline-action-v0.6.12...pipeline-action-v0.6.13) (2026-12-13)
+
+
+### Bug Fixes
+
+* URL-shaped secrets (DATABASE_URL, REDIS_URL) pass the expansion fil ([#654](https://github.com/agents-market/main/issues/654)) ([fcdd29d](https://github.com/agents-market/main/commit/fcdd29dd59e108c0307b032ee1538a08b1783891))
+
 ## [0.6.12](https://github.com/agents-market/main/compare/pipeline-action-v0.6.11...pipeline-action-v0.6.12) (2026-12-13)
 
 

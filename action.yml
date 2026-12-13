@@ -70,9 +70,8 @@ inputs:
     required: false
     default: 'openai'
   fallback_model:
-    description: "v0.4.0+ — Model to use on the fallback provider. Default `gpt-4o-mini` (when fallback_provider is `openai`). Ignored when fallback is disabled."
+    description: "v0.4.0+ — Model to use on the fallback provider. Unset picks one per provider: `gpt-4o-mini` for openai, `claude-3-5-haiku-20241022` for anthropic, `MiniMax-M3` for minimax, `openai/gpt-4o-mini` for openrouter, `deepseek-v4.1-flash` for opencode. Ignored when fallback is disabled."
     required: false
-    default: 'gpt-4o-mini'
   fallback_on_error:
     description: "v0.4.0+ — Which primary error classes trigger the fallback attempt. `rate_limit` (only HTTP 429), `timeout` (408 + ETIMEDOUT/ECONNRESET), `server_error` (5xx), or `any` (all three + unknowns). Default `any`."
     required: false

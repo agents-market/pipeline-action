@@ -951,6 +951,7 @@ const pipeline_runtime_1 = __nccwpck_require__(62);
 const node_crypto_1 = __nccwpck_require__(598);
 const inputs_js_1 = __nccwpck_require__(601);
 const execution_mode_js_1 = __nccwpck_require__(2);
+const streaming_js_1 = __nccwpck_require__(834);
 const fallback_js_1 = __nccwpck_require__(122);
 class MockProvider {
     name = 'mock';
@@ -1200,8 +1201,10 @@ async function buildExecutorDeps(params) {
                 // A fallback that does not exist must SAY so. The error used to be
                 // swallowed into `fallback = null`, so the run had no fallback and no
                 // message — the pipeline simply died on the primary's error, and the
-                // configuration mistake was invisible.
-                console.warn(`[fallback] disabled: ${String(err?.message ?? err).replace(/\s+/g, ' ')}`);
+                // configuration mistake was invisible. `warning()` is a
+                // `::warning::` workflow command, so the UI annotates it; a plain
+                // console.warn left it in a log scroll and the run stayed green (#651).
+                (0, streaming_js_1.warning)(`[fallback] disabled: ${String(err?.message ?? err).replace(/\s+/g, ' ')}`);
             }
             const runtimePricing = buildRuntimePricing(primaryProviderName, apiKey);
             effectiveProvider = new fallback_js_1.FallbackProvider(primary, fallbackProvider, {
@@ -1941,7 +1944,7 @@ function fnv1a32Hex(input) {
  * via `github/codeql-action/upload-sarif@v3`.
  */
 Object.defineProperty(exports, "__esModule", ({ value: true }));
-exports.DEFAULT_OUTPUT_FORMAT = exports.SUPPORTED_OUTPUT_FORMATS = exports.DEFAULT_WEBHOOK_FORMAT = exports.SUPPORTED_WEBHOOK_FORMATS = exports.DEFAULT_FALLBACK_MODEL = exports.DEFAULT_FALLBACK_ON_ERROR_MODE = exports.SUPPORTED_FALLBACK_ON_ERROR = exports.DEFAULT_CONTEXT_MODE = exports.SUPPORTED_CONTEXT_MODES = exports.PROVIDER_ENV_VARS = exports.DEFAULT_FALLBACK_PROVIDER = exports.DEFAULT_PROVIDER = exports.SUPPORTED_PROVIDERS = void 0;
+exports.DEFAULT_OUTPUT_FORMAT = exports.SUPPORTED_OUTPUT_FORMATS = exports.DEFAULT_WEBHOOK_FORMAT = exports.SUPPORTED_WEBHOOK_FORMATS = exports.DEFAULT_FALLBACK_MODEL = exports.DEFAULT_FALLBACK_MODELS = exports.DEFAULT_FALLBACK_ON_ERROR_MODE = exports.SUPPORTED_FALLBACK_ON_ERROR = exports.DEFAULT_CONTEXT_MODE = exports.SUPPORTED_CONTEXT_MODES = exports.PROVIDER_ENV_VARS = exports.DEFAULT_FALLBACK_PROVIDER = exports.DEFAULT_PROVIDER = exports.SUPPORTED_PROVIDERS = void 0;
 exports.normalizeWebhookFormat = normalizeWebhookFormat;
 exports.normalizeProvider = normalizeProvider;
 exports.normalizeFallbackOnError = normalizeFallbackOnError;
@@ -1982,7 +1985,20 @@ exports.SUPPORTED_FALLBACK_ON_ERROR = [
     'any',
 ];
 exports.DEFAULT_FALLBACK_ON_ERROR_MODE = 'any';
-exports.DEFAULT_FALLBACK_MODEL = 'gpt-4o-mini';
+/**
+ * The fallback model per provider, used when the consumer names no
+ * `fallback_model`. One global default was the bug (#652): `action.yml` used
+ * to fill `gpt-4o-mini` for every provider, so an anthropic fallback was
+ * rejected by its own allowlist and silently dropped.
+ */
+exports.DEFAULT_FALLBACK_MODELS = {
+    minimax: 'MiniMax-M3',
+    openai: 'gpt-4o-mini',
+    anthropic: 'claude-3-5-haiku-20241022',
+    openrouter: 'openai/gpt-4o-mini',
+    opencode: 'deepseek-v4.1-flash',
+};
+exports.DEFAULT_FALLBACK_MODEL = exports.DEFAULT_FALLBACK_MODELS.openai;
 exports.SUPPORTED_WEBHOOK_FORMATS = [
     'slack',
     'discord',
@@ -2119,7 +2135,7 @@ function resolveFallback(rawProvider, rawModel, fallbackOnError, explicitKey, pr
     const model = (rawModel ?? '').trim();
     return {
         provider: normalized,
-        model: model.length > 0 ? model : exports.DEFAULT_FALLBACK_MODEL,
+        model: model.length > 0 ? model : exports.DEFAULT_FALLBACK_MODELS[normalized],
         fallback_on_error: fallbackOnErrorResolved,
     };
 }
@@ -3802,7 +3818,7 @@ async function run(args) {
  * matches no keyword in SECRET_ENV_NAME — notifier.ts documents the Slack /
  * Discord URL as its only auth. Specs read AGENTSMARKET_* instead.
  */
-const SECRET_ENV_NAME = /(^|_)(KEY|TOKEN|SECRET|PASSWORD|PASSWD|CREDENTIALS?)($|_)/i;
+const SECRET_ENV_NAME = /(^|_)(KEY|TOKEN|SECRET|PASSWORD|PASSWD|CREDENTIALS?|URL|CERT)($|_)/i;
 function buildPipelineExpansionEnv(inputs, baseEnv = process.env) {
     const env = {};
     for (const [name, value] of Object.entries(baseEnv)) {
@@ -92014,7 +92030,7 @@ async function runPipeline(spec, inputs, opts) {
 /***/ ((module) => {
 
 "use strict";
-module.exports = /*#__PURE__*/JSON.parse('{"name":"@agentsmarket/pipeline-action","version":"0.6.12","description":"GitHub Action that runs an agentsmarket pipeline.yaml inside a step. Streams stage outputs as GH log groups, sets action outputs on success.","license":"MIT","main":"./dist/index.js","repository":{"type":"git","url":"git+https://github.com/agents-market/pipeline-action.git"},"homepage":"https://github.com/agents-market/pipeline-action#readme","files":["dist","src","action.yml","README.md","examples"],"scripts":{"build":"rm -rf dist && ncc build -t src/index.ts -o dist","build:check":"tsc --noEmit","test":"vitest run","lint":"tsc --noEmit","dev":"tsx src/run.ts","typecheck":"tsc --noEmit -p tsconfig.json"},"dependencies":{"@agentsmarket/pipeline-runtime":"workspace:^"},"devDependencies":{"@types/node":"^22.20.7","@vercel/ncc":"^0.45.0","tsx":"^4.23.15","typescript":"^5.6.0","vitest":"^4.1.12"},"engines":{"node":">=20"}}');
+module.exports = /*#__PURE__*/JSON.parse('{"name":"@agentsmarket/pipeline-action","version":"0.6.13","description":"GitHub Action that runs an agentsmarket pipeline.yaml inside a step. Streams stage outputs as GH log groups, sets action outputs on success.","license":"MIT","main":"./dist/index.js","repository":{"type":"git","url":"git+https://github.com/agents-market/pipeline-action.git"},"homepage":"https://github.com/agents-market/pipeline-action#readme","files":["dist","src","action.yml","README.md","examples"],"scripts":{"build":"rm -rf dist && ncc build -t src/index.ts -o dist","build:check":"tsc --noEmit","test":"vitest run","lint":"tsc --noEmit","dev":"tsx src/run.ts","typecheck":"tsc --noEmit -p tsconfig.json"},"dependencies":{"@agentsmarket/pipeline-runtime":"workspace:^"},"devDependencies":{"@types/node":"^22.20.7","@vercel/ncc":"^0.45.0","tsx":"^4.23.15","typescript":"^5.6.0","vitest":"^4.1.12"},"engines":{"node":">=20"}}');
 
 /***/ })
 

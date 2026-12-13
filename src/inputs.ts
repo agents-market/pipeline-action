@@ -79,7 +79,21 @@ export const SUPPORTED_FALLBACK_ON_ERROR: readonly FallbackOnErrorMode[] = [
 
 export const DEFAULT_FALLBACK_ON_ERROR_MODE: FallbackOnErrorMode = 'any';
 
-export const DEFAULT_FALLBACK_MODEL = 'gpt-4o-mini';
+/**
+ * The fallback model per provider, used when the consumer names no
+ * `fallback_model`. One global default was the bug (#652): `action.yml` used
+ * to fill `gpt-4o-mini` for every provider, so an anthropic fallback was
+ * rejected by its own allowlist and silently dropped.
+ */
+export const DEFAULT_FALLBACK_MODELS: Record<ProviderName, string> = {
+  minimax: 'MiniMax-M3',
+  openai: 'gpt-4o-mini',
+  anthropic: 'claude-3-5-haiku-20241022',
+  openrouter: 'openai/gpt-4o-mini',
+  opencode: 'deepseek-v4.1-flash',
+};
+
+export const DEFAULT_FALLBACK_MODEL = DEFAULT_FALLBACK_MODELS.openai;
 
 export type WebhookFormat = 'slack' | 'discord' | 'teams' | 'auto';
 
@@ -311,7 +325,7 @@ export function resolveFallback(
   const model = (rawModel ?? '').trim();
   return {
     provider: normalized,
-    model: model.length > 0 ? model : DEFAULT_FALLBACK_MODEL,
+    model: model.length > 0 ? model : DEFAULT_FALLBACK_MODELS[normalized],
     fallback_on_error: fallbackOnErrorResolved,
   };
 }
