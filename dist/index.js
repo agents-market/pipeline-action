@@ -946,7 +946,7 @@ function resolveServerSlug(explicit, specName) {
 Object.defineProperty(exports, "__esModule", ({ value: true }));
 exports.localRunSelected = localRunSelected;
 exports.buildExecutorDeps = buildExecutorDeps;
-const pipeline_runtime_1 = __nccwpck_require__(179);
+const pipeline_runtime_1 = __nccwpck_require__(62);
 const node_crypto_1 = __nccwpck_require__(598);
 const inputs_js_1 = __nccwpck_require__(601);
 const execution_mode_js_1 = __nccwpck_require__(2);
@@ -1187,12 +1187,14 @@ async function buildExecutorDeps(params) {
     const provider = effectiveProvider;
     // The registry must know BOTH providers by their own names: the wrapper
     // answers to the primary's name, and a stage that names the fallback
-    // provider ('provider: ${input.provider}' = openai) has to find it. A
-    // registry of one wrapper was why every spec that names its provider died
-    // with "Available providers: fallback".
+    // provider ('provider: ${input.provider}' = openai) has to find it. The
+    // fallback entry is the wrapper's view, not the raw provider — a raw one
+    // would spend tokens the wrapper never sees, and the per-provider cost
+    // outputs would stop adding up to the run's total (#603, #617).
+    const fallbackView = provider instanceof fallback_js_1.FallbackProvider ? provider.fallbackView : null;
     const registry = new pipeline_runtime_1.LLMProviderRegistry([
         provider,
-        ...(fallbackProvider && fallbackProvider.name !== provider.name ? [fallbackProvider] : []),
+        ...(fallbackView && fallbackView.name !== provider.name ? [fallbackView] : []),
     ]);
     const pricing = buildRuntimePricing(primaryProviderName, apiKey);
     const deps = {
@@ -1301,7 +1303,7 @@ exports.FallbackProvider = exports.BothProvidersFailedError = exports.DEFAULT_FA
 exports.classifyError = classifyError;
 exports.isRetryableError = isRetryableError;
 exports.createFallbackProvider = createFallbackProvider;
-const pipeline_runtime_1 = __nccwpck_require__(179);
+const pipeline_runtime_1 = __nccwpck_require__(62);
 exports.FALLBACK_ON_ERROR_MODES = [
     'rate_limit',
     'timeout',
@@ -1383,6 +1385,15 @@ class BothProvidersFailedError extends Error {
     }
 }
 exports.BothProvidersFailedError = BothProvidersFailedError;
+/** The prompt and options a JSON answer gets, wherever it is sent from. */
+function shapeJson(prompt, opts) {
+    return {
+        prompt: prompt + pipeline_runtime_1.JSON_ONLY_INSTRUCTION,
+        // `??`, like the providers: an empty system prompt is a prompt the caller
+        // chose, not a missing one.
+        opts: { ...opts, system: opts.system ?? pipeline_runtime_1.JSON_SYSTEM_PROMPT },
+    };
+}
 class FallbackProvider {
     /**
      * The primary provider's name.
@@ -1411,6 +1422,7 @@ class FallbackProvider {
     lastPrimaryError = undefined;
     _lastResult = undefined;
     _lastProviderUsed = undefined;
+    _fallbackView = undefined;
     constructor(primary, fallback, opts) {
         if (!primary) {
             throw new Error('FallbackProvider: primary provider is required');
@@ -1472,8 +1484,42 @@ class FallbackProvider {
         // parsed value without usage, so calling it directly left the call
         // unpriced and unattributed. The text path shares tryPrimary/tryFallback
         // — counters, per-provider cost, provider_used and the fallback notice.
-        const { text } = await this.generateText(prompt, opts);
+        const shaped = shapeJson(prompt, opts);
+        const { text } = await this.generateText(shaped.prompt, shaped.opts);
         return schema.parse((0, pipeline_runtime_1.parseJsonLenient)(text));
+    }
+    /**
+     * The fallback provider as a stage that names it sees it.
+     *
+     * The registry used to hold the raw provider under its own name, so a
+     * stage declaring `provider: <fallback>` spent tokens this wrapper never
+     * saw: the cost landed only in the runtime's total, and
+     * `cost_primary_usdc + cost_fallback_usdc` disagreed with
+     * `total_cost_usdc` (#603). Once another stage did go through the wrapper,
+     * `total_cost_usdc` preferred the wrapper's smaller sum and under-reported
+     * the run (#617). Every call that reaches a provider goes through this
+     * wrapper: a direct fallback call is a fallback call.
+     */
+    get fallbackView() {
+        if (this._fallbackView !== undefined)
+            return this._fallbackView;
+        const fallback = this.fallback;
+        this._fallbackView = !fallback
+            ? null
+            : {
+                name: fallback.name,
+                models: fallback.models,
+                simpleModel: fallback.simpleModel,
+                complexModel: fallback.complexModel,
+                supports: (model) => fallback.supports(model),
+                generateText: async (prompt, opts = {}) => (await this.useFallback(fallback, prompt, opts)).result,
+                generateJson: async (prompt, schema, opts = {}) => {
+                    const shaped = shapeJson(prompt, opts);
+                    const { result } = await this.useFallback(fallback, shaped.prompt, shaped.opts);
+                    return schema.parse((0, pipeline_runtime_1.parseJsonLenient)(result.text));
+                },
+            };
+        return this._fallbackView;
     }
     async tryPrimary(prompt, opts) {
         this.callCount += 1;
@@ -1492,6 +1538,16 @@ class FallbackProvider {
     }
     /** `fallback` is passed in narrowed, so no redundant null guard is needed here. */
     async tryFallback(fallback, prompt, opts, primaryError) {
+        return this.useFallback(fallback, prompt, opts, primaryError);
+    }
+    /**
+     * One call to the fallback provider, priced and counted.
+     *
+     * `primaryError` is absent when a stage named the fallback provider itself:
+     * nothing failed, so there is no primary error to report and no
+     * both-providers-failed error to build.
+     */
+    async useFallback(fallback, prompt, opts, primaryError) {
         this.fallbackCallCount += 1;
         const modelForCost = this.fallbackModelForCost(opts, fallback);
         try {
@@ -1500,10 +1556,12 @@ class FallbackProvider {
             this.cost_fallback_micro_usdc += micro;
             this._lastResult = result;
             this._lastProviderUsed = 'fallback';
-            return { result, provider_used: 'fallback', primary_error: primaryError };
+            return { result, provider_used: 'fallback', ...(primaryError ? { primary_error: primaryError } : {}) };
         }
         catch (fallbackError) {
             const fbErr = fallbackError instanceof Error ? fallbackError : new Error(String(fallbackError));
+            if (!primaryError)
+                throw fbErr;
             throw new BothProvidersFailedError(primaryError, fbErr);
         }
     }
@@ -3352,7 +3410,7 @@ exports.ACTION_VERSION = void 0;
 exports.describeRunCost = describeRunCost;
 exports.run = run;
 exports.buildPipelineExpansionEnv = buildPipelineExpansionEnv;
-const pipeline_runtime_1 = __nccwpck_require__(179);
+const pipeline_runtime_1 = __nccwpck_require__(62);
 const streaming_js_1 = __nccwpck_require__(834);
 const inputs_js_1 = __nccwpck_require__(601);
 const source_cache_js_1 = __nccwpck_require__(682);
@@ -5467,7 +5525,7 @@ function checkMemorySyncInterval(ms, option) {
 
 /***/ }),
 
-/***/ 179:
+/***/ 62:
 /***/ ((__unused_webpack___webpack_module__, __webpack_exports__, __nccwpck_require__) => {
 
 "use strict";
@@ -5509,6 +5567,8 @@ __nccwpck_require__.d(__webpack_exports__, {
   IMPROVEMENT_MARGIN: () => (/* reexport */ IMPROVEMENT_MARGIN),
   InMemoryCheckpointStorage: () => (/* reexport */ InMemoryCheckpointStorage),
   InMemoryMemoryStore: () => (/* reexport */ InMemoryMemoryStore),
+  JSON_ONLY_INSTRUCTION: () => (/* reexport */ JSON_ONLY_INSTRUCTION),
+  JSON_SYSTEM_PROMPT: () => (/* reexport */ JSON_SYSTEM_PROMPT),
   LLMProviderRegistry: () => (/* reexport */ LLMProviderRegistry),
   LOOP_SCHEMA_VERSION: () => (/* reexport */ LOOP_SCHEMA_VERSION),
   LoopConfigError: () => (/* reexport */ LoopConfigError),
@@ -5852,6 +5912,20 @@ class MultimodalModelUnsupportedError extends Error {
         this.visionCapableModels = visionCapableModels;
     }
 }
+
+;// CONCATENATED MODULE: ../pipeline-runtime/dist/json-prompt.js
+/**
+ * The words every provider puts around a JSON answer.
+ *
+ * One copy, because the fallback wrapper has to send the same prompt the
+ * provider it stands in for would send. A hand-copied literal in a fifth file
+ * is a prompt that drifts silently the first time somebody rewords one of the
+ * four.
+ */
+/** Appended to the prompt: no fences, no prose. */
+const JSON_ONLY_INSTRUCTION = '\n\nRespond ONLY with valid JSON. No markdown, no prose, no code fences.';
+/** The default system prompt, unless the caller passes one. */
+const JSON_SYSTEM_PROMPT = 'You are a JSON generator. Output only valid JSON, nothing else.';
 
 ;// CONCATENATED MODULE: ../pipeline-runtime/dist/stage-output-refs.js
 /**
@@ -7658,6 +7732,7 @@ function validateMultimodalInput(messages) {
 
 
 
+
 const DEFAULT_BASE_URL = 'https://api.minimax.io/anthropic';
 /**
  * The wall-clock budget of one provider call.
@@ -7770,10 +7845,10 @@ class MiniMaxProvider {
         return { text, usage, ...(data.id ? { responseId: data.id } : {}) };
     }
     async generateJson(prompt, schema, opts = {}) {
-        const jsonPrompt = `${prompt}\n\nRespond ONLY with valid JSON. No markdown, no prose, no code fences.`;
+        const jsonPrompt = prompt + JSON_ONLY_INSTRUCTION;
         const { text } = await this.generateText(jsonPrompt, {
             ...opts,
-            system: opts.system ?? 'You are a JSON generator. Output only valid JSON, nothing else.',
+            system: opts.system ?? JSON_SYSTEM_PROMPT,
         });
         const parsed = parseJsonLenient(text);
         return schema.parse(parsed);
@@ -38890,6 +38965,7 @@ bedrock_a = brand_privateBedrockClient;
 
 
 
+
 const openrouter_DEFAULT_BASE_URL = 'https://openrouter.ai/api/v1';
 class OpenRouterProvider {
     name = 'openrouter';
@@ -38945,10 +39021,10 @@ class OpenRouterProvider {
         return { text, usage, ...(response.id ? { responseId: response.id } : {}) };
     }
     async generateJson(prompt, schema, opts = {}) {
-        const jsonPrompt = `${prompt}\n\nRespond ONLY with valid JSON. No markdown, no prose, no code fences.`;
+        const jsonPrompt = prompt + JSON_ONLY_INSTRUCTION;
         const { text } = await this.generateText(jsonPrompt, {
             ...opts,
-            system: opts.system ?? 'You are a JSON generator. Output only valid JSON, nothing else.',
+            system: opts.system ?? JSON_SYSTEM_PROMPT,
         });
         const parsed = parseJsonLenient(text);
         return schema.parse(parsed);
@@ -39014,6 +39090,7 @@ function openrouter_textFromParts(parts) {
 
 
 
+
 const openai_chat_DEFAULT_BASE_URL = 'https://api.openai.com/v1';
 class OpenAIChatProvider {
     name;
@@ -39064,10 +39141,10 @@ class OpenAIChatProvider {
         return { text, usage, ...(response.id ? { responseId: response.id } : {}) };
     }
     async generateJson(prompt, schema, opts = {}) {
-        const jsonPrompt = `${prompt}\n\nRespond ONLY with valid JSON. No markdown, no prose, no code fences.`;
+        const jsonPrompt = prompt + JSON_ONLY_INSTRUCTION;
         const { text } = await this.generateText(jsonPrompt, {
             ...opts,
-            system: opts.system ?? 'You are a JSON generator. Output only valid JSON, nothing else.',
+            system: opts.system ?? JSON_SYSTEM_PROMPT,
         });
         const parsed = parseJsonLenient(text);
         return schema.parse(parsed);
@@ -63971,6 +64048,7 @@ var Anthropic = /* @__PURE__ */ (() => {
 
 
 
+
 const anthropic_DEFAULT_BASE_URL = 'https://api.anthropic.com';
 class AnthropicProvider {
     name = 'anthropic';
@@ -64018,10 +64096,10 @@ class AnthropicProvider {
         return { text, usage, ...(response.id ? { responseId: response.id } : {}) };
     }
     async generateJson(prompt, schema, opts = {}) {
-        const jsonPrompt = `${prompt}\n\nRespond ONLY with valid JSON. No markdown, no prose, no code fences.`;
+        const jsonPrompt = prompt + JSON_ONLY_INSTRUCTION;
         const { text } = await this.generateText(jsonPrompt, {
             ...opts,
-            system: opts.system ?? 'You are a JSON generator. Output only valid JSON, nothing else.',
+            system: opts.system ?? JSON_SYSTEM_PROMPT,
         });
         const parsed = parseJsonLenient(text);
         return schema.parse(parsed);
@@ -73741,7 +73819,8 @@ async function auditCompareHandler(input, ctx) {
  *
  *   added   → an issue is created;
  *   changed → the issue of the finding it replaces is updated, not a second
- *             one filed;
+ *             one filed; a closed issue is never rewritten — the finding is
+ *             back after its record said it was fixed, so it gets a new one;
  *   fixed   → nothing on the first run: a finding the model did not repeat is
  *             not a finding that is gone (on unchanged code, the second run
  *             reported 7 of the 12, five simply absent). The issue stays
@@ -73960,7 +74039,7 @@ async function auditIssuesHandler(input, ctx) {
         // changed keeps its issue and gets a new label.
         const replaced = action.previous_label ? await findIssue(shell, repo, action.previous_label) : null;
         const same = await findIssue(shell, repo, action.label);
-        if (same) {
+        if (same?.state === 'OPEN') {
             await run(shell, [
                 'issue', 'edit', String(same.number), ...repoArgs(repo),
                 '--title', action.title, '--body', action.body, '--add-label', action.label,
@@ -73968,7 +74047,7 @@ async function auditIssuesHandler(input, ctx) {
             done.push({ ...action, action: 'update', issue: same.url });
             continue;
         }
-        if (replaced) {
+        if (replaced?.state === 'OPEN') {
             // The label has to exist before the edit. `gh issue edit` applies the
             // removal and then fails on the unknown label, so without this the
             // issue ends up with no label at all — and the fix loop skips an issue
@@ -73981,6 +74060,19 @@ async function auditIssuesHandler(input, ctx) {
             ]);
             done.push({ ...action, action: 'update', issue: replaced.url });
             continue;
+        }
+        // A closed issue is the record of a fix that shipped. A finding that
+        // comes back after that record is closed must not rewrite it — the closed
+        // issue would then describe a problem that is still open, and the loop
+        // would dispatch a fix for an issue it just closed. Drop the stale labels
+        // so one label matches one open issue, then file the finding again.
+        const stale = new Map();
+        if (same)
+            stale.set(same.number, action.label);
+        if (replaced)
+            stale.set(replaced.number, action.previous_label);
+        for (const [number, label] of stale) {
+            await run(shell, ['issue', 'edit', String(number), ...repoArgs(repo), '--remove-label', label]);
         }
         await ensureLabel(shell, action.label, repo);
         const url = await run(shell, [
@@ -91954,6 +92046,7 @@ async function verifyImprovementReceipt(claim, expected) {
 
 
 
+
 async function runStage(stage, ctx) {
     const vars = [];
     for (const [key, val] of Object.entries(ctx.outputs)) {
@@ -92005,7 +92098,7 @@ async function runPipeline(spec, inputs, opts) {
 /***/ ((module) => {
 
 "use strict";
-module.exports = /*#__PURE__*/JSON.parse('{"name":"@agentsmarket/pipeline-action","version":"0.6.7","description":"GitHub Action that runs an agentsmarket pipeline.yaml inside a step. Streams stage outputs as GH log groups, sets action outputs on success.","license":"MIT","main":"./dist/index.js","repository":{"type":"git","url":"git+https://github.com/agents-market/pipeline-action.git"},"homepage":"https://github.com/agents-market/pipeline-action#readme","files":["dist","src","action.yml","README.md","examples"],"scripts":{"build":"rm -rf dist && ncc build -t src/index.ts -o dist","build:check":"tsc --noEmit","test":"vitest run","lint":"tsc --noEmit","dev":"tsx src/run.ts","typecheck":"tsc --noEmit -p tsconfig.json"},"dependencies":{"@agentsmarket/pipeline-runtime":"workspace:^"},"devDependencies":{"@types/node":"^22.20.7","@vercel/ncc":"^0.45.0","tsx":"^4.23.15","typescript":"^5.6.0","vitest":"^4.1.12"},"engines":{"node":">=20"}}');
+module.exports = /*#__PURE__*/JSON.parse('{"name":"@agentsmarket/pipeline-action","version":"0.6.8","description":"GitHub Action that runs an agentsmarket pipeline.yaml inside a step. Streams stage outputs as GH log groups, sets action outputs on success.","license":"MIT","main":"./dist/index.js","repository":{"type":"git","url":"git+https://github.com/agents-market/pipeline-action.git"},"homepage":"https://github.com/agents-market/pipeline-action#readme","files":["dist","src","action.yml","README.md","examples"],"scripts":{"build":"rm -rf dist && ncc build -t src/index.ts -o dist","build:check":"tsc --noEmit","test":"vitest run","lint":"tsc --noEmit","dev":"tsx src/run.ts","typecheck":"tsc --noEmit -p tsconfig.json"},"dependencies":{"@agentsmarket/pipeline-runtime":"workspace:^"},"devDependencies":{"@types/node":"^22.20.7","@vercel/ncc":"^0.45.0","tsx":"^4.23.15","typescript":"^5.6.0","vitest":"^4.1.12"},"engines":{"node":">=20"}}');
 
 /***/ })
 

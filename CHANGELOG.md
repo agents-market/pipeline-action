@@ -1,5 +1,12 @@
 # Changelog — `@agentsmarket/pipeline-action`
 
+## [0.6.8](https://github.com/agents-market/main/compare/pipeline-action-v0.6.7...pipeline-action-v0.6.8) (2026-12-13)
+
+
+### Bug Fixes
+
+* FallbackProvider.generateJson drops the JSON-only prompt shaping th ([#612](https://github.com/agents-market/main/issues/612)) ([e3f38c8](https://github.com/agents-market/main/commit/e3f38c895874fed54e3609bcf97e20fdc17329bc))
+
 ## [0.6.7](https://github.com/agents-market/main/compare/pipeline-action-v0.6.6...pipeline-action-v0.6.7) (2026-12-13)
 
 
