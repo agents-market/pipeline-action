@@ -50,6 +50,7 @@
  */
 
 import type { ReviewFinding } from '../output-formatter.js';
+import { ACTION_VERSION } from '../version.js';
 
 /** Top-level SARIF 2.1.0 log object. */
 export interface SarifLog {
@@ -173,7 +174,7 @@ export interface SarifContext {
 
 /** Tool identity — single source of truth for `tool.driver`. */
 const TOOL_NAME_DEFAULT = 'agentsmarket-pipeline-action';
-const TOOL_VERSION_DEFAULT = '0.4.0';
+const TOOL_VERSION_DEFAULT = ACTION_VERSION;
 const TOOL_INFORMATION_URI_DEFAULT = 'https://agentsmarket.world';
 
 /**

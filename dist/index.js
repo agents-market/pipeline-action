@@ -1596,7 +1596,7 @@ function createFallbackProvider(primary, fallback, opts) {
 /***/ }),
 
 /***/ 157:
-/***/ ((__unused_webpack_module, exports) => {
+/***/ ((__unused_webpack_module, exports, __nccwpck_require__) => {
 
 "use strict";
 
@@ -1655,9 +1655,10 @@ exports.severityToSarifLevel = severityToSarifLevel;
 exports.findingFingerprint = findingFingerprint;
 exports.findingRuleId = findingRuleId;
 exports.formatFindingsAsSarif = formatFindingsAsSarif;
+const version_js_1 = __nccwpck_require__(918);
 /** Tool identity — single source of truth for `tool.driver`. */
 const TOOL_NAME_DEFAULT = 'agentsmarket-pipeline-action';
-const TOOL_VERSION_DEFAULT = '0.4.0';
+const TOOL_VERSION_DEFAULT = version_js_1.ACTION_VERSION;
 const TOOL_INFORMATION_URI_DEFAULT = 'https://agentsmarket.world';
 /**
  * Severity → SARIF level mapping. Industry standard per GitHub Code Scanning:
@@ -2077,8 +2078,7 @@ function resolveFallback(rawProvider, rawModel, fallbackOnError, explicitKey, pr
             `Drop the input to disable fallback.`, { cause: e });
     }
     if (normalized === primaryProvider) {
-        throw new Error(`fallback_provider '${normalized}' must differ from primary_provider '${primaryProvider}'. ` +
-            `Drop the input to disable fallback.`);
+        return { provider: null, model: '', fallback_on_error: fallbackOnErrorResolved };
     }
     const key = resolveProviderKey(explicitKey, normalized, primaryProvider, env);
     if (!key) {
@@ -4499,7 +4499,7 @@ exports.ACTION_VERSION = package_json_1.default.version;
 
 /***/ }),
 
-/***/ 86:
+/***/ 411:
 /***/ ((module, __unused_webpack_exports, __nccwpck_require__) => {
 
 "use strict";
@@ -71950,7 +71950,7 @@ async function loadShippedAdapters() {
         Promise.resolve(/* import() */).then(__nccwpck_require__.t.bind(__nccwpck_require__, 455, 19)),
         Promise.resolve(/* import() */).then(__nccwpck_require__.t.bind(__nccwpck_require__, 136, 19)),
     ]);
-    const dir = fileURLToPath(new URL(/* asset import */ __nccwpck_require__(86), __nccwpck_require__.b));
+    const dir = fileURLToPath(new URL(/* asset import */ __nccwpck_require__(411), __nccwpck_require__.b));
     let entries;
     try {
         entries = await readdir(dir);
@@ -71992,7 +71992,7 @@ async function loadShippedSkill(name) {
         Promise.resolve(/* import() */).then(__nccwpck_require__.t.bind(__nccwpck_require__, 455, 19)),
         Promise.resolve(/* import() */).then(__nccwpck_require__.t.bind(__nccwpck_require__, 136, 19)),
     ]);
-    const dir = fileURLToPath(new URL(/* asset import */ __nccwpck_require__(86), __nccwpck_require__.b));
+    const dir = fileURLToPath(new URL(/* asset import */ __nccwpck_require__(411), __nccwpck_require__.b));
     try {
         return await readFile(`${dir}/${name}/SKILL.md`, 'utf8');
     }

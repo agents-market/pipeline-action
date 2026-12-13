@@ -302,10 +302,7 @@ export function resolveFallback(
     );
   }
   if (normalized === primaryProvider) {
-    throw new Error(
-      `fallback_provider '${normalized}' must differ from primary_provider '${primaryProvider}'. ` +
-        `Drop the input to disable fallback.`,
-    );
+    return { provider: null, model: '', fallback_on_error: fallbackOnErrorResolved };
   }
   const key = resolveProviderKey(explicitKey, normalized, primaryProvider, env);
   if (!key) {
