@@ -946,7 +946,7 @@ function resolveServerSlug(explicit, specName) {
 Object.defineProperty(exports, "__esModule", ({ value: true }));
 exports.localRunSelected = localRunSelected;
 exports.buildExecutorDeps = buildExecutorDeps;
-const pipeline_runtime_1 = __nccwpck_require__(179);
+const pipeline_runtime_1 = __nccwpck_require__(62);
 const node_crypto_1 = __nccwpck_require__(598);
 const inputs_js_1 = __nccwpck_require__(601);
 const execution_mode_js_1 = __nccwpck_require__(2);
@@ -1301,7 +1301,7 @@ exports.FallbackProvider = exports.BothProvidersFailedError = exports.DEFAULT_FA
 exports.classifyError = classifyError;
 exports.isRetryableError = isRetryableError;
 exports.createFallbackProvider = createFallbackProvider;
-const pipeline_runtime_1 = __nccwpck_require__(179);
+const pipeline_runtime_1 = __nccwpck_require__(62);
 exports.FALLBACK_ON_ERROR_MODES = [
     'rate_limit',
     'timeout',
@@ -1472,7 +1472,11 @@ class FallbackProvider {
         // parsed value without usage, so calling it directly left the call
         // unpriced and unattributed. The text path shares tryPrimary/tryFallback
         // — counters, per-provider cost, provider_used and the fallback notice.
-        const { text } = await this.generateText(prompt, opts);
+        const jsonPrompt = prompt + pipeline_runtime_1.JSON_ONLY_INSTRUCTION;
+        // `??`, like the providers: an empty system prompt is a prompt the caller
+        // chose, not a missing one.
+        const jsonOpts = { ...opts, system: opts.system ?? pipeline_runtime_1.JSON_SYSTEM_PROMPT };
+        const { text } = await this.generateText(jsonPrompt, jsonOpts);
         return schema.parse((0, pipeline_runtime_1.parseJsonLenient)(text));
     }
     async tryPrimary(prompt, opts) {
@@ -3352,7 +3356,7 @@ exports.ACTION_VERSION = void 0;
 exports.describeRunCost = describeRunCost;
 exports.run = run;
 exports.buildPipelineExpansionEnv = buildPipelineExpansionEnv;
-const pipeline_runtime_1 = __nccwpck_require__(179);
+const pipeline_runtime_1 = __nccwpck_require__(62);
 const streaming_js_1 = __nccwpck_require__(834);
 const inputs_js_1 = __nccwpck_require__(601);
 const source_cache_js_1 = __nccwpck_require__(682);
@@ -4441,7 +4445,7 @@ exports.ACTION_VERSION = package_json_1.default.version;
 
 /***/ }),
 
-/***/ 86:
+/***/ 407:
 /***/ ((module, __unused_webpack_exports, __nccwpck_require__) => {
 
 "use strict";
@@ -5467,7 +5471,7 @@ function checkMemorySyncInterval(ms, option) {
 
 /***/ }),
 
-/***/ 179:
+/***/ 62:
 /***/ ((__unused_webpack___webpack_module__, __webpack_exports__, __nccwpck_require__) => {
 
 "use strict";
@@ -5509,6 +5513,8 @@ __nccwpck_require__.d(__webpack_exports__, {
   IMPROVEMENT_MARGIN: () => (/* reexport */ IMPROVEMENT_MARGIN),
   InMemoryCheckpointStorage: () => (/* reexport */ InMemoryCheckpointStorage),
   InMemoryMemoryStore: () => (/* reexport */ InMemoryMemoryStore),
+  JSON_ONLY_INSTRUCTION: () => (/* reexport */ JSON_ONLY_INSTRUCTION),
+  JSON_SYSTEM_PROMPT: () => (/* reexport */ JSON_SYSTEM_PROMPT),
   LLMProviderRegistry: () => (/* reexport */ LLMProviderRegistry),
   LOOP_SCHEMA_VERSION: () => (/* reexport */ LOOP_SCHEMA_VERSION),
   LoopConfigError: () => (/* reexport */ LoopConfigError),
@@ -5852,6 +5858,20 @@ class MultimodalModelUnsupportedError extends Error {
         this.visionCapableModels = visionCapableModels;
     }
 }
+
+;// CONCATENATED MODULE: ../pipeline-runtime/dist/json-prompt.js
+/**
+ * The words every provider puts around a JSON answer.
+ *
+ * One copy, because the fallback wrapper has to send the same prompt the
+ * provider it stands in for would send. A hand-copied literal in a fifth file
+ * is a prompt that drifts silently the first time somebody rewords one of the
+ * four.
+ */
+/** Appended to the prompt: no fences, no prose. */
+const JSON_ONLY_INSTRUCTION = '\n\nRespond ONLY with valid JSON. No markdown, no prose, no code fences.';
+/** The default system prompt, unless the caller passes one. */
+const JSON_SYSTEM_PROMPT = 'You are a JSON generator. Output only valid JSON, nothing else.';
 
 ;// CONCATENATED MODULE: ../pipeline-runtime/dist/stage-output-refs.js
 /**
@@ -7658,6 +7678,7 @@ function validateMultimodalInput(messages) {
 
 
 
+
 const DEFAULT_BASE_URL = 'https://api.minimax.io/anthropic';
 /**
  * The wall-clock budget of one provider call.
@@ -7770,10 +7791,10 @@ class MiniMaxProvider {
         return { text, usage, ...(data.id ? { responseId: data.id } : {}) };
     }
     async generateJson(prompt, schema, opts = {}) {
-        const jsonPrompt = `${prompt}\n\nRespond ONLY with valid JSON. No markdown, no prose, no code fences.`;
+        const jsonPrompt = prompt + JSON_ONLY_INSTRUCTION;
         const { text } = await this.generateText(jsonPrompt, {
             ...opts,
-            system: opts.system ?? 'You are a JSON generator. Output only valid JSON, nothing else.',
+            system: opts.system ?? JSON_SYSTEM_PROMPT,
         });
         const parsed = parseJsonLenient(text);
         return schema.parse(parsed);
@@ -38890,6 +38911,7 @@ bedrock_a = brand_privateBedrockClient;
 
 
 
+
 const openrouter_DEFAULT_BASE_URL = 'https://openrouter.ai/api/v1';
 class OpenRouterProvider {
     name = 'openrouter';
@@ -38945,10 +38967,10 @@ class OpenRouterProvider {
         return { text, usage, ...(response.id ? { responseId: response.id } : {}) };
     }
     async generateJson(prompt, schema, opts = {}) {
-        const jsonPrompt = `${prompt}\n\nRespond ONLY with valid JSON. No markdown, no prose, no code fences.`;
+        const jsonPrompt = prompt + JSON_ONLY_INSTRUCTION;
         const { text } = await this.generateText(jsonPrompt, {
             ...opts,
-            system: opts.system ?? 'You are a JSON generator. Output only valid JSON, nothing else.',
+            system: opts.system ?? JSON_SYSTEM_PROMPT,
         });
         const parsed = parseJsonLenient(text);
         return schema.parse(parsed);
@@ -39014,6 +39036,7 @@ function openrouter_textFromParts(parts) {
 
 
 
+
 const openai_chat_DEFAULT_BASE_URL = 'https://api.openai.com/v1';
 class OpenAIChatProvider {
     name;
@@ -39064,10 +39087,10 @@ class OpenAIChatProvider {
         return { text, usage, ...(response.id ? { responseId: response.id } : {}) };
     }
     async generateJson(prompt, schema, opts = {}) {
-        const jsonPrompt = `${prompt}\n\nRespond ONLY with valid JSON. No markdown, no prose, no code fences.`;
+        const jsonPrompt = prompt + JSON_ONLY_INSTRUCTION;
         const { text } = await this.generateText(jsonPrompt, {
             ...opts,
-            system: opts.system ?? 'You are a JSON generator. Output only valid JSON, nothing else.',
+            system: opts.system ?? JSON_SYSTEM_PROMPT,
         });
         const parsed = parseJsonLenient(text);
         return schema.parse(parsed);
@@ -63971,6 +63994,7 @@ var Anthropic = /* @__PURE__ */ (() => {
 
 
 
+
 const anthropic_DEFAULT_BASE_URL = 'https://api.anthropic.com';
 class AnthropicProvider {
     name = 'anthropic';
@@ -64018,10 +64042,10 @@ class AnthropicProvider {
         return { text, usage, ...(response.id ? { responseId: response.id } : {}) };
     }
     async generateJson(prompt, schema, opts = {}) {
-        const jsonPrompt = `${prompt}\n\nRespond ONLY with valid JSON. No markdown, no prose, no code fences.`;
+        const jsonPrompt = prompt + JSON_ONLY_INSTRUCTION;
         const { text } = await this.generateText(jsonPrompt, {
             ...opts,
-            system: opts.system ?? 'You are a JSON generator. Output only valid JSON, nothing else.',
+            system: opts.system ?? JSON_SYSTEM_PROMPT,
         });
         const parsed = parseJsonLenient(text);
         return schema.parse(parsed);
@@ -71872,7 +71896,7 @@ async function loadShippedAdapters() {
         Promise.resolve(/* import() */).then(__nccwpck_require__.t.bind(__nccwpck_require__, 455, 19)),
         Promise.resolve(/* import() */).then(__nccwpck_require__.t.bind(__nccwpck_require__, 136, 19)),
     ]);
-    const dir = fileURLToPath(new URL(/* asset import */ __nccwpck_require__(86), __nccwpck_require__.b));
+    const dir = fileURLToPath(new URL(/* asset import */ __nccwpck_require__(407), __nccwpck_require__.b));
     let entries;
     try {
         entries = await readdir(dir);
@@ -71914,7 +71938,7 @@ async function loadShippedSkill(name) {
         Promise.resolve(/* import() */).then(__nccwpck_require__.t.bind(__nccwpck_require__, 455, 19)),
         Promise.resolve(/* import() */).then(__nccwpck_require__.t.bind(__nccwpck_require__, 136, 19)),
     ]);
-    const dir = fileURLToPath(new URL(/* asset import */ __nccwpck_require__(86), __nccwpck_require__.b));
+    const dir = fileURLToPath(new URL(/* asset import */ __nccwpck_require__(407), __nccwpck_require__.b));
     try {
         return await readFile(`${dir}/${name}/SKILL.md`, 'utf8');
     }
@@ -91954,6 +91978,7 @@ async function verifyImprovementReceipt(claim, expected) {
 
 
 
+
 async function runStage(stage, ctx) {
     const vars = [];
     for (const [key, val] of Object.entries(ctx.outputs)) {
@@ -92005,7 +92030,7 @@ async function runPipeline(spec, inputs, opts) {
 /***/ ((module) => {
 
 "use strict";
-module.exports = /*#__PURE__*/JSON.parse('{"name":"@agentsmarket/pipeline-action","version":"0.6.7","description":"GitHub Action that runs an agentsmarket pipeline.yaml inside a step. Streams stage outputs as GH log groups, sets action outputs on success.","license":"MIT","main":"./dist/index.js","repository":{"type":"git","url":"git+https://github.com/agents-market/pipeline-action.git"},"homepage":"https://github.com/agents-market/pipeline-action#readme","files":["dist","src","action.yml","README.md","examples"],"scripts":{"build":"rm -rf dist && ncc build -t src/index.ts -o dist","build:check":"tsc --noEmit","test":"vitest run","lint":"tsc --noEmit","dev":"tsx src/run.ts","typecheck":"tsc --noEmit -p tsconfig.json"},"dependencies":{"@agentsmarket/pipeline-runtime":"workspace:^"},"devDependencies":{"@types/node":"^22.20.7","@vercel/ncc":"^0.45.0","tsx":"^4.23.15","typescript":"^5.6.0","vitest":"^4.1.12"},"engines":{"node":">=20"}}');
+module.exports = /*#__PURE__*/JSON.parse('{"name":"@agentsmarket/pipeline-action","version":"0.6.8","description":"GitHub Action that runs an agentsmarket pipeline.yaml inside a step. Streams stage outputs as GH log groups, sets action outputs on success.","license":"MIT","main":"./dist/index.js","repository":{"type":"git","url":"git+https://github.com/agents-market/pipeline-action.git"},"homepage":"https://github.com/agents-market/pipeline-action#readme","files":["dist","src","action.yml","README.md","examples"],"scripts":{"build":"rm -rf dist && ncc build -t src/index.ts -o dist","build:check":"tsc --noEmit","test":"vitest run","lint":"tsc --noEmit","dev":"tsx src/run.ts","typecheck":"tsc --noEmit -p tsconfig.json"},"dependencies":{"@agentsmarket/pipeline-runtime":"workspace:^"},"devDependencies":{"@types/node":"^22.20.7","@vercel/ncc":"^0.45.0","tsx":"^4.23.15","typescript":"^5.6.0","vitest":"^4.1.12"},"engines":{"node":">=20"}}');
 
 /***/ })
 
