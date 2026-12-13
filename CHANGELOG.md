@@ -1,5 +1,13 @@
 # Changelog — `@agentsmarket/pipeline-action`
 
+## [0.6.9](https://github.com/agents-market/main/compare/pipeline-action-v0.6.8...pipeline-action-v0.6.9) (2026-12-13)
+
+
+### Bug Fixes
+
+* **fallback:** count a stage that names the fallback provider ([#621](https://github.com/agents-market/main/issues/621)) ([920c66e](https://github.com/agents-market/main/commit/920c66ebdd53fa88924c6e8cbe5a46e73572f254))
+* **runtime:** one JSON prompt, not five hand-copied literals ([#620](https://github.com/agents-market/main/issues/620)) ([d0405a5](https://github.com/agents-market/main/commit/d0405a53b7ce07630cd26c42ff440ad97b478f77))
+
 ## [0.6.8](https://github.com/agents-market/main/compare/pipeline-action-v0.6.7...pipeline-action-v0.6.8) (2026-12-13)
 
 
