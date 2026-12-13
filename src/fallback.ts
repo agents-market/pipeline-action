@@ -164,6 +164,13 @@ export interface FallbackProviderOptions {
   hasFallback: boolean;
   fallbackOnError?: FallbackOnErrorMode;
   pricing: MicroUsdcPricer;
+  /**
+   * The fallback provider's own price list. One resolver cannot price both
+   * roles: the primary's knows MiniMax, the fallback's knows OpenAI, and a
+   * single composite built from the primary priced every fallback call at
+   * zero (#625). Defaults to `pricing` so existing callers keep one pricer.
+   */
+  fallbackPricing?: MicroUsdcPricer;
 }
 
 export interface FallbackCallResult {
@@ -207,6 +214,7 @@ export class FallbackProvider implements LLMProvider {
   private readonly primary: LLMProvider;
   private readonly fallback: LLMProvider | null;
   private readonly pricing: MicroUsdcPricer;
+  private readonly fallbackPricing: MicroUsdcPricer;
 
   cost_primary_micro_usdc = 0;
   cost_fallback_micro_usdc = 0;
@@ -233,6 +241,7 @@ export class FallbackProvider implements LLMProvider {
     this.hasFallback = opts.hasFallback && fallback !== null;
     this.fallbackOnError = opts.fallbackOnError ?? DEFAULT_FALLBACK_ON_ERROR;
     this.pricing = opts.pricing;
+    this.fallbackPricing = opts.fallbackPricing ?? opts.pricing;
 
     this.name = primary.name;
 
@@ -385,7 +394,7 @@ export class FallbackProvider implements LLMProvider {
     const modelForCost = this.fallbackModelForCost(opts, fallback);
     try {
       const result = await fallback.generateText(prompt, opts);
-      const micro = await this.pricing.resolveCostMicroUsdc(modelForCost, result.usage);
+      const micro = await this.fallbackPricing.resolveCostMicroUsdc(modelForCost, result.usage);
       this.cost_fallback_micro_usdc += micro;
       this._lastResult = result;
       this._lastProviderUsed = 'fallback';

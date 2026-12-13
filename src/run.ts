@@ -108,10 +108,18 @@ export function describeRunCost(
   fallback: FallbackProvider | null,
   totalMicroUsdc: number,
 ): { providerUsed: string; primaryMicroUsdc: number; fallbackMicroUsdc: number } {
+  if (!fallback) {
+    return { providerUsed: 'primary', primaryMicroUsdc: totalMicroUsdc, fallbackMicroUsdc: 0 };
+  }
+  const primaryMicroUsdc = fallback.cost_primary_micro_usdc;
+  const knownMicroUsdc = primaryMicroUsdc + fallback.cost_fallback_micro_usdc;
+  // The total can exceed the wrapper's sum when a fallback price was unknown
+  // and the runtime's own figure is the floor (#625). The gap is the
+  // fallback's spend, so the two outputs still add up to the total.
   return {
-    providerUsed: fallback?.lastProviderUsed ?? 'primary',
-    primaryMicroUsdc: fallback ? fallback.cost_primary_micro_usdc : totalMicroUsdc,
-    fallbackMicroUsdc: fallback ? fallback.cost_fallback_micro_usdc : 0,
+    providerUsed: fallback.lastProviderUsed ?? 'primary',
+    primaryMicroUsdc,
+    fallbackMicroUsdc: fallback.cost_fallback_micro_usdc + Math.max(0, totalMicroUsdc - knownMicroUsdc),
   };
 }
 
@@ -319,7 +327,8 @@ export async function run(args: {
 
   // v0.4.0 — when fallback fires, the runtime prices against the stage's
   // declared model while actual tokens came from the fallback provider.
-  // Trust the wrapper's accumulators over `result.totalCostMicroUsdc`.
+  // Trust the wrapper's accumulators, except when the fallback's price is
+  // unknown (zero): then the runtime's own figure is the floor.
   // In server mode there is no local provider and no fallback: the marketplace
   // picked the model. Reading the local wrapper would report zeros.
   const fallback = mode.mode === 'server' || !(deps.provider instanceof FallbackProvider)
@@ -328,15 +337,26 @@ export async function run(args: {
   const fallbackActiveMicro = fallback
     ? fallback.cost_primary_micro_usdc + fallback.cost_fallback_micro_usdc
     : 0;
-  const effectiveTotalMicroUsdc =
-    fallback !== null && (fallback.callCount > 0 || fallbackActiveMicro > 0)
-      ? fallbackActiveMicro
-      : result.totalCostMicroUsdc;
+  const wrapperActive =
+    fallback !== null && (fallback.callCount > 0 || fallbackActiveMicro > 0);
+  // A fallback that was called but priced at zero is a price the resolver did
+  // not know, not a free call: keep the runtime's own figure rather than let
+  // the zero erase the spend (#625). A priced fallback is trusted even when
+  // it is cheaper than the runtime's primary-rate estimate.
+  const fallbackUnpriced =
+    fallback !== null &&
+    fallback.fallbackCallCount > 0 &&
+    fallback.cost_fallback_micro_usdc === 0;
+  const effectiveTotalMicroUsdc = !wrapperActive
+    ? result.totalCostMicroUsdc
+    : fallbackUnpriced
+      ? Math.max(fallbackActiveMicro, result.totalCostMicroUsdc)
+      : fallbackActiveMicro;
   const {
     providerUsed,
     primaryMicroUsdc: costPrimaryMicroUsdc,
     fallbackMicroUsdc: costFallbackMicroUsdc,
-  } = describeRunCost(fallback, effectiveTotalMicroUsdc);
+  } = describeRunCost(wrapperActive ? fallback : null, effectiveTotalMicroUsdc);
   const primaryErrorMessage = fallback?.lastPrimaryError?.message ?? '';
 
   // The number is what the run spent — the runtime's own usage, no multiplier.
