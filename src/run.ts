@@ -325,8 +325,12 @@ export async function run(args: {
   const fallbackActiveMicro = fallback
     ? fallback.cost_primary_micro_usdc + fallback.cost_fallback_micro_usdc
     : 0;
+  // fallbackCallCount covers a stage that named the fallback provider: the
+  // wrapper's own primary was never called, and an unknown price is zero —
+  // only the call count says the spend happened (#670).
   const wrapperActive =
-    fallback !== null && (fallback.callCount > 0 || fallbackActiveMicro > 0);
+    fallback !== null &&
+    (fallback.callCount > 0 || fallback.fallbackCallCount > 0 || fallbackActiveMicro > 0);
   // A fallback that was called but priced at zero is a price the resolver did
   // not know, not a free call: keep the runtime's own figure rather than let
   // the zero erase the spend (#625). A priced fallback is trusted even when
