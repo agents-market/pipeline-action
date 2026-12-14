@@ -1,5 +1,12 @@
 # Changelog — `@agentsmarket/pipeline-action`
 
+## [0.6.19](https://github.com/agents-market/main/compare/pipeline-action-v0.6.18...pipeline-action-v0.6.19) (2026-12-14)
+
+
+### Bug Fixes
+
+* **action:** reject injected output keys and tell the fallback story truthfully ([#701](https://github.com/agents-market/main/issues/701)) ([62d70a9](https://github.com/agents-market/main/commit/62d70a9c2fa05b0fde9e13ecc44dca5d11ffa2d7))
+
 ## [0.6.18](https://github.com/agents-market/main/compare/pipeline-action-v0.6.17...pipeline-action-v0.6.18) (2026-12-14)
 
 

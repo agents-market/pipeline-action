@@ -54,6 +54,13 @@ export function error(text: string): void {
 export function writeOutput(name: string, value: string): void {
   const filePath = process.env.GITHUB_OUTPUT;
   if (!filePath) return;
+  // $GITHUB_OUTPUT is line-oriented, so a newline or `=` in the *key* writes
+  // another output. Stage ids come from the spec and reach this key, so the
+  // writer is the boundary: `a\nstatus=failed` forged a real `status` output
+  // (#697).
+  if (/[\r\n=]/.test(name)) {
+    throw new Error(`writeOutput: invalid output name '${JSON.stringify(name)}'`);
+  }
   const raw = String(value ?? '');
   // $GITHUB_OUTPUT is not a workflow-command channel: it holds one key per
   // line, so a value with a newline in it needs the heredoc form — otherwise
