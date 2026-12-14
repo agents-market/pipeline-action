@@ -1616,7 +1616,9 @@ class FallbackProvider {
     modelForCost(opts) {
         if (typeof opts.model === 'string' && opts.model.length > 0)
             return opts.model;
-        return this.primary.simpleModel;
+        // The providers pick complexModel when no model is named and the stage is
+        // complex; pricing simpleModel under-reported every skill call (#675).
+        return opts.complexity === 'complex' ? this.primary.complexModel : this.primary.simpleModel;
     }
     /**
      * The model the fallback provider is asked for, and priced with.
@@ -1629,10 +1631,21 @@ class FallbackProvider {
      */
     modelForFallback(opts, fallback, stageNamedFallback) {
         const asked = typeof opts.model === 'string' && opts.model.length > 0 ? opts.model : undefined;
-        if (asked && fallback.supports(asked)) {
-            return stageNamedFallback ? asked : (this.fallbackModel ?? asked);
+        const gateway = fallback.models.includes('*');
+        // A gateway claims every id, so "supports" is not "serves": an id that is
+        // the primary's is inherited, not chosen (#677). A closed allowlist can
+        // reject the id outright.
+        const inherited = asked !== undefined &&
+            (asked === this.primary.simpleModel || asked === this.primary.complexModel);
+        const requested = asked !== undefined && fallback.supports(asked) ? asked : undefined;
+        if (stageNamedFallback && requested !== undefined && !(gateway && inherited)) {
+            return requested;
         }
-        return this.fallbackModel ?? fallback.simpleModel;
+        if (this.fallbackModel)
+            return this.fallbackModel;
+        if (requested !== undefined && !(gateway && inherited))
+            return requested;
+        return opts.complexity === 'complex' ? fallback.complexModel : fallback.simpleModel;
     }
 }
 exports.FallbackProvider = FallbackProvider;
@@ -2140,9 +2153,9 @@ function resolveFallback(rawProvider, rawModel, fallbackOnError, explicitKey, pr
             `Supported providers: ${exports.SUPPORTED_PROVIDERS.join(', ')}. ` +
             `Drop the input to disable fallback.`, { cause: e });
     }
-    if (normalized === primaryProvider) {
-        return { provider: null, model: '', fallback_on_error: fallbackOnErrorResolved };
-    }
+    // A same-provider fallback is legitimate (gpt-4o -> gpt-4o-mini on the same
+    // key). It used to be dropped without a word, which disabled the manifest's
+    // default `fallback_provider: openai` for every openai-primary run (#676).
     const key = resolveProviderKey(explicitKey, normalized, primaryProvider, env);
     if (!key) {
         return { provider: null, model: '', fallback_on_error: fallbackOnErrorResolved };
@@ -92049,7 +92062,7 @@ async function runPipeline(spec, inputs, opts) {
 /***/ ((module) => {
 
 "use strict";
-module.exports = /*#__PURE__*/JSON.parse('{"name":"@agentsmarket/pipeline-action","version":"0.6.15","description":"GitHub Action that runs an agentsmarket pipeline.yaml inside a step. Streams stage outputs as GH log groups, sets action outputs on success.","license":"MIT","main":"./dist/index.js","repository":{"type":"git","url":"git+https://github.com/agents-market/pipeline-action.git"},"homepage":"https://github.com/agents-market/pipeline-action#readme","files":["dist","src","action.yml","README.md","examples"],"scripts":{"build":"rm -rf dist && ncc build -t src/index.ts -o dist","build:check":"tsc --noEmit","test":"vitest run","lint":"tsc --noEmit","dev":"tsx src/run.ts","typecheck":"tsc --noEmit -p tsconfig.json"},"dependencies":{"@agentsmarket/pipeline-runtime":"workspace:^"},"devDependencies":{"@types/node":"^22.20.7","@vercel/ncc":"^0.45.0","tsx":"^4.23.15","typescript":"^5.6.0","vitest":"^4.1.12"},"engines":{"node":">=20"}}');
+module.exports = /*#__PURE__*/JSON.parse('{"name":"@agentsmarket/pipeline-action","version":"0.6.16","description":"GitHub Action that runs an agentsmarket pipeline.yaml inside a step. Streams stage outputs as GH log groups, sets action outputs on success.","license":"MIT","main":"./dist/index.js","repository":{"type":"git","url":"git+https://github.com/agents-market/pipeline-action.git"},"homepage":"https://github.com/agents-market/pipeline-action#readme","files":["dist","src","action.yml","README.md","examples"],"scripts":{"build":"rm -rf dist && ncc build -t src/index.ts -o dist","build:check":"tsc --noEmit","test":"vitest run","lint":"tsc --noEmit","dev":"tsx src/run.ts","typecheck":"tsc --noEmit -p tsconfig.json"},"dependencies":{"@agentsmarket/pipeline-runtime":"workspace:^"},"devDependencies":{"@types/node":"^22.20.7","@vercel/ncc":"^0.45.0","tsx":"^4.23.15","typescript":"^5.6.0","vitest":"^4.1.12"},"engines":{"node":">=20"}}');
 
 /***/ })
 
