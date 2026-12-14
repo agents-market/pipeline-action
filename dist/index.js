@@ -3320,15 +3320,31 @@ async function postReview(opts) {
         findings,
         failOn: fail_on,
     });
-    const created = await octokit.rest.pulls.createReview({
+    const reviewParams = {
         owner,
         repo,
         pull_number,
         commit_id: commit_sha,
         event: 'COMMENT',
         body,
-        ...(inlineComments.length > 0 ? { comments: inlineComments } : {}),
-    });
+    };
+    let created;
+    try {
+        created = await octokit.rest.pulls.createReview({
+            ...reviewParams,
+            ...(inlineComments.length > 0 ? { comments: inlineComments } : {}),
+        });
+    }
+    catch (err) {
+        // GitHub checks every inline comment's line against the diff and rejects
+        // the WHOLE review with 422 when one is off (the model reported a stale
+        // or out-of-range line). The body carries the summary and every finding,
+        // so fall back to it comment-less instead of publishing nothing (#713).
+        const status = err?.status;
+        if (status !== 422 || inlineComments.length === 0)
+            throw err;
+        created = await octokit.rest.pulls.createReview(reviewParams);
+    }
     return {
         review_id: created.data.id,
         action: 'created',
@@ -3864,7 +3880,12 @@ async function run(args) {
  * (#697, #704).
  */
 function stageOutputKey(stageId) {
-    return `stage_${stageId.replace(/[^A-Za-z0-9_.-]/g, '_')}`;
+    // Percent-escape the characters the runner parses as structure (CR, LF and
+    // the key/value `=`) and `%` itself so the mapping stays injective: 'a/b'
+    // and 'a_b' no longer collapse into one key and overwrite each other
+    // (#704, #714). Safe ids pass through unchanged.
+    const escaped = stageId.replace(/[%=\r\n]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase().padStart(2, '0')}`);
+    return `stage_${escaped}`;
 }
 /**
  * Env a pipeline spec may read through `${VAR}`.
@@ -4507,7 +4528,7 @@ exports.ACTION_VERSION = package_json_1.default.version;
 
 /***/ }),
 
-/***/ 86:
+/***/ 411:
 /***/ ((module, __unused_webpack_exports, __nccwpck_require__) => {
 
 "use strict";
@@ -71958,7 +71979,7 @@ async function loadShippedAdapters() {
         Promise.resolve(/* import() */).then(__nccwpck_require__.t.bind(__nccwpck_require__, 455, 19)),
         Promise.resolve(/* import() */).then(__nccwpck_require__.t.bind(__nccwpck_require__, 136, 19)),
     ]);
-    const dir = fileURLToPath(new URL(/* asset import */ __nccwpck_require__(86), __nccwpck_require__.b));
+    const dir = fileURLToPath(new URL(/* asset import */ __nccwpck_require__(411), __nccwpck_require__.b));
     let entries;
     try {
         entries = await readdir(dir);
@@ -72000,7 +72021,7 @@ async function loadShippedSkill(name) {
         Promise.resolve(/* import() */).then(__nccwpck_require__.t.bind(__nccwpck_require__, 455, 19)),
         Promise.resolve(/* import() */).then(__nccwpck_require__.t.bind(__nccwpck_require__, 136, 19)),
     ]);
-    const dir = fileURLToPath(new URL(/* asset import */ __nccwpck_require__(86), __nccwpck_require__.b));
+    const dir = fileURLToPath(new URL(/* asset import */ __nccwpck_require__(411), __nccwpck_require__.b));
     try {
         return await readFile(`${dir}/${name}/SKILL.md`, 'utf8');
     }
@@ -92299,8 +92320,10 @@ Object.defineProperty(exports, "__esModule", ({ value: true }));
 exports.actionName = exports.findingKey = exports.countBySeverity = exports.renderInlineCommentBody = exports.renderReviewBody = exports.buildInlineComments = exports.parseEmbeddedFindings = exports.findExistingReview = exports.diffFindings = exports.buildSessionMarker = exports.parseSessionMarker = exports.postReview = void 0;
 const inputs_js_1 = __nccwpck_require__(601);
 const pipeline_source_js_1 = __nccwpck_require__(862);
+const execution_mode_js_1 = __nccwpck_require__(2);
 const executor_deps_js_1 = __nccwpck_require__(920);
 const run_js_1 = __nccwpck_require__(795);
+const streaming_js_1 = __nccwpck_require__(834);
 // ncc tree-shakes unused exports; re-export postReview() so consumers
 // importing from `dist/index.js` keep the dedup helper alive.
 var post_review_js_1 = __nccwpck_require__(207);
@@ -92322,6 +92345,19 @@ async function main() {
         inputs = (0, inputs_js_1.readInputs)();
         const params = await (0, pipeline_source_js_1.resolvePipelineSource)(inputs);
         params.inputs = inputs;
+        // Decide who pays before buildExecutorDeps picks a provider: with neither
+        // credential the provider pick used to throw first and the catch below
+        // reported a generic crash naming only provider keys, hiding the
+        // marketplace route (#712).
+        const mode = (0, execution_mode_js_1.decideExecutionMode)({
+            marketplaceKey: inputs.agent_key,
+            providerKey: (0, inputs_js_1.resolveApiKeyForProvider)(inputs.api_key, inputs.primary_provider),
+            mock: inputs.mock,
+        });
+        if (mode.mode === null) {
+            (0, streaming_js_1.error)(`✗ ${mode.error}`);
+            process.exit(1);
+        }
         const deps = await (0, executor_deps_js_1.buildExecutorDeps)(params);
         const exitCode = await (0, run_js_1.run)({ params, deps });
         process.exit(exitCode);

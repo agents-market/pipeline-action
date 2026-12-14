@@ -482,7 +482,15 @@ export async function run(args: {
  * (#697, #704).
  */
 function stageOutputKey(stageId: string): string {
-  return `stage_${stageId.replace(/[^A-Za-z0-9_.-]/g, '_')}`;
+  // Percent-escape the characters the runner parses as structure (CR, LF and
+  // the key/value `=`) and `%` itself so the mapping stays injective: 'a/b'
+  // and 'a_b' no longer collapse into one key and overwrite each other
+  // (#704, #714). Safe ids pass through unchanged.
+  const escaped = stageId.replace(
+    /[%=\r\n]/g,
+    (c) => `%${c.charCodeAt(0).toString(16).toUpperCase().padStart(2, '0')}`,
+  );
+  return `stage_${escaped}`;
 }
 
 /**
