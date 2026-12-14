@@ -1,5 +1,12 @@
 # Changelog — `@agentsmarket/pipeline-action`
 
+## [0.6.15](https://github.com/agents-market/main/compare/pipeline-action-v0.6.14...pipeline-action-v0.6.15) (2026-12-14)
+
+
+### Bug Fixes
+
+* **action:** use the fallback model on gateways and count fallback-only runs ([#671](https://github.com/agents-market/main/issues/671)) ([cebaf11](https://github.com/agents-market/main/commit/cebaf11879c957bfb1028b8f265613f8c8e66f72))
+
 ## [0.6.14](https://github.com/agents-market/main/compare/pipeline-action-v0.6.13...pipeline-action-v0.6.14) (2026-12-14)
 
 

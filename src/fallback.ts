@@ -400,7 +400,8 @@ export class FallbackProvider implements LLMProvider {
     primaryError?: Error,
   ): Promise<FallbackCallResult> {
     this.fallbackCallCount += 1;
-    const model = this.modelForFallback(opts, fallback);
+    // No primary error means the stage itself named the fallback provider.
+    const model = this.modelForFallback(opts, fallback, primaryError === undefined);
     try {
       const result = await fallback.generateText(prompt, { ...opts, model });
       const micro = await this.fallbackPricing.resolveCostMicroUsdc(model, result.usage);
@@ -429,14 +430,24 @@ export class FallbackProvider implements LLMProvider {
     return this.primary.simpleModel;
   }
 
-  /** The model the fallback provider is asked for, and priced with. */
-  private modelForFallback(opts: GenerateOptions, fallback: LLMProvider): string {
-    if (
-      typeof opts.model === 'string' &&
-      opts.model.length > 0 &&
-      fallback.supports(opts.model)
-    ) {
-      return opts.model;
+  /**
+   * The model the fallback provider is asked for, and priced with.
+   *
+   * An automatic retry runs the configured fallback model even when the
+   * fallback provider claims the stage's model: gateway providers (`*`)
+   * claim every id, then 404 on the primary's bare model (#669). A stage
+   * that names the fallback provider keeps its own model when the provider
+   * serves it.
+   */
+  private modelForFallback(
+    opts: GenerateOptions,
+    fallback: LLMProvider,
+    stageNamedFallback: boolean,
+  ): string {
+    const asked =
+      typeof opts.model === 'string' && opts.model.length > 0 ? opts.model : undefined;
+    if (asked && fallback.supports(asked)) {
+      return stageNamedFallback ? asked : (this.fallbackModel ?? asked);
     }
     return this.fallbackModel ?? fallback.simpleModel;
   }

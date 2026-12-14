@@ -355,9 +355,9 @@ export async function buildExecutorDeps(params: ActionParams): Promise<StageExec
           buildRuntimePricing(fallbackName, fallbackKey),
           fallbackName,
         ),
-        // The model is validated above and has to reach the request: the
-        // stage asked for the primary's model, which the fallback provider
-        // does not serve (#661).
+        // The validated model is what an automatic retry sends; the stage's
+        // model is the primary's and can 404 on a gateway that claims every
+        // id (#661, #669). A stage naming the fallback keeps its own model.
         fallbackModel,
       });
     }
