@@ -172,6 +172,14 @@ export interface FallbackProviderOptions {
    */
   fallbackPricing?: MicroUsdcPricer;
   /**
+   * The configured `primary_model`. The model resolver hands it to every
+   * stage as the agent default, so this — not the provider's class constants —
+   * is the id a stage inherited. A custom `primary_model` ('gpt-4o',
+   * 'MiniMax-M1') used to look stage-chosen, so a gateway fallback was sent
+   * that bare id and 404ed (#682).
+   */
+  primaryModel?: string;
+  /**
    * The model the fallback provider runs when the caller's model is not one
    * the fallback supports. Without it the wrapper sent the stage's model
    * (the primary's id) to the fallback, so the configured fallback_model
@@ -223,6 +231,7 @@ export class FallbackProvider implements LLMProvider {
   private readonly pricing: MicroUsdcPricer;
   private readonly fallbackPricing: MicroUsdcPricer;
   private readonly fallbackModel: string | undefined;
+  private readonly primaryModel: string | undefined;
 
   cost_primary_micro_usdc = 0;
   cost_fallback_micro_usdc = 0;
@@ -251,6 +260,7 @@ export class FallbackProvider implements LLMProvider {
     this.pricing = opts.pricing;
     this.fallbackPricing = opts.fallbackPricing ?? opts.pricing;
     this.fallbackModel = opts.fallbackModel || undefined;
+    this.primaryModel = opts.primaryModel || undefined;
 
     this.name = primary.name;
 
@@ -262,7 +272,7 @@ export class FallbackProvider implements LLMProvider {
         merged.push(m);
       }
     }
-    if (fallback) {
+    if (fallback && fallback.name !== primary.name) {
       for (const m of fallback.models) {
         if (!seen.has(m)) {
           seen.add(m);
@@ -278,7 +288,18 @@ export class FallbackProvider implements LLMProvider {
 
   supports(model: string): boolean {
     if (this.primary.supports(model)) return true;
-    if (this.fallback && this.fallback.supports(model)) return true;
+    // A same-provider fallback shares the wrapper's registry entry, so a
+    // model only it serves cannot be routed anywhere: claiming support would
+    // pass the resolver and then call the primary with a model it does not
+    // serve (#683). Same-class providers have the same list, so this is a
+    // no-op unless a caller hand-built the wrapper.
+    if (
+      this.fallback &&
+      this.fallback.name !== this.primary.name &&
+      this.fallback.supports(model)
+    ) {
+      return true;
+    }
     return false;
   }
 
@@ -450,11 +471,14 @@ export class FallbackProvider implements LLMProvider {
       typeof opts.model === 'string' && opts.model.length > 0 ? opts.model : undefined;
     const gateway = fallback.models.includes('*');
     // A gateway claims every id, so "supports" is not "serves": an id that is
-    // the primary's is inherited, not chosen (#677). A closed allowlist can
-    // reject the id outright.
+    // the primary's is inherited, not chosen (#677). The configured
+    // `primary_model` is what the resolver hands a stage, so it is the id to
+    // compare; the class constants cover direct wrapper callers (#682).
     const inherited =
       asked !== undefined &&
-      (asked === this.primary.simpleModel || asked === this.primary.complexModel);
+      (asked === this.primaryModel ||
+        asked === this.primary.simpleModel ||
+        asked === this.primary.complexModel);
     const requested = asked !== undefined && fallback.supports(asked) ? asked : undefined;
     if (stageNamedFallback && requested !== undefined && !(gateway && inherited)) {
       return requested;

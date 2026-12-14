@@ -359,6 +359,9 @@ export async function buildExecutorDeps(params: ActionParams): Promise<StageExec
         // model is the primary's and can 404 on a gateway that claims every
         // id (#661, #669). A stage naming the fallback keeps its own model.
         fallbackModel,
+        // The resolver's agent default: the id a stage without `model:` gets,
+        // which is what "inherited" has to recognise (#682).
+        primaryModel,
       });
     }
   }
@@ -369,7 +372,9 @@ export async function buildExecutorDeps(params: ActionParams): Promise<StageExec
   // provider ('provider: ${input.provider}' = openai) has to find it. The
   // fallback entry is the wrapper's view, not the raw provider — a raw one
   // would spend tokens the wrapper never sees, and the per-provider cost
-  // outputs would stop adding up to the run's total (#603, #617).
+  // outputs would stop adding up to the run's total (#603, #617). A
+  // same-provider fallback has no distinct name to register: it is a retry
+  // only, and the wrapper does not claim its models (#683).
   const fallbackView = provider instanceof FallbackProvider ? provider.fallbackView : null;
   const registry = new LLMProviderRegistry([
     provider,
