@@ -1,5 +1,12 @@
 # Changelog — `@agentsmarket/pipeline-action`
 
+## [0.6.17](https://github.com/agents-market/main/compare/pipeline-action-v0.6.16...pipeline-action-v0.6.17) (2026-12-14)
+
+
+### Bug Fixes
+
+* **action:** inherit the configured primary model and require a useful same-provider fallback ([#685](https://github.com/agents-market/main/issues/685)) ([b0fa492](https://github.com/agents-market/main/commit/b0fa4923c014150a23e5e21e580ae0403a6bd268))
+
 ## [0.6.16](https://github.com/agents-market/main/compare/pipeline-action-v0.6.15...pipeline-action-v0.6.16) (2026-12-14)
 
 

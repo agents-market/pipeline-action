@@ -288,6 +288,7 @@ export function resolveFallback(
   fallbackOnError: FallbackOnErrorMode | string | null | undefined,
   explicitKey: string | null,
   primaryProvider: ProviderName,
+  primaryModel: string,
   env: NodeJS.ProcessEnv = process.env,
 ): {
   provider: ProviderName | null;
@@ -315,17 +316,25 @@ export function resolveFallback(
       { cause: e },
     );
   }
-  // A same-provider fallback is legitimate (gpt-4o -> gpt-4o-mini on the same
-  // key). It used to be dropped without a word, which disabled the manifest's
-  // default `fallback_provider: openai` for every openai-primary run (#676).
+  // A same-provider retry shares the key and its 429 quota, so it only helps
+  // when it changes the model. The manifest's default `fallback_provider:
+  // openai` lands here on an openai-primary run; with no explicit other model
+  // it would retry the primary's own model on the same account and turn one
+  // clear error into "both providers failed" (#684). An explicit
+  // `fallback_model` that differs is a real option (#676).
+  const requested = (rawModel ?? '').trim();
+  if (normalized === primaryProvider) {
+    if (requested === '' || requested === primaryModel.trim()) {
+      return { provider: null, model: '', fallback_on_error: fallbackOnErrorResolved };
+    }
+  }
   const key = resolveProviderKey(explicitKey, normalized, primaryProvider, env);
   if (!key) {
     return { provider: null, model: '', fallback_on_error: fallbackOnErrorResolved };
   }
-  const model = (rawModel ?? '').trim();
   return {
     provider: normalized,
-    model: model.length > 0 ? model : DEFAULT_FALLBACK_MODELS[normalized],
+    model: requested.length > 0 ? requested : DEFAULT_FALLBACK_MODELS[normalized],
     fallback_on_error: fallbackOnErrorResolved,
   };
 }
@@ -374,6 +383,7 @@ export function readInputs(env: NodeJS.ProcessEnv = process.env): ActionInputs {
     env.INPUT_FALLBACK_ON_ERROR,
     readEnvString('INPUT_API_KEY', null, env),
     primaryProvider,
+    primaryModel,
     env,
   );
 

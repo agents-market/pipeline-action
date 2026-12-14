@@ -66,7 +66,7 @@ inputs:
     description: "v0.4.0+ — Override for the primary model. Defaults to the `model` input when unset."
     required: false
   fallback_provider:
-    description: "v0.4.0+ — Secondary provider that catches transient primary failures (429 rate-limit, 408/timeout, 5xx server error). One of `minimax | openai | anthropic`. Default `openai`, but when the matching API key is unset the fallback is silently disabled so v0.3.x consumers see no behaviour change."
+    description: "v0.4.0+ — Secondary provider that catches transient primary failures (429 rate-limit, 408/timeout, 5xx server error). One of `minimax | openai | anthropic`. Default `openai`, but when the matching API key is unset the fallback is silently disabled so v0.3.x consumers see no behaviour change. A fallback on the primary's own provider is ignored unless `fallback_model` names a different model."
     required: false
     default: 'openai'
   fallback_model:
