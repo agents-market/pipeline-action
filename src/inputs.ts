@@ -315,9 +315,9 @@ export function resolveFallback(
       { cause: e },
     );
   }
-  if (normalized === primaryProvider) {
-    return { provider: null, model: '', fallback_on_error: fallbackOnErrorResolved };
-  }
+  // A same-provider fallback is legitimate (gpt-4o -> gpt-4o-mini on the same
+  // key). It used to be dropped without a word, which disabled the manifest's
+  // default `fallback_provider: openai` for every openai-primary run (#676).
   const key = resolveProviderKey(explicitKey, normalized, primaryProvider, env);
   if (!key) {
     return { provider: null, model: '', fallback_on_error: fallbackOnErrorResolved };

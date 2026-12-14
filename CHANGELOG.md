@@ -1,5 +1,12 @@
 # Changelog — `@agentsmarket/pipeline-action`
 
+## [0.6.16](https://github.com/agents-market/main/compare/pipeline-action-v0.6.15...pipeline-action-v0.6.16) (2026-12-14)
+
+
+### Bug Fixes
+
+* **action:** price the complex model and keep a same-provider fallback ([#678](https://github.com/agents-market/main/issues/678)) ([c525807](https://github.com/agents-market/main/commit/c5258073b53abf7fa9dc7bb3dc28c548a0cf284f))
+
 ## [0.6.15](https://github.com/agents-market/main/compare/pipeline-action-v0.6.14...pipeline-action-v0.6.15) (2026-12-14)
 
 

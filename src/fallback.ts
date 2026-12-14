@@ -427,7 +427,9 @@ export class FallbackProvider implements LLMProvider {
 
   private modelForCost(opts: GenerateOptions): string {
     if (typeof opts.model === 'string' && opts.model.length > 0) return opts.model;
-    return this.primary.simpleModel;
+    // The providers pick complexModel when no model is named and the stage is
+    // complex; pricing simpleModel under-reported every skill call (#675).
+    return opts.complexity === 'complex' ? this.primary.complexModel : this.primary.simpleModel;
   }
 
   /**
@@ -446,10 +448,20 @@ export class FallbackProvider implements LLMProvider {
   ): string {
     const asked =
       typeof opts.model === 'string' && opts.model.length > 0 ? opts.model : undefined;
-    if (asked && fallback.supports(asked)) {
-      return stageNamedFallback ? asked : (this.fallbackModel ?? asked);
+    const gateway = fallback.models.includes('*');
+    // A gateway claims every id, so "supports" is not "serves": an id that is
+    // the primary's is inherited, not chosen (#677). A closed allowlist can
+    // reject the id outright.
+    const inherited =
+      asked !== undefined &&
+      (asked === this.primary.simpleModel || asked === this.primary.complexModel);
+    const requested = asked !== undefined && fallback.supports(asked) ? asked : undefined;
+    if (stageNamedFallback && requested !== undefined && !(gateway && inherited)) {
+      return requested;
     }
-    return this.fallbackModel ?? fallback.simpleModel;
+    if (this.fallbackModel) return this.fallbackModel;
+    if (requested !== undefined && !(gateway && inherited)) return requested;
+    return opts.complexity === 'complex' ? fallback.complexModel : fallback.simpleModel;
   }
 }
 
