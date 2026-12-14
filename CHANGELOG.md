@@ -1,5 +1,12 @@
 # Changelog — `@agentsmarket/pipeline-action`
 
+## [0.6.20](https://github.com/agents-market/main/compare/pipeline-action-v0.6.19...pipeline-action-v0.6.20) (2026-12-14)
+
+
+### Bug Fixes
+
+* **action:** sanitize stage output keys, keep real finding paths, filter more credential names ([#709](https://github.com/agents-market/main/issues/709)) ([27ca024](https://github.com/agents-market/main/commit/27ca024533817423680eaaf87d0643b540c94b44))
+
 ## [0.6.19](https://github.com/agents-market/main/compare/pipeline-action-v0.6.18...pipeline-action-v0.6.19) (2026-12-14)
 
 

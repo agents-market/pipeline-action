@@ -243,9 +243,10 @@ export async function run(args: {
       // The local path emits these from the stage hook. Server runs have no hook,
       // and a consumer reading `stage_<id>_output` would silently get nothing.
       for (const stage of run.stageTimings) {
-        writeOutput(`stage_${stage.id}_ms`, String(stage.ms));
+        const key = stageOutputKey(stage.id);
+        writeOutput(`${key}_ms`, String(stage.ms));
         if (run.outputs[stage.id] !== undefined) {
-          writeOutput(`stage_${stage.id}_output`, String(run.outputs[stage.id]));
+          writeOutput(`${key}_output`, String(run.outputs[stage.id]));
         }
         notice(`✓ stage ${stage.id} completed in ${stage.ms}ms`);
       }
@@ -297,8 +298,9 @@ export async function run(args: {
           });
         },
         onStageComplete: (stageId: string, ms: number, output: string) => {
-          writeOutput(`stage_${stageId}_ms`, String(ms));
-          writeOutput(`stage_${stageId}_output`, output);
+          const key = stageOutputKey(stageId);
+          writeOutput(`${key}_ms`, String(ms));
+          writeOutput(`${key}_output`, output);
           notice(`✓ stage ${stageId} completed in ${ms}ms (${output.length} chars)`);
         },
       },
@@ -471,6 +473,19 @@ export async function run(args: {
 }
 
 /**
+ * The `$GITHUB_OUTPUT` key a stage id becomes.
+ *
+ * A stage id is spec text, so it can hold a newline (forging another output)
+ * or `=` (which the runner reads as the key/value separator). Sanitizing is
+ * the only safe move here: throwing inside the stage hook or the server loop
+ * would fail an already-completed — and possibly already-billed — run
+ * (#697, #704).
+ */
+function stageOutputKey(stageId: string): string {
+  return `stage_${stageId.replace(/[^A-Za-z0-9_.-]/g, '_')}`;
+}
+
+/**
  * Env a pipeline spec may read through `${VAR}`.
  *
  * The expanded text is sent to the model, written to `$GITHUB_OUTPUT` as
@@ -481,11 +496,16 @@ export async function run(args: {
  * the runner env are dropped: a spec that asks for one fails with
  * MISSING_ENV_VAR instead of leaking it.
  *
+ * The name filter is a filter, not a proof: a credential under a name no
+ * keyword covers would pass (#706). Specs should read AGENTSMARKET_* and
+ * never pass secrets through the expansion.
+ *
  * `INPUT_*` is dropped as a whole because webhook_url is a credential that
  * matches no keyword in SECRET_ENV_NAME — notifier.ts documents the Slack /
  * Discord URL as its only auth. Specs read AGENTSMARKET_* instead.
  */
-const SECRET_ENV_NAME = /(^|_)(KEY|TOKEN|SECRET|PASSWORD|PASSWD|CREDENTIALS?|URL|CERT)($|_)/i;
+const SECRET_ENV_NAME =
+  /(^|_)(KEY|TOKEN|SECRET|PASSWORD|PASSWD|CREDENTIALS?|URL|CERT|WEBHOOK|HOOK|PAT|AUTH|SESSION)($|_)/i;
 
 export function buildPipelineExpansionEnv(
   inputs: import('./inputs.js').ActionInputs,

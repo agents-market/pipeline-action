@@ -2681,11 +2681,11 @@ function readSeverityThresholdFromEnv(env = process.env) {
  * Unknown / malformed inputs are skipped silently — never thrown. We want
  * summary rendering to keep working even when a stage misbehaves.
  *
- * Findings that lacked `file` metadata (so `normalizeFinding` defaulted
- * to `stageId`) are dropped here so they never reach downstream steps
- * with a bogus path. The drop count is observable via
- * `formatFindingsWithStats`; this function preserves its old signature
- * for back-compat with v0.3.x callers and existing tests.
+ * Findings that lacked `file` metadata carry an empty `file` and are
+ * dropped here so they never reach downstream steps with a bogus path.
+ * The drop count is observable via `formatFindingsWithStats`; this
+ * function preserves its old signature for back-compat with v0.3.x
+ * callers and existing tests.
  */
 function formatFindings(rawOutput) {
     return formatFindingsWithStats(rawOutput).findings;
@@ -2713,12 +2713,13 @@ function formatFindingsWithStats(rawOutput) {
             continue;
         const stageFindings = parseStageOutput(value, stageId);
         for (const f of stageFindings) {
-            // `stageId` is the fallback `parseStageOutput` uses when the finding
-            // names no file. It is not a repository path: the inline-comment API
-            // rejects it with 422, and SARIF would anchor an alert to a file that
-            // does not exist (#642). Line-level findings are dropped; file-level
-            // ones keep their place in the summary with no path at all.
-            if (f.file === stageId) {
+            // A finding with no file carries an empty string, never the stage id:
+            // a real path that happens to equal the stage id ('index.ts') must not
+            // be mistaken for missing metadata (#705). It is not a repository path:
+            // the inline-comment API rejects it with 422, and SARIF would anchor an
+            // alert to a file that does not exist (#642). Line-level findings are
+            // dropped; file-level ones keep their place in the summary with no path.
+            if (f.file === '') {
                 if (f.line !== undefined) {
                     stats.no_file += 1;
                     continue;
@@ -2774,7 +2775,7 @@ function parseStringStageOutput(raw, stageId) {
         // not JSON — fall through to regex
     }
     // 2) Regex fallback — best-effort, documented as lossy.
-    return extractFromText(trimmed, stageId);
+    return extractFromText(trimmed);
 }
 /**
  * Regex fallback for plain-text outputs (rare in our wedges, but the
@@ -2788,7 +2789,7 @@ function parseStringStageOutput(raw, stageId) {
  * Confidence is fixed at 0.5 for regex hits (lower than a structured parse
  * so the dedupe keeps the structured version when both exist).
  */
-function extractFromText(text, stageId) {
+function extractFromText(text) {
     const findings = [];
     const lines = text.split(/\r?\n/);
     const sevRe = /\b(critical|high|medium|low)\b/i;
@@ -2809,7 +2810,7 @@ function extractFromText(text, stageId) {
         const cwe = cweMatch?.[0];
         findings.push({
             severity: sevRaw,
-            file: file.length > 0 ? file : stageId,
+            file,
             ...(Number.isFinite(lineNum) ? { line: lineNum } : {}),
             message: line.trim().slice(0, 500),
             ...(cwe !== undefined ? { cwe } : {}),
@@ -2822,6 +2823,11 @@ function extractFromText(text, stageId) {
  * Normalize a raw object into a `ReviewFinding`. Returns `null` when the
  * input lacks the required `message`/`description` field — we cannot emit
  * a finding with no description (every consumer expects a string).
+ *
+ * A missing file becomes `''`, not the stage id: the two used to be
+ * indistinguishable, so a real file named like the stage ('index.ts') was
+ * dropped as metadata-less (#705). `stageId` stays in the signature for
+ * callers and tests that pass it positionally.
  */
 function normalizeFinding(raw, stageId) {
     if (raw === null || raw === undefined)
@@ -2841,7 +2847,7 @@ function normalizeFinding(raw, stageId) {
     const file = stringOr(obj['file']) ??
         stringOr(obj['path']) ??
         stringOr(obj['location']) ??
-        stageId;
+        '';
     const lineRaw = obj['line'] ?? obj['line_number'] ?? obj['lineNumber'];
     let line;
     if (typeof lineRaw === 'number' && Number.isFinite(lineRaw) && lineRaw > 0) {
@@ -3637,9 +3643,10 @@ async function run(args) {
             // The local path emits these from the stage hook. Server runs have no hook,
             // and a consumer reading `stage_<id>_output` would silently get nothing.
             for (const stage of run.stageTimings) {
-                (0, streaming_js_1.writeOutput)(`stage_${stage.id}_ms`, String(stage.ms));
+                const key = stageOutputKey(stage.id);
+                (0, streaming_js_1.writeOutput)(`${key}_ms`, String(stage.ms));
                 if (run.outputs[stage.id] !== undefined) {
-                    (0, streaming_js_1.writeOutput)(`stage_${stage.id}_output`, String(run.outputs[stage.id]));
+                    (0, streaming_js_1.writeOutput)(`${key}_output`, String(run.outputs[stage.id]));
                 }
                 (0, streaming_js_1.notice)(`✓ stage ${stage.id} completed in ${stage.ms}ms`);
             }
@@ -3693,8 +3700,9 @@ async function run(args) {
                         });
                     },
                     onStageComplete: (stageId, ms, output) => {
-                        (0, streaming_js_1.writeOutput)(`stage_${stageId}_ms`, String(ms));
-                        (0, streaming_js_1.writeOutput)(`stage_${stageId}_output`, output);
+                        const key = stageOutputKey(stageId);
+                        (0, streaming_js_1.writeOutput)(`${key}_ms`, String(ms));
+                        (0, streaming_js_1.writeOutput)(`${key}_output`, output);
                         (0, streaming_js_1.notice)(`✓ stage ${stageId} completed in ${ms}ms (${output.length} chars)`);
                     },
                 },
@@ -3847,6 +3855,18 @@ async function run(args) {
     return 0;
 }
 /**
+ * The `$GITHUB_OUTPUT` key a stage id becomes.
+ *
+ * A stage id is spec text, so it can hold a newline (forging another output)
+ * or `=` (which the runner reads as the key/value separator). Sanitizing is
+ * the only safe move here: throwing inside the stage hook or the server loop
+ * would fail an already-completed — and possibly already-billed — run
+ * (#697, #704).
+ */
+function stageOutputKey(stageId) {
+    return `stage_${stageId.replace(/[^A-Za-z0-9_.-]/g, '_')}`;
+}
+/**
  * Env a pipeline spec may read through `${VAR}`.
  *
  * The expanded text is sent to the model, written to `$GITHUB_OUTPUT` as
@@ -3857,11 +3877,15 @@ async function run(args) {
  * the runner env are dropped: a spec that asks for one fails with
  * MISSING_ENV_VAR instead of leaking it.
  *
+ * The name filter is a filter, not a proof: a credential under a name no
+ * keyword covers would pass (#706). Specs should read AGENTSMARKET_* and
+ * never pass secrets through the expansion.
+ *
  * `INPUT_*` is dropped as a whole because webhook_url is a credential that
  * matches no keyword in SECRET_ENV_NAME — notifier.ts documents the Slack /
  * Discord URL as its only auth. Specs read AGENTSMARKET_* instead.
  */
-const SECRET_ENV_NAME = /(^|_)(KEY|TOKEN|SECRET|PASSWORD|PASSWD|CREDENTIALS?|URL|CERT)($|_)/i;
+const SECRET_ENV_NAME = /(^|_)(KEY|TOKEN|SECRET|PASSWORD|PASSWD|CREDENTIALS?|URL|CERT|WEBHOOK|HOOK|PAT|AUTH|SESSION)($|_)/i;
 function buildPipelineExpansionEnv(inputs, baseEnv = process.env) {
     const env = {};
     for (const [name, value] of Object.entries(baseEnv)) {
@@ -4483,7 +4507,7 @@ exports.ACTION_VERSION = package_json_1.default.version;
 
 /***/ }),
 
-/***/ 407:
+/***/ 86:
 /***/ ((module, __unused_webpack_exports, __nccwpck_require__) => {
 
 "use strict";
@@ -71934,7 +71958,7 @@ async function loadShippedAdapters() {
         Promise.resolve(/* import() */).then(__nccwpck_require__.t.bind(__nccwpck_require__, 455, 19)),
         Promise.resolve(/* import() */).then(__nccwpck_require__.t.bind(__nccwpck_require__, 136, 19)),
     ]);
-    const dir = fileURLToPath(new URL(/* asset import */ __nccwpck_require__(407), __nccwpck_require__.b));
+    const dir = fileURLToPath(new URL(/* asset import */ __nccwpck_require__(86), __nccwpck_require__.b));
     let entries;
     try {
         entries = await readdir(dir);
@@ -71976,7 +72000,7 @@ async function loadShippedSkill(name) {
         Promise.resolve(/* import() */).then(__nccwpck_require__.t.bind(__nccwpck_require__, 455, 19)),
         Promise.resolve(/* import() */).then(__nccwpck_require__.t.bind(__nccwpck_require__, 136, 19)),
     ]);
-    const dir = fileURLToPath(new URL(/* asset import */ __nccwpck_require__(407), __nccwpck_require__.b));
+    const dir = fileURLToPath(new URL(/* asset import */ __nccwpck_require__(86), __nccwpck_require__.b));
     try {
         return await readFile(`${dir}/${name}/SKILL.md`, 'utf8');
     }
@@ -92082,7 +92106,7 @@ async function runPipeline(spec, inputs, opts) {
 /***/ ((module) => {
 
 "use strict";
-module.exports = /*#__PURE__*/JSON.parse('{"name":"@agentsmarket/pipeline-action","version":"0.6.19","description":"GitHub Action that runs an agentsmarket pipeline.yaml inside a step. Streams stage outputs as GH log groups, sets action outputs on success.","license":"MIT","main":"./dist/index.js","repository":{"type":"git","url":"git+https://github.com/agents-market/pipeline-action.git"},"homepage":"https://github.com/agents-market/pipeline-action#readme","files":["dist","src","action.yml","README.md","examples"],"scripts":{"build":"rm -rf dist && ncc build -t src/index.ts -o dist","build:check":"tsc --noEmit","test":"vitest run","lint":"tsc --noEmit","dev":"tsx src/run.ts","typecheck":"tsc --noEmit -p tsconfig.json"},"dependencies":{"@agentsmarket/pipeline-runtime":"workspace:^"},"devDependencies":{"@types/node":"^22.20.7","@vercel/ncc":"^0.45.0","tsx":"^4.23.15","typescript":"^5.6.0","vitest":"^4.1.12"},"engines":{"node":">=20"}}');
+module.exports = /*#__PURE__*/JSON.parse('{"name":"@agentsmarket/pipeline-action","version":"0.6.20","description":"GitHub Action that runs an agentsmarket pipeline.yaml inside a step. Streams stage outputs as GH log groups, sets action outputs on success.","license":"MIT","main":"./dist/index.js","repository":{"type":"git","url":"git+https://github.com/agents-market/pipeline-action.git"},"homepage":"https://github.com/agents-market/pipeline-action#readme","files":["dist","src","action.yml","README.md","examples"],"scripts":{"build":"rm -rf dist && ncc build -t src/index.ts -o dist","build:check":"tsc --noEmit","test":"vitest run","lint":"tsc --noEmit","dev":"tsx src/run.ts","typecheck":"tsc --noEmit -p tsconfig.json"},"dependencies":{"@agentsmarket/pipeline-runtime":"workspace:^"},"devDependencies":{"@types/node":"^22.20.7","@vercel/ncc":"^0.45.0","tsx":"^4.23.15","typescript":"^5.6.0","vitest":"^4.1.12"},"engines":{"node":">=20"}}');
 
 /***/ })
 
