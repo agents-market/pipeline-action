@@ -3804,8 +3804,14 @@ async function run(args) {
     (0, streaming_js_1.writeOutput)('cost_fallback_usdc', (costFallbackMicroUsdc / 1_000_000).toFixed(6));
     (0, streaming_js_1.writeOutput)('provider_primary_error', primaryErrorMessage);
     if (fallback && fallback.fallbackCallCount > 0) {
-        (0, streaming_js_1.notice)(`↻ provider fallback fired ${fallback.fallbackCallCount}/${fallback.callCount} ` +
-            `calls (primary → fallback due to '${fallback.fallbackOnError}' error class)`);
+        // fallbackCallCount counts every call the fallback served, including a
+        // stage that named it; callCount counts primary calls only, so their
+        // ratio is not a failure rate and read "1/0" for that stage (#698).
+        const why = fallback.lastPrimaryError
+            ? ` — retried after a primary error ('${fallback.fallbackOnError}' class)`
+            : ' — stage named the fallback provider';
+        (0, streaming_js_1.notice)(`↻ provider fallback calls: ${fallback.fallbackCallCount} ` +
+            `(primary calls: ${fallback.callCount})${why}`);
     }
     // (The `context_mode` auto-suggestion that lived here is gone with the
     // multiplier: the mode does not change the run time either, so advising a
@@ -4039,7 +4045,9 @@ async function runOnMarketplace(opts) {
     }
     if (code !== 0 || parsed.ok !== true) {
         throw new Error(`Marketplace run failed${parsed.code ? ` [${parsed.code}]` : ''}: ` +
-            (parsed.error ?? stderr.trim().slice(0, 400) ?? 'unknown error'));
+            // `??` on the slice was dead: a string is never null, so an empty
+            // stderr left the paid-run failure message blank (#699).
+            (parsed.error ?? (stderr.trim().slice(0, 400) || 'unknown error')));
     }
     const resourceCost = typeof parsed.cost_actual_usdc === 'number' ? parsed.cost_actual_usdc : null;
     const charged = typeof parsed.total_charged_usdc === 'number' ? parsed.total_charged_usdc : resourceCost;
@@ -4295,6 +4303,13 @@ function writeOutput(name, value) {
     const filePath = process.env.GITHUB_OUTPUT;
     if (!filePath)
         return;
+    // $GITHUB_OUTPUT is line-oriented, so a newline or `=` in the *key* writes
+    // another output. Stage ids come from the spec and reach this key, so the
+    // writer is the boundary: `a\nstatus=failed` forged a real `status` output
+    // (#697).
+    if (/[\r\n=]/.test(name)) {
+        throw new Error(`writeOutput: invalid output name '${JSON.stringify(name)}'`);
+    }
     const raw = String(value ?? '');
     // $GITHUB_OUTPUT is not a workflow-command channel: it holds one key per
     // line, so a value with a newline in it needs the heredoc form — otherwise
@@ -92067,7 +92082,7 @@ async function runPipeline(spec, inputs, opts) {
 /***/ ((module) => {
 
 "use strict";
-module.exports = /*#__PURE__*/JSON.parse('{"name":"@agentsmarket/pipeline-action","version":"0.6.18","description":"GitHub Action that runs an agentsmarket pipeline.yaml inside a step. Streams stage outputs as GH log groups, sets action outputs on success.","license":"MIT","main":"./dist/index.js","repository":{"type":"git","url":"git+https://github.com/agents-market/pipeline-action.git"},"homepage":"https://github.com/agents-market/pipeline-action#readme","files":["dist","src","action.yml","README.md","examples"],"scripts":{"build":"rm -rf dist && ncc build -t src/index.ts -o dist","build:check":"tsc --noEmit","test":"vitest run","lint":"tsc --noEmit","dev":"tsx src/run.ts","typecheck":"tsc --noEmit -p tsconfig.json"},"dependencies":{"@agentsmarket/pipeline-runtime":"workspace:^"},"devDependencies":{"@types/node":"^22.20.7","@vercel/ncc":"^0.45.0","tsx":"^4.23.15","typescript":"^5.6.0","vitest":"^4.1.12"},"engines":{"node":">=20"}}');
+module.exports = /*#__PURE__*/JSON.parse('{"name":"@agentsmarket/pipeline-action","version":"0.6.19","description":"GitHub Action that runs an agentsmarket pipeline.yaml inside a step. Streams stage outputs as GH log groups, sets action outputs on success.","license":"MIT","main":"./dist/index.js","repository":{"type":"git","url":"git+https://github.com/agents-market/pipeline-action.git"},"homepage":"https://github.com/agents-market/pipeline-action#readme","files":["dist","src","action.yml","README.md","examples"],"scripts":{"build":"rm -rf dist && ncc build -t src/index.ts -o dist","build:check":"tsc --noEmit","test":"vitest run","lint":"tsc --noEmit","dev":"tsx src/run.ts","typecheck":"tsc --noEmit -p tsconfig.json"},"dependencies":{"@agentsmarket/pipeline-runtime":"workspace:^"},"devDependencies":{"@types/node":"^22.20.7","@vercel/ncc":"^0.45.0","tsx":"^4.23.15","typescript":"^5.6.0","vitest":"^4.1.12"},"engines":{"node":">=20"}}');
 
 /***/ })
 
