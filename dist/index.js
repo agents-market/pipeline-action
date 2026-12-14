@@ -1214,9 +1214,9 @@ async function buildExecutorDeps(params) {
                 // The fallback's tokens are billed by the fallback's provider, so its
                 // calls get a resolver built for that provider's key (#625).
                 fallbackPricing: asMicroPricer(buildRuntimePricing(fallbackName, fallbackKey), fallbackName),
-                // The model is validated above and has to reach the request: the
-                // stage asked for the primary's model, which the fallback provider
-                // does not serve (#661).
+                // The validated model is what an automatic retry sends; the stage's
+                // model is the primary's and can 404 on a gateway that claims every
+                // id (#661, #669). A stage naming the fallback keeps its own model.
                 fallbackModel,
             });
         }
@@ -1590,7 +1590,8 @@ class FallbackProvider {
      */
     async useFallback(fallback, prompt, opts, primaryError) {
         this.fallbackCallCount += 1;
-        const model = this.modelForFallback(opts, fallback);
+        // No primary error means the stage itself named the fallback provider.
+        const model = this.modelForFallback(opts, fallback, primaryError === undefined);
         try {
             const result = await fallback.generateText(prompt, { ...opts, model });
             const micro = await this.fallbackPricing.resolveCostMicroUsdc(model, result.usage);
@@ -1617,12 +1618,19 @@ class FallbackProvider {
             return opts.model;
         return this.primary.simpleModel;
     }
-    /** The model the fallback provider is asked for, and priced with. */
-    modelForFallback(opts, fallback) {
-        if (typeof opts.model === 'string' &&
-            opts.model.length > 0 &&
-            fallback.supports(opts.model)) {
-            return opts.model;
+    /**
+     * The model the fallback provider is asked for, and priced with.
+     *
+     * An automatic retry runs the configured fallback model even when the
+     * fallback provider claims the stage's model: gateway providers (`*`)
+     * claim every id, then 404 on the primary's bare model (#669). A stage
+     * that names the fallback provider keeps its own model when the provider
+     * serves it.
+     */
+    modelForFallback(opts, fallback, stageNamedFallback) {
+        const asked = typeof opts.model === 'string' && opts.model.length > 0 ? opts.model : undefined;
+        if (asked && fallback.supports(asked)) {
+            return stageNamedFallback ? asked : (this.fallbackModel ?? asked);
         }
         return this.fallbackModel ?? fallback.simpleModel;
     }
@@ -3694,7 +3702,11 @@ async function run(args) {
     const fallbackActiveMicro = fallback
         ? fallback.cost_primary_micro_usdc + fallback.cost_fallback_micro_usdc
         : 0;
-    const wrapperActive = fallback !== null && (fallback.callCount > 0 || fallbackActiveMicro > 0);
+    // fallbackCallCount covers a stage that named the fallback provider: the
+    // wrapper's own primary was never called, and an unknown price is zero —
+    // only the call count says the spend happened (#670).
+    const wrapperActive = fallback !== null &&
+        (fallback.callCount > 0 || fallback.fallbackCallCount > 0 || fallbackActiveMicro > 0);
     // A fallback that was called but priced at zero is a price the resolver did
     // not know, not a free call: keep the runtime's own figure rather than let
     // the zero erase the spend (#625). A priced fallback is trusted even when
@@ -4438,7 +4450,7 @@ exports.ACTION_VERSION = package_json_1.default.version;
 
 /***/ }),
 
-/***/ 407:
+/***/ 411:
 /***/ ((module, __unused_webpack_exports, __nccwpck_require__) => {
 
 "use strict";
@@ -71889,7 +71901,7 @@ async function loadShippedAdapters() {
         Promise.resolve(/* import() */).then(__nccwpck_require__.t.bind(__nccwpck_require__, 455, 19)),
         Promise.resolve(/* import() */).then(__nccwpck_require__.t.bind(__nccwpck_require__, 136, 19)),
     ]);
-    const dir = fileURLToPath(new URL(/* asset import */ __nccwpck_require__(407), __nccwpck_require__.b));
+    const dir = fileURLToPath(new URL(/* asset import */ __nccwpck_require__(411), __nccwpck_require__.b));
     let entries;
     try {
         entries = await readdir(dir);
@@ -71931,7 +71943,7 @@ async function loadShippedSkill(name) {
         Promise.resolve(/* import() */).then(__nccwpck_require__.t.bind(__nccwpck_require__, 455, 19)),
         Promise.resolve(/* import() */).then(__nccwpck_require__.t.bind(__nccwpck_require__, 136, 19)),
     ]);
-    const dir = fileURLToPath(new URL(/* asset import */ __nccwpck_require__(407), __nccwpck_require__.b));
+    const dir = fileURLToPath(new URL(/* asset import */ __nccwpck_require__(411), __nccwpck_require__.b));
     try {
         return await readFile(`${dir}/${name}/SKILL.md`, 'utf8');
     }
@@ -92037,7 +92049,7 @@ async function runPipeline(spec, inputs, opts) {
 /***/ ((module) => {
 
 "use strict";
-module.exports = /*#__PURE__*/JSON.parse('{"name":"@agentsmarket/pipeline-action","version":"0.6.14","description":"GitHub Action that runs an agentsmarket pipeline.yaml inside a step. Streams stage outputs as GH log groups, sets action outputs on success.","license":"MIT","main":"./dist/index.js","repository":{"type":"git","url":"git+https://github.com/agents-market/pipeline-action.git"},"homepage":"https://github.com/agents-market/pipeline-action#readme","files":["dist","src","action.yml","README.md","examples"],"scripts":{"build":"rm -rf dist && ncc build -t src/index.ts -o dist","build:check":"tsc --noEmit","test":"vitest run","lint":"tsc --noEmit","dev":"tsx src/run.ts","typecheck":"tsc --noEmit -p tsconfig.json"},"dependencies":{"@agentsmarket/pipeline-runtime":"workspace:^"},"devDependencies":{"@types/node":"^22.20.7","@vercel/ncc":"^0.45.0","tsx":"^4.23.15","typescript":"^5.6.0","vitest":"^4.1.12"},"engines":{"node":">=20"}}');
+module.exports = /*#__PURE__*/JSON.parse('{"name":"@agentsmarket/pipeline-action","version":"0.6.15","description":"GitHub Action that runs an agentsmarket pipeline.yaml inside a step. Streams stage outputs as GH log groups, sets action outputs on success.","license":"MIT","main":"./dist/index.js","repository":{"type":"git","url":"git+https://github.com/agents-market/pipeline-action.git"},"homepage":"https://github.com/agents-market/pipeline-action#readme","files":["dist","src","action.yml","README.md","examples"],"scripts":{"build":"rm -rf dist && ncc build -t src/index.ts -o dist","build:check":"tsc --noEmit","test":"vitest run","lint":"tsc --noEmit","dev":"tsx src/run.ts","typecheck":"tsc --noEmit -p tsconfig.json"},"dependencies":{"@agentsmarket/pipeline-runtime":"workspace:^"},"devDependencies":{"@types/node":"^22.20.7","@vercel/ncc":"^0.45.0","tsx":"^4.23.15","typescript":"^5.6.0","vitest":"^4.1.12"},"engines":{"node":">=20"}}');
 
 /***/ })
 
