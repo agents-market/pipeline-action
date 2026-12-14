@@ -3804,8 +3804,14 @@ async function run(args) {
     (0, streaming_js_1.writeOutput)('cost_fallback_usdc', (costFallbackMicroUsdc / 1_000_000).toFixed(6));
     (0, streaming_js_1.writeOutput)('provider_primary_error', primaryErrorMessage);
     if (fallback && fallback.fallbackCallCount > 0) {
-        (0, streaming_js_1.notice)(`↻ provider fallback fired ${fallback.fallbackCallCount}/${fallback.callCount} ` +
-            `calls (primary → fallback due to '${fallback.fallbackOnError}' error class)`);
+        // fallbackCallCount counts every call the fallback served, including a
+        // stage that named it; callCount counts primary calls only, so their
+        // ratio is not a failure rate and read "1/0" for that stage (#698).
+        const why = fallback.lastPrimaryError
+            ? ` — retried after a primary error ('${fallback.fallbackOnError}' class)`
+            : ' — stage named the fallback provider';
+        (0, streaming_js_1.notice)(`↻ provider fallback calls: ${fallback.fallbackCallCount} ` +
+            `(primary calls: ${fallback.callCount})${why}`);
     }
     // (The `context_mode` auto-suggestion that lived here is gone with the
     // multiplier: the mode does not change the run time either, so advising a
@@ -4039,7 +4045,9 @@ async function runOnMarketplace(opts) {
     }
     if (code !== 0 || parsed.ok !== true) {
         throw new Error(`Marketplace run failed${parsed.code ? ` [${parsed.code}]` : ''}: ` +
-            (parsed.error ?? stderr.trim().slice(0, 400) ?? 'unknown error'));
+            // `??` on the slice was dead: a string is never null, so an empty
+            // stderr left the paid-run failure message blank (#699).
+            (parsed.error ?? (stderr.trim().slice(0, 400) || 'unknown error')));
     }
     const resourceCost = typeof parsed.cost_actual_usdc === 'number' ? parsed.cost_actual_usdc : null;
     const charged = typeof parsed.total_charged_usdc === 'number' ? parsed.total_charged_usdc : resourceCost;
@@ -4295,6 +4303,13 @@ function writeOutput(name, value) {
     const filePath = process.env.GITHUB_OUTPUT;
     if (!filePath)
         return;
+    // $GITHUB_OUTPUT is line-oriented, so a newline or `=` in the *key* writes
+    // another output. Stage ids come from the spec and reach this key, so the
+    // writer is the boundary: `a\nstatus=failed` forged a real `status` output
+    // (#697).
+    if (/[\r\n=]/.test(name)) {
+        throw new Error(`writeOutput: invalid output name '${JSON.stringify(name)}'`);
+    }
     const raw = String(value ?? '');
     // $GITHUB_OUTPUT is not a workflow-command channel: it holds one key per
     // line, so a value with a newline in it needs the heredoc form — otherwise
@@ -4468,7 +4483,7 @@ exports.ACTION_VERSION = package_json_1.default.version;
 
 /***/ }),
 
-/***/ 407:
+/***/ 411:
 /***/ ((module, __unused_webpack_exports, __nccwpck_require__) => {
 
 "use strict";
@@ -71919,7 +71934,7 @@ async function loadShippedAdapters() {
         Promise.resolve(/* import() */).then(__nccwpck_require__.t.bind(__nccwpck_require__, 455, 19)),
         Promise.resolve(/* import() */).then(__nccwpck_require__.t.bind(__nccwpck_require__, 136, 19)),
     ]);
-    const dir = fileURLToPath(new URL(/* asset import */ __nccwpck_require__(407), __nccwpck_require__.b));
+    const dir = fileURLToPath(new URL(/* asset import */ __nccwpck_require__(411), __nccwpck_require__.b));
     let entries;
     try {
         entries = await readdir(dir);
@@ -71961,7 +71976,7 @@ async function loadShippedSkill(name) {
         Promise.resolve(/* import() */).then(__nccwpck_require__.t.bind(__nccwpck_require__, 455, 19)),
         Promise.resolve(/* import() */).then(__nccwpck_require__.t.bind(__nccwpck_require__, 136, 19)),
     ]);
-    const dir = fileURLToPath(new URL(/* asset import */ __nccwpck_require__(407), __nccwpck_require__.b));
+    const dir = fileURLToPath(new URL(/* asset import */ __nccwpck_require__(411), __nccwpck_require__.b));
     try {
         return await readFile(`${dir}/${name}/SKILL.md`, 'utf8');
     }

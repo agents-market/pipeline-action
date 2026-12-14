@@ -168,7 +168,9 @@ export async function runOnMarketplace(opts: ServerRunOptions): Promise<ServerRu
   if (code !== 0 || parsed.ok !== true) {
     throw new Error(
       `Marketplace run failed${parsed.code ? ` [${parsed.code}]` : ''}: ` +
-      (parsed.error ?? stderr.trim().slice(0, 400) ?? 'unknown error'),
+      // `??` on the slice was dead: a string is never null, so an empty
+      // stderr left the paid-run failure message blank (#699).
+      (parsed.error ?? (stderr.trim().slice(0, 400) || 'unknown error')),
     );
   }
 

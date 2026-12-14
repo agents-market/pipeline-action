@@ -424,9 +424,15 @@ export async function run(args: {
   writeOutput('cost_fallback_usdc', (costFallbackMicroUsdc / 1_000_000).toFixed(6));
   writeOutput('provider_primary_error', primaryErrorMessage);
   if (fallback && fallback.fallbackCallCount > 0) {
+    // fallbackCallCount counts every call the fallback served, including a
+    // stage that named it; callCount counts primary calls only, so their
+    // ratio is not a failure rate and read "1/0" for that stage (#698).
+    const why = fallback.lastPrimaryError
+      ? ` — retried after a primary error ('${fallback.fallbackOnError}' class)`
+      : ' — stage named the fallback provider';
     notice(
-      `↻ provider fallback fired ${fallback.fallbackCallCount}/${fallback.callCount} ` +
-        `calls (primary → fallback due to '${fallback.fallbackOnError}' error class)`,
+      `↻ provider fallback calls: ${fallback.fallbackCallCount} ` +
+        `(primary calls: ${fallback.callCount})${why}`,
     );
   }
   // (The `context_mode` auto-suggestion that lived here is gone with the
