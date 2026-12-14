@@ -264,43 +264,21 @@ export class FallbackProvider implements LLMProvider {
 
     this.name = primary.name;
 
-    const seen = new Set<string>();
-    const merged: string[] = [];
-    for (const m of primary.models) {
-      if (!seen.has(m)) {
-        seen.add(m);
-        merged.push(m);
-      }
-    }
-    if (fallback && fallback.name !== primary.name) {
-      for (const m of fallback.models) {
-        if (!seen.has(m)) {
-          seen.add(m);
-          merged.push(m);
-        }
-      }
-    }
-    this.models = merged;
+    // The wrapper answers to the primary's name, so its surface is the
+    // primary's: the fallback's models belong to the fallback's registry
+    // entry (`fallbackView`). A merged list made the resolver accept a model
+    // only the fallback serves and then send it to the primary (#690).
+    this.models = primary.models;
 
     this.simpleModel = primary.simpleModel;
     this.complexModel = primary.complexModel;
   }
 
   supports(model: string): boolean {
-    if (this.primary.supports(model)) return true;
-    // A same-provider fallback shares the wrapper's registry entry, so a
-    // model only it serves cannot be routed anywhere: claiming support would
-    // pass the resolver and then call the primary with a model it does not
-    // serve (#683). Same-class providers have the same list, so this is a
-    // no-op unless a caller hand-built the wrapper.
-    if (
-      this.fallback &&
-      this.fallback.name !== this.primary.name &&
-      this.fallback.supports(model)
-    ) {
-      return true;
-    }
-    return false;
+    // Only the models the primary will actually run. A gateway fallback
+    // claims every id, but this entry resolves to the primary, not to the
+    // gateway; a stage naming the gateway finds its own entry (#689, #690).
+    return this.primary.supports(model);
   }
 
   async callProviderWithFallback(

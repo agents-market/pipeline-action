@@ -1481,40 +1481,19 @@ class FallbackProvider {
         this.fallbackModel = opts.fallbackModel || undefined;
         this.primaryModel = opts.primaryModel || undefined;
         this.name = primary.name;
-        const seen = new Set();
-        const merged = [];
-        for (const m of primary.models) {
-            if (!seen.has(m)) {
-                seen.add(m);
-                merged.push(m);
-            }
-        }
-        if (fallback && fallback.name !== primary.name) {
-            for (const m of fallback.models) {
-                if (!seen.has(m)) {
-                    seen.add(m);
-                    merged.push(m);
-                }
-            }
-        }
-        this.models = merged;
+        // The wrapper answers to the primary's name, so its surface is the
+        // primary's: the fallback's models belong to the fallback's registry
+        // entry (`fallbackView`). A merged list made the resolver accept a model
+        // only the fallback serves and then send it to the primary (#690).
+        this.models = primary.models;
         this.simpleModel = primary.simpleModel;
         this.complexModel = primary.complexModel;
     }
     supports(model) {
-        if (this.primary.supports(model))
-            return true;
-        // A same-provider fallback shares the wrapper's registry entry, so a
-        // model only it serves cannot be routed anywhere: claiming support would
-        // pass the resolver and then call the primary with a model it does not
-        // serve (#683). Same-class providers have the same list, so this is a
-        // no-op unless a caller hand-built the wrapper.
-        if (this.fallback &&
-            this.fallback.name !== this.primary.name &&
-            this.fallback.supports(model)) {
-            return true;
-        }
-        return false;
+        // Only the models the primary will actually run. A gateway fallback
+        // claims every id, but this entry resolves to the primary, not to the
+        // gateway; a stage naming the gateway finds its own entry (#689, #690).
+        return this.primary.supports(model);
     }
     async callProviderWithFallback(prompt, opts) {
         const primaryOutcome = await this.tryPrimary(prompt, opts);
@@ -2173,15 +2152,15 @@ function resolveFallback(rawProvider, rawModel, fallbackOnError, explicitKey, pr
     }
     // A same-provider retry shares the key and its 429 quota, so it only helps
     // when it changes the model. The manifest's default `fallback_provider:
-    // openai` lands here on an openai-primary run; with no explicit other model
-    // it would retry the primary's own model on the same account and turn one
-    // clear error into "both providers failed" (#684). An explicit
-    // `fallback_model` that differs is a real option (#676).
+    // openai` lands here on an openai-primary run; if the resolved model is the
+    // primary's own, the retry would fail identically and turn one clear error
+    // into "both providers failed" (#684). The provider's documented default
+    // still counts when it differs (#691), and an explicit `fallback_model`
+    // that differs is the same legitimate option (#676).
     const requested = (rawModel ?? '').trim();
-    if (normalized === primaryProvider) {
-        if (requested === '' || requested === primaryModel.trim()) {
-            return { provider: null, model: '', fallback_on_error: fallbackOnErrorResolved };
-        }
+    const model = requested.length > 0 ? requested : exports.DEFAULT_FALLBACK_MODELS[normalized];
+    if (normalized === primaryProvider && model === primaryModel.trim()) {
+        return { provider: null, model: '', fallback_on_error: fallbackOnErrorResolved };
     }
     const key = resolveProviderKey(explicitKey, normalized, primaryProvider, env);
     if (!key) {
@@ -2189,7 +2168,7 @@ function resolveFallback(rawProvider, rawModel, fallbackOnError, explicitKey, pr
     }
     return {
         provider: normalized,
-        model: requested.length > 0 ? requested : exports.DEFAULT_FALLBACK_MODELS[normalized],
+        model,
         fallback_on_error: fallbackOnErrorResolved,
     };
 }
@@ -4489,7 +4468,7 @@ exports.ACTION_VERSION = package_json_1.default.version;
 
 /***/ }),
 
-/***/ 411:
+/***/ 407:
 /***/ ((module, __unused_webpack_exports, __nccwpck_require__) => {
 
 "use strict";
@@ -71940,7 +71919,7 @@ async function loadShippedAdapters() {
         Promise.resolve(/* import() */).then(__nccwpck_require__.t.bind(__nccwpck_require__, 455, 19)),
         Promise.resolve(/* import() */).then(__nccwpck_require__.t.bind(__nccwpck_require__, 136, 19)),
     ]);
-    const dir = fileURLToPath(new URL(/* asset import */ __nccwpck_require__(411), __nccwpck_require__.b));
+    const dir = fileURLToPath(new URL(/* asset import */ __nccwpck_require__(407), __nccwpck_require__.b));
     let entries;
     try {
         entries = await readdir(dir);
@@ -71982,7 +71961,7 @@ async function loadShippedSkill(name) {
         Promise.resolve(/* import() */).then(__nccwpck_require__.t.bind(__nccwpck_require__, 455, 19)),
         Promise.resolve(/* import() */).then(__nccwpck_require__.t.bind(__nccwpck_require__, 136, 19)),
     ]);
-    const dir = fileURLToPath(new URL(/* asset import */ __nccwpck_require__(411), __nccwpck_require__.b));
+    const dir = fileURLToPath(new URL(/* asset import */ __nccwpck_require__(407), __nccwpck_require__.b));
     try {
         return await readFile(`${dir}/${name}/SKILL.md`, 'utf8');
     }
