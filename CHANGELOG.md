@@ -1,5 +1,12 @@
 # Changelog — `@agentsmarket/pipeline-action`
 
+## [0.6.14](https://github.com/agents-market/main/compare/pipeline-action-v0.6.13...pipeline-action-v0.6.14) (2026-12-14)
+
+
+### Bug Fixes
+
+* **action:** send the resolved fallback model to the fallback provider ([#665](https://github.com/agents-market/main/issues/665)) ([bf1b296](https://github.com/agents-market/main/commit/bf1b296be6d4943bad7b6a0360397756b8606754)), closes [#661](https://github.com/agents-market/main/issues/661) [#662](https://github.com/agents-market/main/issues/662) [#663](https://github.com/agents-market/main/issues/663)
+
 ## [0.6.13](https://github.com/agents-market/main/compare/pipeline-action-v0.6.12...pipeline-action-v0.6.13) (2026-12-13)
 
 
