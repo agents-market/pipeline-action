@@ -171,6 +171,13 @@ export interface FallbackProviderOptions {
    * zero (#625). Defaults to `pricing` so existing callers keep one pricer.
    */
   fallbackPricing?: MicroUsdcPricer;
+  /**
+   * The model the fallback provider runs when the caller's model is not one
+   * the fallback supports. Without it the wrapper sent the stage's model
+   * (the primary's id) to the fallback, so the configured fallback_model
+   * passed validation and never reached the wire (#661).
+   */
+  fallbackModel?: string;
 }
 
 export interface FallbackCallResult {
@@ -215,6 +222,7 @@ export class FallbackProvider implements LLMProvider {
   private readonly fallback: LLMProvider | null;
   private readonly pricing: MicroUsdcPricer;
   private readonly fallbackPricing: MicroUsdcPricer;
+  private readonly fallbackModel: string | undefined;
 
   cost_primary_micro_usdc = 0;
   cost_fallback_micro_usdc = 0;
@@ -242,6 +250,7 @@ export class FallbackProvider implements LLMProvider {
     this.fallbackOnError = opts.fallbackOnError ?? DEFAULT_FALLBACK_ON_ERROR;
     this.pricing = opts.pricing;
     this.fallbackPricing = opts.fallbackPricing ?? opts.pricing;
+    this.fallbackModel = opts.fallbackModel || undefined;
 
     this.name = primary.name;
 
@@ -391,10 +400,10 @@ export class FallbackProvider implements LLMProvider {
     primaryError?: Error,
   ): Promise<FallbackCallResult> {
     this.fallbackCallCount += 1;
-    const modelForCost = this.fallbackModelForCost(opts, fallback);
+    const model = this.modelForFallback(opts, fallback);
     try {
-      const result = await fallback.generateText(prompt, opts);
-      const micro = await this.fallbackPricing.resolveCostMicroUsdc(modelForCost, result.usage);
+      const result = await fallback.generateText(prompt, { ...opts, model });
+      const micro = await this.fallbackPricing.resolveCostMicroUsdc(model, result.usage);
       this.cost_fallback_micro_usdc += micro;
       this._lastResult = result;
       this._lastProviderUsed = 'fallback';
@@ -420,7 +429,8 @@ export class FallbackProvider implements LLMProvider {
     return this.primary.simpleModel;
   }
 
-  private fallbackModelForCost(opts: GenerateOptions, fallback: LLMProvider): string {
+  /** The model the fallback provider is asked for, and priced with. */
+  private modelForFallback(opts: GenerateOptions, fallback: LLMProvider): string {
     if (
       typeof opts.model === 'string' &&
       opts.model.length > 0 &&
@@ -428,7 +438,7 @@ export class FallbackProvider implements LLMProvider {
     ) {
       return opts.model;
     }
-    return fallback.simpleModel;
+    return this.fallbackModel ?? fallback.simpleModel;
   }
 }
 
