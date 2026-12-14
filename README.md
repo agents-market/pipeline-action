@@ -17,7 +17,7 @@ GitHub Action that runs an agentsmarket `pipeline.yaml` inside a step. Streams e
 Pin the full commit SHA of the release you tested:
 
 ```yaml
-- uses: agents-market/pipeline-action@5c4820a71ee501c3d339406466d0d4c4d4d251e5 # v0.6.16
+- uses: agents-market/pipeline-action@0d51af914e13a6c22e5ff54843a649bbd59ead0b # v0.6.16
 ```
 
 A SHA is the only ref that cannot change under you, and this repository has
@@ -44,7 +44,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: agents-market/pipeline-action@5c4820a71ee501c3d339406466d0d4c4d4d251e5 # v0.6.16
+      - uses: agents-market/pipeline-action@0d51af914e13a6c22e5ff54843a649bbd59ead0b # v0.6.16
         with:
           api_key: ${{ secrets.MINIMAX_API_KEY }}
           pipeline_yaml: |
@@ -71,7 +71,7 @@ jobs:
 | `context_mode` | no | `diff` | How much code context the LLM sees beyond the PR diff: `diff`, `imports`, `related`, `full`. The runtime does not fetch the extra context yet, and the action does not price it — `cost_usdc` reports the tokens actually spent. The input is carried to the pipeline deps so a runtime that learns to fetch that context can price it from real tokens. |
 | `primary_provider` | no | `minimax` | v0.4.0+ — explicit primary provider override. Defaults to the `provider` input when unset. |
 | `primary_model` | no | `MiniMax-M3` | v0.4.0+ — explicit primary model override. Defaults to the `model` input when unset. |
-| `fallback_provider` | no | `openai` | v0.4.0+ — secondary provider that catches transient primary failures (HTTP 429, 408/timeout, 5xx). One of `minimax \| openai \| anthropic`. **Silently disabled** when the matching API key (`OPENAI_API_KEY`, etc.) is unset — v0.3.x consumers see zero change. |
+| `fallback_provider` | no | `openai` | v0.4.0+ — secondary provider that catches transient primary failures (HTTP 429, 408/timeout, 5xx). One of `minimax \| openai \| anthropic`. **Silently disabled** when the matching API key (`OPENAI_API_KEY`, etc.) is unset — v0.3.x consumers see zero change. A fallback on the primary's own provider is ignored unless `fallback_model` names a different model (same key, same 429 quota). |
 | `fallback_model` | no | provider's own model | v0.4.0+ — model on the fallback provider. Defaults per provider: `gpt-4o-mini` (openai), `claude-3-5-haiku-20241022` (anthropic), `MiniMax-M3` (minimax), `openai/gpt-4o-mini` (openrouter), `deepseek-v4.1-flash` (opencode). Ignored when fallback is disabled. |
 | `fallback_on_error` | no | `any` | v0.4.0+ — which primary error classes trigger the fallback attempt. One of `rate_limit \| timeout \| server_error \| any`. |
 | `output_format` | no | `summary` | v0.4.0 — Format for downstream findings emission. `summary` (default) keeps v0.3.x behaviour: only the `findings_json` + `summary_only_findings_json` outputs. `sarif` additionally emits `findings_sarif` (SARIF 2.1.0 JSON) for upload to GitHub Code Scanning via `github/codeql-action/upload-sarif@v3`. Pure additive — summary outputs ALWAYS fire regardless of this input. |
@@ -92,7 +92,7 @@ keys already say, and it would eventually disagree with them.
 **Neither set → the action stops and tells you** which keys to pass.
 
 ```yaml
-- uses: agents-market/pipeline-action@5c4820a71ee501c3d339406466d0d4c4d4d251e5 # v0.6.16
+- uses: agents-market/pipeline-action@0d51af914e13a6c22e5ff54843a649bbd59ead0b # v0.6.16
   with:
     pipeline_file: .agentsmarket/pipelines/code-review@1.0.1/pipeline.yaml
     pipeline: code-review          # optional; defaults to the spec's `name:`
@@ -139,7 +139,7 @@ The API key resolves from the `api_key` input first, then from the provider-spec
 | `openrouter` | `OPENROUTER_API_KEY` | `openai/gpt-4o`, `anthropic/claude-3.5-sonnet`, … |
 
 ```yaml
-- uses: agents-market/pipeline-action@5c4820a71ee501c3d339406466d0d4c4d4d251e5 # v0.6.16
+- uses: agents-market/pipeline-action@0d51af914e13a6c22e5ff54843a649bbd59ead0b # v0.6.16
   with:
     provider: openai
     model: gpt-4-turbo
@@ -222,7 +222,7 @@ Webhooks are self-authenticated: Slack/Discord/Teams embed the signing token in 
 3. Wire it into the step:
 
 ```yaml
-- uses: agents-market/pipeline-action@5c4820a71ee501c3d339406466d0d4c4d4d251e5 # v0.6.16
+- uses: agents-market/pipeline-action@0d51af914e13a6c22e5ff54843a649bbd59ead0b # v0.6.16
   with:
     pipeline_file: .github/pipelines/ai-review.yaml
     webhook_url: ${{ secrets.SLACK_WEBHOOK_URL }}
@@ -248,7 +248,7 @@ PR: <https://github.com/acme/widget/pull/7|acme/widget#7>
 3. Wire it into the step:
 
 ```yaml
-- uses: agents-market/pipeline-action@5c4820a71ee501c3d339406466d0d4c4d4d251e5 # v0.6.16
+- uses: agents-market/pipeline-action@0d51af914e13a6c22e5ff54843a649bbd59ead0b # v0.6.16
   with:
     pipeline_file: .github/pipelines/ai-review.yaml
     webhook_url: ${{ secrets.DISCORD_WEBHOOK_URL }}
@@ -264,7 +264,7 @@ The channel receives a Discord embed with a red side bar (critical findings) and
 3. Wire it into the step:
 
 ```yaml
-- uses: agents-market/pipeline-action@5c4820a71ee501c3d339406466d0d4c4d4d251e5 # v0.6.16
+- uses: agents-market/pipeline-action@0d51af914e13a6c22e5ff54843a649bbd59ead0b # v0.6.16
   with:
     pipeline_file: .github/pipelines/ai-review.yaml
     webhook_url: ${{ secrets.TEAMS_WEBHOOK_URL }}
@@ -283,7 +283,7 @@ Use `webhook_status` in a downstream step if you want to branch on the outcome (
 
 ```yaml
 - id: notify
-  uses: agents-market/pipeline-action@5c4820a71ee501c3d339406466d0d4c4d4d251e5 # v0.6.16
+  uses: agents-market/pipeline-action@0d51af914e13a6c22e5ff54843a649bbd59ead0b # v0.6.16
   with:
     webhook_url: ${{ secrets.SLACK_WEBHOOK_URL }}
 
@@ -360,7 +360,7 @@ LLM providers occasionally have outages, rate-limit spikes, or capacity issues. 
 ### Example: primary MiniMax + fallback OpenAI
 
 ```yaml
-- uses: agents-market/pipeline-action@5c4820a71ee501c3d339406466d0d4c4d4d251e5 # v0.6.16
+- uses: agents-market/pipeline-action@0d51af914e13a6c22e5ff54843a649bbd59ead0b # v0.6.16
   with:
     provider: minimax                          # primary
     primary_model: MiniMax-M3
@@ -541,7 +541,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: agents-market/pipeline-action@5c4820a71ee501c3d339406466d0d4c4d4d251e5 # v0.6.16
+      - uses: agents-market/pipeline-action@0d51af914e13a6c22e5ff54843a649bbd59ead0b # v0.6.16
         id: review
         with:
           api_key: ${{ secrets.MINIMAX_API_KEY }}
@@ -573,7 +573,7 @@ Declares how much code context the LLM sees beyond the PR diff. Default `diff`.
 The runtime does not fetch that context yet, and the action no longer prices the declaration: `cost_usdc` reports the tokens the run actually spent. Earlier versions multiplied it 3x (`imports`), 10x (`related`) or 100x (`full`) for context nothing fetched — a 10 KB review reported $0.146 against $0.051 for the same tokens (audit #326).
 
 ```yaml
-- uses: agents-market/pipeline-action@5c4820a71ee501c3d339406466d0d4c4d4d251e5 # v0.6.16
+- uses: agents-market/pipeline-action@0d51af914e13a6c22e5ff54843a649bbd59ead0b # v0.6.16
   with:
     provider: openai
     model: gpt-4-turbo
