@@ -72,7 +72,7 @@ jobs:
 | `primary_provider` | no | `minimax` | v0.4.0+ — explicit primary provider override. Defaults to the `provider` input when unset. |
 | `primary_model` | no | `MiniMax-M3` | v0.4.0+ — explicit primary model override. Defaults to the `model` input when unset. |
 | `fallback_provider` | no | `openai` | v0.4.0+ — secondary provider that catches transient primary failures (HTTP 429, 408/timeout, 5xx). One of `minimax \| openai \| anthropic`. **Silently disabled** when the matching API key (`OPENAI_API_KEY`, etc.) is unset — v0.3.x consumers see zero change. |
-| `fallback_model` | no | `gpt-4o-mini` | v0.4.0+ — model on the fallback provider. Ignored when fallback is disabled. |
+| `fallback_model` | no | provider's own model | v0.4.0+ — model on the fallback provider. Defaults per provider: `gpt-4o-mini` (openai), `claude-3-5-haiku-20241022` (anthropic), `MiniMax-M3` (minimax), `openai/gpt-4o-mini` (openrouter), `deepseek-v4.1-flash` (opencode). Ignored when fallback is disabled. |
 | `fallback_on_error` | no | `any` | v0.4.0+ — which primary error classes trigger the fallback attempt. One of `rate_limit \| timeout \| server_error \| any`. |
 | `output_format` | no | `summary` | v0.4.0 — Format for downstream findings emission. `summary` (default) keeps v0.3.x behaviour: only the `findings_json` + `summary_only_findings_json` outputs. `sarif` additionally emits `findings_sarif` (SARIF 2.1.0 JSON) for upload to GitHub Code Scanning via `github/codeql-action/upload-sarif@v3`. Pure additive — summary outputs ALWAYS fire regardless of this input. |
 
@@ -351,7 +351,7 @@ The `postReview()` function is also exported from `dist/index.js` after `pnpm bu
 
 ## Provider Fallback (v0.4.0+)
 
-> **TL;DR** If the primary LLM provider returns a transient error (HTTP 429 rate-limit, HTTP 408 / connection timeout, HTTP 5xx server error), the action retries the same prompt on the configured fallback provider (default `openai`/`gpt-4o-mini`). Resilience: the pipeline finishes even when one provider is having a bad day.
+> **TL;DR** If the primary LLM provider returns a transient error (HTTP 429 rate-limit, HTTP 408 / connection timeout, HTTP 5xx server error), the action retries the same prompt on the configured fallback provider (default `openai`; the model defaults to the provider's own, e.g. `gpt-4o-mini`). Resilience: the pipeline finishes even when one provider is having a bad day.
 
 ### Rationale
 

@@ -1214,6 +1214,10 @@ async function buildExecutorDeps(params) {
                 // The fallback's tokens are billed by the fallback's provider, so its
                 // calls get a resolver built for that provider's key (#625).
                 fallbackPricing: asMicroPricer(buildRuntimePricing(fallbackName, fallbackKey), fallbackName),
+                // The model is validated above and has to reach the request: the
+                // stage asked for the primary's model, which the fallback provider
+                // does not serve (#661).
+                fallbackModel,
             });
         }
     }
@@ -1449,6 +1453,7 @@ class FallbackProvider {
     fallback;
     pricing;
     fallbackPricing;
+    fallbackModel;
     cost_primary_micro_usdc = 0;
     cost_fallback_micro_usdc = 0;
     callCount = 0;
@@ -1467,6 +1472,7 @@ class FallbackProvider {
         this.fallbackOnError = opts.fallbackOnError ?? exports.DEFAULT_FALLBACK_ON_ERROR;
         this.pricing = opts.pricing;
         this.fallbackPricing = opts.fallbackPricing ?? opts.pricing;
+        this.fallbackModel = opts.fallbackModel || undefined;
         this.name = primary.name;
         const seen = new Set();
         const merged = [];
@@ -1584,10 +1590,10 @@ class FallbackProvider {
      */
     async useFallback(fallback, prompt, opts, primaryError) {
         this.fallbackCallCount += 1;
-        const modelForCost = this.fallbackModelForCost(opts, fallback);
+        const model = this.modelForFallback(opts, fallback);
         try {
-            const result = await fallback.generateText(prompt, opts);
-            const micro = await this.fallbackPricing.resolveCostMicroUsdc(modelForCost, result.usage);
+            const result = await fallback.generateText(prompt, { ...opts, model });
+            const micro = await this.fallbackPricing.resolveCostMicroUsdc(model, result.usage);
             this.cost_fallback_micro_usdc += micro;
             this._lastResult = result;
             this._lastProviderUsed = 'fallback';
@@ -1611,13 +1617,14 @@ class FallbackProvider {
             return opts.model;
         return this.primary.simpleModel;
     }
-    fallbackModelForCost(opts, fallback) {
+    /** The model the fallback provider is asked for, and priced with. */
+    modelForFallback(opts, fallback) {
         if (typeof opts.model === 'string' &&
             opts.model.length > 0 &&
             fallback.supports(opts.model)) {
             return opts.model;
         }
-        return fallback.simpleModel;
+        return this.fallbackModel ?? fallback.simpleModel;
     }
 }
 exports.FallbackProvider = FallbackProvider;
@@ -4431,7 +4438,7 @@ exports.ACTION_VERSION = package_json_1.default.version;
 
 /***/ }),
 
-/***/ 411:
+/***/ 86:
 /***/ ((module, __unused_webpack_exports, __nccwpck_require__) => {
 
 "use strict";
@@ -71882,7 +71889,7 @@ async function loadShippedAdapters() {
         Promise.resolve(/* import() */).then(__nccwpck_require__.t.bind(__nccwpck_require__, 455, 19)),
         Promise.resolve(/* import() */).then(__nccwpck_require__.t.bind(__nccwpck_require__, 136, 19)),
     ]);
-    const dir = fileURLToPath(new URL(/* asset import */ __nccwpck_require__(411), __nccwpck_require__.b));
+    const dir = fileURLToPath(new URL(/* asset import */ __nccwpck_require__(86), __nccwpck_require__.b));
     let entries;
     try {
         entries = await readdir(dir);
@@ -71924,7 +71931,7 @@ async function loadShippedSkill(name) {
         Promise.resolve(/* import() */).then(__nccwpck_require__.t.bind(__nccwpck_require__, 455, 19)),
         Promise.resolve(/* import() */).then(__nccwpck_require__.t.bind(__nccwpck_require__, 136, 19)),
     ]);
-    const dir = fileURLToPath(new URL(/* asset import */ __nccwpck_require__(411), __nccwpck_require__.b));
+    const dir = fileURLToPath(new URL(/* asset import */ __nccwpck_require__(86), __nccwpck_require__.b));
     try {
         return await readFile(`${dir}/${name}/SKILL.md`, 'utf8');
     }

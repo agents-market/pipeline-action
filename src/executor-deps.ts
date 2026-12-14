@@ -355,6 +355,10 @@ export async function buildExecutorDeps(params: ActionParams): Promise<StageExec
           buildRuntimePricing(fallbackName, fallbackKey),
           fallbackName,
         ),
+        // The model is validated above and has to reach the request: the
+        // stage asked for the primary's model, which the fallback provider
+        // does not serve (#661).
+        fallbackModel,
       });
     }
   }
