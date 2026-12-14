@@ -1,5 +1,12 @@
 # Changelog — `@agentsmarket/pipeline-action`
 
+## [0.6.21](https://github.com/agents-market/main/compare/pipeline-action-v0.6.20...pipeline-action-v0.6.21) (2026-12-14)
+
+
+### Bug Fixes
+
+* **action:** injective stage output keys, review 422 fallback, credential preflight ([#717](https://github.com/agents-market/main/issues/717)) ([9f778ed](https://github.com/agents-market/main/commit/9f778edb42934384776e09754241cb772ba3abdf))
+
 ## [0.6.20](https://github.com/agents-market/main/compare/pipeline-action-v0.6.19...pipeline-action-v0.6.20) (2026-12-14)
 
 

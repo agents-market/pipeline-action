@@ -409,15 +409,29 @@ export async function postReview(opts: PostReviewOpts): Promise<PostReviewResult
     failOn: fail_on,
   });
 
-  const created = await octokit.rest.pulls.createReview({
+  const reviewParams = {
     owner,
     repo,
     pull_number,
     commit_id: commit_sha,
-    event: 'COMMENT',
+    event: 'COMMENT' as const,
     body,
-    ...(inlineComments.length > 0 ? { comments: inlineComments } : {}),
-  });
+  };
+  let created: { data: { id: number } };
+  try {
+    created = await octokit.rest.pulls.createReview({
+      ...reviewParams,
+      ...(inlineComments.length > 0 ? { comments: inlineComments } : {}),
+    });
+  } catch (err) {
+    // GitHub checks every inline comment's line against the diff and rejects
+    // the WHOLE review with 422 when one is off (the model reported a stale
+    // or out-of-range line). The body carries the summary and every finding,
+    // so fall back to it comment-less instead of publishing nothing (#713).
+    const status = (err as { status?: number } | null)?.status;
+    if (status !== 422 || inlineComments.length === 0) throw err;
+    created = await octokit.rest.pulls.createReview(reviewParams);
+  }
 
   return {
     review_id: created.data.id,
