@@ -1,5 +1,12 @@
 # Changelog — `@agentsmarket/pipeline-action`
 
+## [0.6.18](https://github.com/agents-market/main/compare/pipeline-action-v0.6.17...pipeline-action-v0.6.18) (2026-12-14)
+
+
+### Bug Fixes
+
+* **action:** keep the wrapper entry on the primary's models and admit the provider default fallback ([#694](https://github.com/agents-market/main/issues/694)) ([9ccd506](https://github.com/agents-market/main/commit/9ccd5069f0ab2874dd4709fbf63c04526aef2f0e))
+
 ## [0.6.17](https://github.com/agents-market/main/compare/pipeline-action-v0.6.16...pipeline-action-v0.6.17) (2026-12-14)
 
 

@@ -318,15 +318,15 @@ export function resolveFallback(
   }
   // A same-provider retry shares the key and its 429 quota, so it only helps
   // when it changes the model. The manifest's default `fallback_provider:
-  // openai` lands here on an openai-primary run; with no explicit other model
-  // it would retry the primary's own model on the same account and turn one
-  // clear error into "both providers failed" (#684). An explicit
-  // `fallback_model` that differs is a real option (#676).
+  // openai` lands here on an openai-primary run; if the resolved model is the
+  // primary's own, the retry would fail identically and turn one clear error
+  // into "both providers failed" (#684). The provider's documented default
+  // still counts when it differs (#691), and an explicit `fallback_model`
+  // that differs is the same legitimate option (#676).
   const requested = (rawModel ?? '').trim();
-  if (normalized === primaryProvider) {
-    if (requested === '' || requested === primaryModel.trim()) {
-      return { provider: null, model: '', fallback_on_error: fallbackOnErrorResolved };
-    }
+  const model = requested.length > 0 ? requested : DEFAULT_FALLBACK_MODELS[normalized];
+  if (normalized === primaryProvider && model === primaryModel.trim()) {
+    return { provider: null, model: '', fallback_on_error: fallbackOnErrorResolved };
   }
   const key = resolveProviderKey(explicitKey, normalized, primaryProvider, env);
   if (!key) {
@@ -334,7 +334,7 @@ export function resolveFallback(
   }
   return {
     provider: normalized,
-    model: requested.length > 0 ? requested : DEFAULT_FALLBACK_MODELS[normalized],
+    model,
     fallback_on_error: fallbackOnErrorResolved,
   };
 }
