@@ -156,11 +156,11 @@ export interface FormatResult {
  * Unknown / malformed inputs are skipped silently — never thrown. We want
  * summary rendering to keep working even when a stage misbehaves.
  *
- * Findings that lacked `file` metadata (so `normalizeFinding` defaulted
- * to `stageId`) are dropped here so they never reach downstream steps
- * with a bogus path. The drop count is observable via
- * `formatFindingsWithStats`; this function preserves its old signature
- * for back-compat with v0.3.x callers and existing tests.
+ * Findings that lacked `file` metadata carry an empty `file` and are
+ * dropped here so they never reach downstream steps with a bogus path.
+ * The drop count is observable via `formatFindingsWithStats`; this
+ * function preserves its old signature for back-compat with v0.3.x
+ * callers and existing tests.
  */
 export function formatFindings(rawOutput: unknown): ReviewFinding[] {
   return formatFindingsWithStats(rawOutput).findings;
@@ -190,12 +190,13 @@ export function formatFindingsWithStats(rawOutput: unknown): FormatResult {
     if (value === null || value === undefined) continue;
     const stageFindings = parseStageOutput(value, stageId);
     for (const f of stageFindings) {
-      // `stageId` is the fallback `parseStageOutput` uses when the finding
-      // names no file. It is not a repository path: the inline-comment API
-      // rejects it with 422, and SARIF would anchor an alert to a file that
-      // does not exist (#642). Line-level findings are dropped; file-level
-      // ones keep their place in the summary with no path at all.
-      if (f.file === stageId) {
+      // A finding with no file carries an empty string, never the stage id:
+      // a real path that happens to equal the stage id ('index.ts') must not
+      // be mistaken for missing metadata (#705). It is not a repository path:
+      // the inline-comment API rejects it with 422, and SARIF would anchor an
+      // alert to a file that does not exist (#642). Line-level findings are
+      // dropped; file-level ones keep their place in the summary with no path.
+      if (f.file === '') {
         if (f.line !== undefined) {
           stats.no_file += 1;
           continue;
@@ -254,7 +255,7 @@ function parseStringStageOutput(raw: string, stageId: string): ReviewFinding[] {
   }
 
   // 2) Regex fallback — best-effort, documented as lossy.
-  return extractFromText(trimmed, stageId);
+  return extractFromText(trimmed);
 }
 
 /**
@@ -269,7 +270,7 @@ function parseStringStageOutput(raw: string, stageId: string): ReviewFinding[] {
  * Confidence is fixed at 0.5 for regex hits (lower than a structured parse
  * so the dedupe keeps the structured version when both exist).
  */
-function extractFromText(text: string, stageId: string): ReviewFinding[] {
+function extractFromText(text: string): ReviewFinding[] {
   const findings: ReviewFinding[] = [];
   const lines = text.split(/\r?\n/);
   const sevRe = /\b(critical|high|medium|low)\b/i;
@@ -291,7 +292,7 @@ function extractFromText(text: string, stageId: string): ReviewFinding[] {
 
     findings.push({
       severity: sevRaw,
-      file: file.length > 0 ? file : stageId,
+      file,
       ...(Number.isFinite(lineNum) ? { line: lineNum } : {}),
       message: line.trim().slice(0, 500),
       ...(cwe !== undefined ? { cwe } : {}),
@@ -305,6 +306,11 @@ function extractFromText(text: string, stageId: string): ReviewFinding[] {
  * Normalize a raw object into a `ReviewFinding`. Returns `null` when the
  * input lacks the required `message`/`description` field — we cannot emit
  * a finding with no description (every consumer expects a string).
+ *
+ * A missing file becomes `''`, not the stage id: the two used to be
+ * indistinguishable, so a real file named like the stage ('index.ts') was
+ * dropped as metadata-less (#705). `stageId` stays in the signature for
+ * callers and tests that pass it positionally.
  */
 export function normalizeFinding(raw: unknown, stageId: string): ReviewFinding | null {
   if (raw === null || raw === undefined) return null;
@@ -325,7 +331,7 @@ export function normalizeFinding(raw: unknown, stageId: string): ReviewFinding |
     stringOr(obj['file']) ??
     stringOr(obj['path']) ??
     stringOr(obj['location']) ??
-    stageId;
+    '';
 
   const lineRaw = obj['line'] ?? obj['line_number'] ?? obj['lineNumber'];
   let line: number | undefined;
