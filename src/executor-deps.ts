@@ -321,6 +321,11 @@ export async function buildExecutorDeps(params: ActionParams): Promise<StageExec
         ? marketplaceOnlyProvider(primaryProviderName, primaryModel)
         : pickProvider(primaryProviderName, primaryModel, apiKey);
 
+  // One catalogue instance for the whole run: the wrappers' resolver caches
+  // in instance fields, so rebuilding it for the wrapper and deps.pricing
+  // fetched the OpenRouter/OpenCode price lists twice (#721).
+  const runtimePricing = buildRuntimePricing(primaryProviderName, apiKey);
+
   let effectiveProvider: LLMProvider = primary;
   let fallbackProvider: LLMProvider | null = null;
   if (!params.inputs.mock && params.inputs.fallback_provider) {
@@ -344,7 +349,6 @@ export async function buildExecutorDeps(params: ActionParams): Promise<StageExec
           `[fallback] disabled: ${String((err as Error)?.message ?? err).replace(/\s+/g, ' ')}`,
         );
       }
-      const runtimePricing = buildRuntimePricing(primaryProviderName, apiKey);
       effectiveProvider = new FallbackProvider(primary, fallbackProvider, {
         hasFallback: true,
         fallbackOnError: params.inputs.fallback_on_error,
@@ -381,10 +385,7 @@ export async function buildExecutorDeps(params: ActionParams): Promise<StageExec
     ...(fallbackView && fallbackView.name !== provider.name ? [fallbackView] : []),
   ]);
 
-  const pricing = providerPricing(
-    buildRuntimePricing(primaryProviderName, apiKey),
-    primaryProviderName,
-  );
+  const pricing = providerPricing(runtimePricing, primaryProviderName);
 
   const deps: StageExecutorDeps & { context_mode: ContextMode } = {
     provider,
