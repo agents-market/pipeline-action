@@ -17,7 +17,7 @@ GitHub Action that runs an agentsmarket `pipeline.yaml` inside a step. Streams e
 Pin the full commit SHA of the release you tested:
 
 ```yaml
-- uses: agents-market/pipeline-action@80c679fb988e43b1b2d3f32747399e52a2f0dc32 # v0.6.30
+- uses: agents-market/pipeline-action@83d8917f7a4488cd73823c936c7f66fe398c32ae # v0.6.30
 ```
 
 A SHA is the only ref that cannot change under you, and this repository has
@@ -44,7 +44,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: agents-market/pipeline-action@80c679fb988e43b1b2d3f32747399e52a2f0dc32 # v0.6.30
+      - uses: agents-market/pipeline-action@83d8917f7a4488cd73823c936c7f66fe398c32ae # v0.6.30
         with:
           api_key: ${{ secrets.MINIMAX_API_KEY }}
           pipeline_yaml: |
@@ -92,7 +92,7 @@ keys already say, and it would eventually disagree with them.
 **Neither set → the action stops and tells you** which keys to pass.
 
 ```yaml
-- uses: agents-market/pipeline-action@80c679fb988e43b1b2d3f32747399e52a2f0dc32 # v0.6.30
+- uses: agents-market/pipeline-action@83d8917f7a4488cd73823c936c7f66fe398c32ae # v0.6.30
   with:
     pipeline_file: .agentsmarket/pipelines/code-review@1.0.1/pipeline.yaml
     pipeline: code-review          # optional; defaults to the spec's `name:`
@@ -122,11 +122,14 @@ cost alone, and the cost is the tokens the server billed — there is no
 
 ### Output parity
 
-Both paths emit the same outputs: `stage_<id>_ms`, `stage_<id>_output`,
-`total_cost_usdc`, `findings_json`, `summary_only_findings_json`, `status`,
-`max_severity`, the SARIF body, and the job summary. Server runs get their
-per-stage values from the run's provenance, so a consumer reading
-`stage_<id>_output` keeps working when you switch execution mode.
+Both paths emit the same core outputs: `stage_<id>_output`, `total_cost_usdc`,
+`findings_json`, `summary_only_findings_json`, `status`, `max_severity`, the
+SARIF body, and the job summary. Server runs get their per-stage outputs from
+the run's provenance, or from the server's outputs map when an older server
+omits provenance, so a consumer reading `stage_<id>_output` keeps working when
+you switch execution mode. Per-stage `stage_<id>_ms` requires provenance (local
+runs and current marketplace servers); an older server without provenance has
+no timing source, so those keys are not emitted.
 
 ## Providers
 
@@ -142,7 +145,7 @@ The API key resolves from the `api_key` input first, then from the provider-spec
 | `openrouter` | `OPENROUTER_API_KEY` | `openai/gpt-4o`, `anthropic/claude-3.5-sonnet`, … |
 
 ```yaml
-- uses: agents-market/pipeline-action@80c679fb988e43b1b2d3f32747399e52a2f0dc32 # v0.6.30
+- uses: agents-market/pipeline-action@83d8917f7a4488cd73823c936c7f66fe398c32ae # v0.6.30
   with:
     provider: openai
     model: gpt-4-turbo
@@ -167,9 +170,9 @@ Each run appends a step-summary report (`$GITHUB_STEP_SUMMARY`) with pipeline na
 | `total_cost_usdc` | Estimated cost with 6 decimals (e.g. `"0.001234"`). v0.3.0+. |
 | `cost_usdc` | (v0.3.2+) Machine-readable USDC cost (same value as `total_cost_usdc`; the new name standardizes on the convention used by the MiniMax x402 micropayment pipeline). For dashboards / billing / runaway-PR detection. |
 | `timing_json` | (v0.3.2+) Per-stage wall-clock as JSON: `{"validate_ms":12,"fetch_source_ms":89,"run_pipeline_ms":1240,"format_output_ms":23}`. Stages never measured default to 0 ms. |
-| `stage_count` | Number of stages declared |
-| `stage_<id>_ms` | Per-stage wall-clock |
-| `stage_<id>_output` | Per-stage output text |
+| `stage_count` | Number of stages reported by the run: provenance stages, or output keys when provenance is absent |
+| `stage_<id>_ms` | Per-stage wall-clock; requires provenance (local runs and current marketplace servers) |
+| `stage_<id>_output` | Per-stage output text (from provenance, or from the outputs map when provenance is absent) |
 | `findings_json` | (PR-review only) `JSON.stringify` of `formatFindings(result.outputs)` — flat array of `ReviewFinding` with severity / file / line / message / cwe / confidence / recommendation. Merged across all stages, deduped by `(file, line, cwe)`. |
 | `findings_skipped_no_metadata` | (v0.4.3+, PR-review only) Integer count of findings dropped by `formatFindingsWithStats()` because they had `file` defaulting to the stageId AND a `line` set (i.e. unanchored inline-comment candidates). Non-zero is a signal to inspect the LLM prompt — it should be emitting explicit `file` paths. Backward-compat: stays `0` when all findings have valid `file` metadata. |
 | `findings_count_json` | (PR-review only) `JSON.stringify` of `{ critical, high, medium, low }` — count by severity across all merged findings. |
@@ -225,7 +228,7 @@ Webhooks are self-authenticated: Slack/Discord/Teams embed the signing token in 
 3. Wire it into the step:
 
 ```yaml
-- uses: agents-market/pipeline-action@80c679fb988e43b1b2d3f32747399e52a2f0dc32 # v0.6.30
+- uses: agents-market/pipeline-action@83d8917f7a4488cd73823c936c7f66fe398c32ae # v0.6.30
   with:
     pipeline_file: .github/pipelines/ai-review.yaml
     webhook_url: ${{ secrets.SLACK_WEBHOOK_URL }}
@@ -251,7 +254,7 @@ PR: <https://github.com/acme/widget/pull/7|acme/widget#7>
 3. Wire it into the step:
 
 ```yaml
-- uses: agents-market/pipeline-action@80c679fb988e43b1b2d3f32747399e52a2f0dc32 # v0.6.30
+- uses: agents-market/pipeline-action@83d8917f7a4488cd73823c936c7f66fe398c32ae # v0.6.30
   with:
     pipeline_file: .github/pipelines/ai-review.yaml
     webhook_url: ${{ secrets.DISCORD_WEBHOOK_URL }}
@@ -267,7 +270,7 @@ The channel receives a Discord embed with a red side bar (critical findings) and
 3. Wire it into the step:
 
 ```yaml
-- uses: agents-market/pipeline-action@80c679fb988e43b1b2d3f32747399e52a2f0dc32 # v0.6.30
+- uses: agents-market/pipeline-action@83d8917f7a4488cd73823c936c7f66fe398c32ae # v0.6.30
   with:
     pipeline_file: .github/pipelines/ai-review.yaml
     webhook_url: ${{ secrets.TEAMS_WEBHOOK_URL }}
@@ -286,7 +289,7 @@ Use `webhook_status` in a downstream step if you want to branch on the outcome (
 
 ```yaml
 - id: notify
-  uses: agents-market/pipeline-action@80c679fb988e43b1b2d3f32747399e52a2f0dc32 # v0.6.30
+  uses: agents-market/pipeline-action@83d8917f7a4488cd73823c936c7f66fe398c32ae # v0.6.30
   with:
     webhook_url: ${{ secrets.SLACK_WEBHOOK_URL }}
 
@@ -363,7 +366,7 @@ LLM providers occasionally have outages, rate-limit spikes, or capacity issues. 
 ### Example: primary MiniMax + fallback OpenAI
 
 ```yaml
-- uses: agents-market/pipeline-action@80c679fb988e43b1b2d3f32747399e52a2f0dc32 # v0.6.30
+- uses: agents-market/pipeline-action@83d8917f7a4488cd73823c936c7f66fe398c32ae # v0.6.30
   with:
     provider: minimax                          # primary
     primary_model: MiniMax-M3
@@ -544,7 +547,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: agents-market/pipeline-action@80c679fb988e43b1b2d3f32747399e52a2f0dc32 # v0.6.30
+      - uses: agents-market/pipeline-action@83d8917f7a4488cd73823c936c7f66fe398c32ae # v0.6.30
         id: review
         with:
           api_key: ${{ secrets.MINIMAX_API_KEY }}
@@ -576,7 +579,7 @@ Declares how much code context the LLM sees beyond the PR diff. Default `diff`.
 The runtime does not fetch that context yet, and the action no longer prices the declaration: `cost_usdc` reports the tokens the run actually spent. Earlier versions multiplied it 3x (`imports`), 10x (`related`) or 100x (`full`) for context nothing fetched — a 10 KB review reported $0.146 against $0.051 for the same tokens (audit #326).
 
 ```yaml
-- uses: agents-market/pipeline-action@80c679fb988e43b1b2d3f32747399e52a2f0dc32 # v0.6.30
+- uses: agents-market/pipeline-action@83d8917f7a4488cd73823c936c7f66fe398c32ae # v0.6.30
   with:
     provider: openai
     model: gpt-4-turbo

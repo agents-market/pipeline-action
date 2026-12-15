@@ -383,14 +383,12 @@ export async function postReview(opts: PostReviewOpts): Promise<PostReviewResult
     //    (#728). A blank commit_id counts as absent so the marker SHA still
     //    anchors the review (#734); the body diff is computed against the
     //    previous snapshot.
-    const markerSha = parseSessionMarker(existingReview.body);
+    // findExistingReview only returns reviews whose marker parses, so the
+    // marker SHA is always present and safe to write back (#765, #771).
+    const markerSha = parseSessionMarker(existingReview.body)!;
     const commitId = existingReview.commit_id?.trim();
-    // Only a parseable SHA may land in the rewritten marker; a malformed
-    // commit_id would permanently break dedup (#765).
     const anchorSha =
-      (commitId && SESSION_SHA_RE.test(commitId) ? commitId : null) ||
-      markerSha ||
-      commit_sha;
+      commitId && SESSION_SHA_RE.test(commitId) ? commitId : markerSha;
     const previousSnapshot = parseEmbeddedFindings(existingReview.body);
     const diff = diffFindings(previousSnapshot, [...findings]);
 

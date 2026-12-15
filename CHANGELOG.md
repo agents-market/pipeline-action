@@ -1,5 +1,12 @@
 # Changelog — `@agentsmarket/pipeline-action`
 
+## [0.6.31](https://github.com/agents-market/main/compare/pipeline-action-v0.6.30...pipeline-action-v0.6.31) (2026-12-15)
+
+
+### Bug Fixes
+
+* **action:** drop dead update fallback, document timing provenance, separate unnamed provenance ([#774](https://github.com/agents-market/main/issues/774)) ([b797127](https://github.com/agents-market/main/commit/b797127c573bdc8a25f7d0c1daba4438ddaf1ba0))
+
 ## [0.6.30](https://github.com/agents-market/main/compare/pipeline-action-v0.6.29...pipeline-action-v0.6.30) (2026-12-15)
 
 

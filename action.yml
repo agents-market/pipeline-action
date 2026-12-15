@@ -95,11 +95,11 @@ outputs:
   timing_json:
     description: 'Per-stage duration in milliseconds, JSON: {validate_ms, fetch_source_ms, run_pipeline_ms, format_output_ms}. Stages that were never measured default to 0 ms.'
   stage_count:
-    description: 'Number of stages declared in the pipeline.'
+    description: 'Number of stages reported by the run: provenance stages, or output keys when provenance is absent.'
   stage_<id>_ms:
-    description: 'Per-stage wall-clock duration (set per stage).'
+    description: 'Per-stage wall-clock duration (set per stage when provenance is available).'
   stage_<id>_output:
-    description: 'Per-stage output text (set per stage).'
+    description: 'Per-stage output text (from provenance, or from the outputs map when provenance is absent).'
   findings_json:
     description: 'Normalized review findings from structured_json stage outputs (severity, file, line, message, cwe, confidence, recommendation). Empty array when no findings.'
   summary_only_findings_json:
