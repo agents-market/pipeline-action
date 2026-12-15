@@ -1,5 +1,12 @@
 # Changelog — `@agentsmarket/pipeline-action`
 
+## [0.6.22](https://github.com/agents-market/main/compare/pipeline-action-v0.6.21...pipeline-action-v0.6.22) (2026-12-15)
+
+
+### Bug Fixes
+
+* **action:** share runtime pricing resolver, flag dropped inline comments, fix review-order comments ([#724](https://github.com/agents-market/main/issues/724)) ([60ad4a0](https://github.com/agents-market/main/commit/60ad4a0eb159b65028b9126385b045c15a45f059))
+
 ## [0.6.21](https://github.com/agents-market/main/compare/pipeline-action-v0.6.20...pipeline-action-v0.6.21) (2026-12-14)
 
 
