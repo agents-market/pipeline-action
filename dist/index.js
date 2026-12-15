@@ -3315,12 +3315,6 @@ function findingKey(f) {
  */
 async function postReview(opts) {
     const { octokit, owner, repo, pull_number, commit_sha, findings, severity_threshold, fail_on, } = opts;
-    // A marker embedding a non-40/64-hex SHA can never be parsed back, so every
-    // push would create a duplicate review. Fail before touching the PR (#755).
-    if (!SESSION_SHA_RE.test(commit_sha)) {
-        throw new Error(`postReview: commit_sha must be a 40- or 64-character hex SHA ` +
-            `(got ${JSON.stringify(commit_sha)})`);
-    }
     // 1. List existing reviews on the PR. First page only — covers >99% of
     //    realistic usage. Marker search runs over the returned array; on hit
     //    we short-circuit (no second API call).
@@ -3364,6 +3358,13 @@ async function postReview(opts) {
             // for this run and the old threads stay on the old commit (#727).
             inline_comments_dropped: true,
         };
+    }
+    // A marker embedding a non-40/64-hex SHA can never be parsed back, so every
+    // push would create a duplicate review (#755). The update path writes
+    // anchorSha, so only the create path needs commit_sha validated (#761).
+    if (!SESSION_SHA_RE.test(commit_sha)) {
+        throw new Error(`postReview: commit_sha must be a 40- or 64-character hex SHA ` +
+            `(got ${JSON.stringify(commit_sha)})`);
     }
     // 3. CREATE path — fresh review with inline comments for every finding
     //    that has a (file, line) location. We do NOT rely on the runtime
@@ -3716,18 +3717,17 @@ async function run(args) {
                 privateKey: marketplaceKey,
                 notice: streaming_js_1.notice,
             });
-            // A pinned marketplace version can differ from the local YAML; the
-            // stage outputs come from its provenance, so the count must too (#739).
-            // An older server omits provenance: fall back to the local stages so
-            // stage_count and per-stage outputs do not silently become empty (#756).
-            const serverStages = run.stageTimings.length > 0
-                ? run.stageTimings
-                : spec.stages.map((s) => ({ id: s.id, ms: 0, costMicroUsdc: 0, model: '' }));
-            stageCount = serverStages.length;
+            // A pinned marketplace version can differ from the local YAML; provenance
+            // is the only source of truth for what actually ran (#739). An older
+            // server that omits it gets an honest zero and no fabricated stages (#760).
+            stageCount = run.stageTimings.length;
+            if (run.stageTimings.length === 0) {
+                (0, streaming_js_1.notice)('⚠ marketplace response omitted stage provenance; stage outputs are unavailable');
+            }
             (0, streaming_js_1.notice)(`  run_id ${run.runId ?? '?'} · charged $${(run.totalCostMicroUsdc / 1e6).toFixed(6)}`);
             // The local path emits these from the stage hook. Server runs have no hook,
             // and a consumer reading `stage_<id>_output` would silently get nothing.
-            for (const stage of serverStages) {
+            for (const stage of run.stageTimings) {
                 const key = stageOutputKey(stage.id);
                 (0, streaming_js_1.writeOutput)(`${key}_ms`, String(stage.ms));
                 if (run.outputs[stage.id] !== undefined) {
@@ -3737,7 +3737,7 @@ async function run(args) {
             }
             result = {
                 outputs: run.outputs,
-                stageTimings: serverStages.map(s => ({
+                stageTimings: run.stageTimings.map(s => ({
                     id: s.id, ms: s.ms, costMicroUsdc: s.costMicroUsdc, model: s.model,
                 })),
                 totalCostMicroUsdc: run.totalCostMicroUsdc,
@@ -4612,7 +4612,7 @@ exports.ACTION_VERSION = package_json_1.default.version;
 
 /***/ }),
 
-/***/ 86:
+/***/ 411:
 /***/ ((module, __unused_webpack_exports, __nccwpck_require__) => {
 
 "use strict";
@@ -72063,7 +72063,7 @@ async function loadShippedAdapters() {
         Promise.resolve(/* import() */).then(__nccwpck_require__.t.bind(__nccwpck_require__, 455, 19)),
         Promise.resolve(/* import() */).then(__nccwpck_require__.t.bind(__nccwpck_require__, 136, 19)),
     ]);
-    const dir = fileURLToPath(new URL(/* asset import */ __nccwpck_require__(86), __nccwpck_require__.b));
+    const dir = fileURLToPath(new URL(/* asset import */ __nccwpck_require__(411), __nccwpck_require__.b));
     let entries;
     try {
         entries = await readdir(dir);
@@ -72105,7 +72105,7 @@ async function loadShippedSkill(name) {
         Promise.resolve(/* import() */).then(__nccwpck_require__.t.bind(__nccwpck_require__, 455, 19)),
         Promise.resolve(/* import() */).then(__nccwpck_require__.t.bind(__nccwpck_require__, 136, 19)),
     ]);
-    const dir = fileURLToPath(new URL(/* asset import */ __nccwpck_require__(86), __nccwpck_require__.b));
+    const dir = fileURLToPath(new URL(/* asset import */ __nccwpck_require__(411), __nccwpck_require__.b));
     try {
         return await readFile(`${dir}/${name}/SKILL.md`, 'utf8');
     }
@@ -92212,7 +92212,7 @@ async function runPipeline(spec, inputs, opts) {
 /***/ ((module) => {
 
 "use strict";
-module.exports = /*#__PURE__*/JSON.parse('{"name":"@agentsmarket/pipeline-action","version":"0.6.28","description":"GitHub Action that runs an agentsmarket pipeline.yaml inside a step. Streams stage outputs as GH log groups, sets action outputs on success.","license":"MIT","main":"./dist/index.js","repository":{"type":"git","url":"git+https://github.com/agents-market/pipeline-action.git"},"homepage":"https://github.com/agents-market/pipeline-action#readme","files":["dist","src","action.yml","README.md","examples"],"scripts":{"build":"rm -rf dist && ncc build -t src/index.ts -o dist","build:check":"tsc --noEmit","test":"vitest run","lint":"tsc --noEmit","dev":"tsx src/run.ts","typecheck":"tsc --noEmit -p tsconfig.json"},"dependencies":{"@agentsmarket/pipeline-runtime":"workspace:^"},"devDependencies":{"@types/node":"^22.20.7","@vercel/ncc":"^0.45.0","tsx":"^4.23.15","typescript":"^5.6.0","vitest":"^4.1.12"},"engines":{"node":">=20"}}');
+module.exports = /*#__PURE__*/JSON.parse('{"name":"@agentsmarket/pipeline-action","version":"0.6.29","description":"GitHub Action that runs an agentsmarket pipeline.yaml inside a step. Streams stage outputs as GH log groups, sets action outputs on success.","license":"MIT","main":"./dist/index.js","repository":{"type":"git","url":"git+https://github.com/agents-market/pipeline-action.git"},"homepage":"https://github.com/agents-market/pipeline-action#readme","files":["dist","src","action.yml","README.md","examples"],"scripts":{"build":"rm -rf dist && ncc build -t src/index.ts -o dist","build:check":"tsc --noEmit","test":"vitest run","lint":"tsc --noEmit","dev":"tsx src/run.ts","typecheck":"tsc --noEmit -p tsconfig.json"},"dependencies":{"@agentsmarket/pipeline-runtime":"workspace:^"},"devDependencies":{"@types/node":"^22.20.7","@vercel/ncc":"^0.45.0","tsx":"^4.23.15","typescript":"^5.6.0","vitest":"^4.1.12"},"engines":{"node":">=20"}}');
 
 /***/ })
 

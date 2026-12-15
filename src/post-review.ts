@@ -364,15 +364,6 @@ export async function postReview(opts: PostReviewOpts): Promise<PostReviewResult
     fail_on,
   } = opts;
 
-  // A marker embedding a non-40/64-hex SHA can never be parsed back, so every
-  // push would create a duplicate review. Fail before touching the PR (#755).
-  if (!SESSION_SHA_RE.test(commit_sha)) {
-    throw new Error(
-      `postReview: commit_sha must be a 40- or 64-character hex SHA ` +
-        `(got ${JSON.stringify(commit_sha)})`,
-    );
-  }
-
   // 1. List existing reviews on the PR. First page only — covers >99% of
   //    realistic usage. Marker search runs over the returned array; on hit
   //    we short-circuit (no second API call).
@@ -422,6 +413,16 @@ export async function postReview(opts: PostReviewOpts): Promise<PostReviewResult
       // for this run and the old threads stay on the old commit (#727).
       inline_comments_dropped: true,
     };
+  }
+
+  // A marker embedding a non-40/64-hex SHA can never be parsed back, so every
+  // push would create a duplicate review (#755). The update path writes
+  // anchorSha, so only the create path needs commit_sha validated (#761).
+  if (!SESSION_SHA_RE.test(commit_sha)) {
+    throw new Error(
+      `postReview: commit_sha must be a 40- or 64-character hex SHA ` +
+        `(got ${JSON.stringify(commit_sha)})`,
+    );
   }
 
   // 3. CREATE path — fresh review with inline comments for every finding

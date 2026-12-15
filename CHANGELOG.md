@@ -1,5 +1,12 @@
 # Changelog — `@agentsmarket/pipeline-action`
 
+## [0.6.29](https://github.com/agents-market/main/compare/pipeline-action-v0.6.28...pipeline-action-v0.6.29) (2026-12-15)
+
+
+### Bug Fixes
+
+* **action:** keep provenance authoritative and validate SHA only on create ([#762](https://github.com/agents-market/main/issues/762)) ([8b51bb9](https://github.com/agents-market/main/commit/8b51bb96fc4ef1ba41c0f4a38f79a27e3117721d))
+
 ## [0.6.28](https://github.com/agents-market/main/compare/pipeline-action-v0.6.27...pipeline-action-v0.6.28) (2026-12-15)
 
 
