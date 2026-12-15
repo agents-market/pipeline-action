@@ -3178,14 +3178,16 @@ function buildSessionMarker(commitSha) {
 function parseSessionMarker(body) {
     if (typeof body !== 'string' || body.length === 0)
         return null;
-    const match = body.match(/<!-- ai-review-session:([a-f0-9]+) -->/);
+    const match = body.match(/<!-- ai-review-session:([a-fA-F0-9]+) -->/);
     if (!match || !match[1])
         return null;
     const sha = match[1];
     // GitHub's SHA-1 repositories use 40 hex chars; SHA-256 repositories use 64.
     // `buildSessionMarker` embeds whatever it is given, so accepting only 40 made
     // every run on a SHA-256 repository take the CREATE path (audit #425).
-    if (!/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/.test(sha))
+    // The marker is read back verbatim too: uppercase hex used to be written by
+    // the builder and rejected here, breaking dedup (#738).
+    if (!/^(?:[a-fA-F0-9]{40}|[a-fA-F0-9]{64})$/.test(sha))
         return null;
     return sha;
 }
@@ -3650,7 +3652,7 @@ async function run(args) {
         return 1;
     }
     timings.end('validate');
-    const stageCount = spec.stages.length;
+    let stageCount = spec.stages.length;
     const pipelineName = spec.name ?? 'unnamed';
     const providerTag = `[provider=${inputs.provider} model=${inputs.model} context=${inputs.context_mode}]`;
     (0, streaming_js_1.notice)(`▶ pipeline-action v${version_js_1.ACTION_VERSION} — ${pipelineName} (${stageCount} stage${stageCount === 1 ? '' : 's'}) ${providerTag}`);
@@ -3712,6 +3714,9 @@ async function run(args) {
                 privateKey: marketplaceKey,
                 notice: streaming_js_1.notice,
             });
+            // A pinned marketplace version can differ from the local YAML; the
+            // stage outputs come from its provenance, so the count must too (#739).
+            stageCount = run.stageTimings.length;
             (0, streaming_js_1.notice)(`  run_id ${run.runId ?? '?'} · charged $${(run.totalCostMicroUsdc / 1e6).toFixed(6)}`);
             // The local path emits these from the stage hook. Server runs have no hook,
             // and a consumer reading `stage_<id>_output` would silently get nothing.
@@ -4201,8 +4206,10 @@ function parseServerResponse(stdout) {
     for (let i = ends.length - 1; i >= 0 && attempts < MAX_SALVAGE_ATTEMPTS; i--) {
         const end = ends[i];
         const length = end - first;
+        // Candidates shrink as the loop advances; an oversized largest slice must
+        // not abort before a smaller earlier document is tried (#740).
         if (parsedBytes + length > MAX_SALVAGE_BYTES)
-            break;
+            continue;
         parsedBytes += length;
         attempts++;
         try {
@@ -92184,7 +92191,7 @@ async function runPipeline(spec, inputs, opts) {
 /***/ ((module) => {
 
 "use strict";
-module.exports = /*#__PURE__*/JSON.parse('{"name":"@agentsmarket/pipeline-action","version":"0.6.24","description":"GitHub Action that runs an agentsmarket pipeline.yaml inside a step. Streams stage outputs as GH log groups, sets action outputs on success.","license":"MIT","main":"./dist/index.js","repository":{"type":"git","url":"git+https://github.com/agents-market/pipeline-action.git"},"homepage":"https://github.com/agents-market/pipeline-action#readme","files":["dist","src","action.yml","README.md","examples"],"scripts":{"build":"rm -rf dist && ncc build -t src/index.ts -o dist","build:check":"tsc --noEmit","test":"vitest run","lint":"tsc --noEmit","dev":"tsx src/run.ts","typecheck":"tsc --noEmit -p tsconfig.json"},"dependencies":{"@agentsmarket/pipeline-runtime":"workspace:^"},"devDependencies":{"@types/node":"^22.20.7","@vercel/ncc":"^0.45.0","tsx":"^4.23.15","typescript":"^5.6.0","vitest":"^4.1.12"},"engines":{"node":">=20"}}');
+module.exports = /*#__PURE__*/JSON.parse('{"name":"@agentsmarket/pipeline-action","version":"0.6.25","description":"GitHub Action that runs an agentsmarket pipeline.yaml inside a step. Streams stage outputs as GH log groups, sets action outputs on success.","license":"MIT","main":"./dist/index.js","repository":{"type":"git","url":"git+https://github.com/agents-market/pipeline-action.git"},"homepage":"https://github.com/agents-market/pipeline-action#readme","files":["dist","src","action.yml","README.md","examples"],"scripts":{"build":"rm -rf dist && ncc build -t src/index.ts -o dist","build:check":"tsc --noEmit","test":"vitest run","lint":"tsc --noEmit","dev":"tsx src/run.ts","typecheck":"tsc --noEmit -p tsconfig.json"},"dependencies":{"@agentsmarket/pipeline-runtime":"workspace:^"},"devDependencies":{"@types/node":"^22.20.7","@vercel/ncc":"^0.45.0","tsx":"^4.23.15","typescript":"^5.6.0","vitest":"^4.1.12"},"engines":{"node":">=20"}}');
 
 /***/ })
 

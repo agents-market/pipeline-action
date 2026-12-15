@@ -1,5 +1,12 @@
 # Changelog — `@agentsmarket/pipeline-action`
 
+## [0.6.25](https://github.com/agents-market/main/compare/pipeline-action-v0.6.24...pipeline-action-v0.6.25) (2026-12-15)
+
+
+### Bug Fixes
+
+* **action:** uppercase markers, marketplace stage count, salvage continue ([#741](https://github.com/agents-market/main/issues/741)) ([941b0c3](https://github.com/agents-market/main/commit/941b0c344ec34ba6619d302d149993dfaf0fe29e))
+
 ## [0.6.24](https://github.com/agents-market/main/compare/pipeline-action-v0.6.23...pipeline-action-v0.6.24) (2026-12-15)
 
 

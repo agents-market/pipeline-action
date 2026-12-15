@@ -171,7 +171,7 @@ export async function run(args: {
   }
   timings.end('validate');
 
-  const stageCount = spec.stages.length;
+  let stageCount = spec.stages.length;
   const pipelineName = spec.name ?? 'unnamed';
   const providerTag = `[provider=${inputs.provider} model=${inputs.model} context=${inputs.context_mode}]`;
   notice(`▶ pipeline-action v${ACTION_VERSION} — ${pipelineName} (${stageCount} stage${stageCount === 1 ? '' : 's'}) ${providerTag}`);
@@ -239,6 +239,9 @@ export async function run(args: {
         privateKey: marketplaceKey!,
         notice,
       });
+      // A pinned marketplace version can differ from the local YAML; the
+      // stage outputs come from its provenance, so the count must too (#739).
+      stageCount = run.stageTimings.length;
       notice(`  run_id ${run.runId ?? '?'} · charged $${(run.totalCostMicroUsdc / 1e6).toFixed(6)}`);
       // The local path emits these from the stage hook. Server runs have no hook,
       // and a consumer reading `stage_<id>_output` would silently get nothing.
