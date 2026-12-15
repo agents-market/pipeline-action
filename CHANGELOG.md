@@ -1,5 +1,12 @@
 # Changelog — `@agentsmarket/pipeline-action`
 
+## [0.6.24](https://github.com/agents-market/main/compare/pipeline-action-v0.6.23...pipeline-action-v0.6.24) (2026-12-15)
+
+
+### Bug Fixes
+
+* **action:** price Anthropic from its table, name server mode, blank commit_id ([#735](https://github.com/agents-market/main/issues/735)) ([c46b686](https://github.com/agents-market/main/commit/c46b686b12df252884b3786ce4bb3cb8dbdd14be))
+
 ## [0.6.23](https://github.com/agents-market/main/compare/pipeline-action-v0.6.22...pipeline-action-v0.6.23) (2026-12-15)
 
 
