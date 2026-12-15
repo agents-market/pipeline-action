@@ -1,5 +1,12 @@
 # Changelog — `@agentsmarket/pipeline-action`
 
+## [0.6.26](https://github.com/agents-market/main/compare/pipeline-action-v0.6.25...pipeline-action-v0.6.26) (2026-12-15)
+
+
+### Bug Fixes
+
+* **action:** skill model pricing, pinned CLI and spawn failures ([#747](https://github.com/agents-market/main/issues/747)) ([90de405](https://github.com/agents-market/main/commit/90de405d89f0f7b0b82da00f2cd75a9f5442f6d9))
+
 ## [0.6.25](https://github.com/agents-market/main/compare/pipeline-action-v0.6.24...pipeline-action-v0.6.25) (2026-12-15)
 
 
