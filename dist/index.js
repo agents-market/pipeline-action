@@ -1003,6 +1003,20 @@ class MockProvider {
         }
     }
 }
+/**
+ * Anthropic's per-million-token prices for the models the provider registry
+ * accepts. The action cannot price these from the OpenRouter catalogue: that
+ * catalogue's Anthropic ids use dotted names and no longer include the Claude
+ * 3 family, so every Anthropic model id missed and the composite fell through
+ * to zero (#732).
+ */
+const ANTHROPIC_PRICING = {
+    'claude-3-5-sonnet-20241022': { input: 3, output: 15 },
+    'claude-3-5-haiku-20241022': { input: 0.8, output: 4 },
+    'claude-3-opus-20240229': { input: 15, output: 75 },
+    'claude-3-sonnet-20240229': { input: 3, output: 15 },
+    'claude-3-haiku-20240307': { input: 0.25, output: 1.25 },
+};
 const zeroPricing = {
     async resolveCostMicroUsdc(_model, _usage) {
         return 0;
@@ -1097,6 +1111,7 @@ function buildRuntimePricing(provider, apiKey) {
         return zeroPricing;
     return new pipeline_runtime_1.CompositePricingResolver([
         new pipeline_runtime_1.MiniMaxPricingResolver(),
+        new pipeline_runtime_1.StaticPricingResolver(ANTHROPIC_PRICING),
         new pipeline_runtime_1.OpenRouterPricingResolver(openRouterKey ? { apiKey: openRouterKey } : {}),
         // The OpenCode Go gateway is a declared provider; without its catalogue
         // every opencode run priced at zero (#636).
@@ -1122,15 +1137,17 @@ function providerPricing(resolver, provider) {
 /**
  * The id a price list knows for a provider's bare model.
  *
- * The OpenRouter table keys OpenAI and Anthropic models by gateway id
+ * The OpenRouter table keys OpenAI models by gateway id
  * (`openai/gpt-4o-mini`); the provider's model id is bare, which that table
- * does not know. MiniMax and OpenCode tables are bare and an OpenRouter model
- * is already namespaced, so neither gets a prefix.
+ * does not know. Anthropic models are priced from the Anthropic table by
+ * their bare id instead — the OpenRouter catalogue has no Claude 3 ids
+ * (#732). MiniMax and OpenCode tables are bare and an OpenRouter model is
+ * already namespaced, so neither gets a prefix.
  */
 function pricingModel(provider, model) {
-    if (provider !== 'openai' && provider !== 'anthropic')
+    if (provider !== 'openai')
         return model;
-    return model.includes('/') ? model : `${provider}/${model}`;
+    return model.includes('/') ? model : `openai/${model}`;
 }
 /**
  * Stand-in for the local provider on the marketplace execution path.
@@ -3003,11 +3020,23 @@ const fs = __importStar(__nccwpck_require__(455));
 class PipelineSourceError extends Error {
 }
 exports.PipelineSourceError = PipelineSourceError;
+const SOURCE_ERROR = 'Exactly one of `pipeline_file` or `pipeline_yaml` must be provided (got both or neither).';
 async function resolvePipelineSource(inputs) {
     const hasFile = !!inputs.pipeline_file;
     const hasInline = !!inputs.pipeline_yaml;
-    if (hasFile === hasInline) {
-        throw new PipelineSourceError('Exactly one of `pipeline_file` or `pipeline_yaml` must be provided (got both or neither).');
+    if (hasFile && hasInline) {
+        throw new PipelineSourceError(SOURCE_ERROR);
+    }
+    if (!hasFile && !hasInline) {
+        // Server mode still needs the local YAML for the stage count, name and
+        // shell-consent check; the standalone message read as if the spec were
+        // malformed and never named the marketplace path (#733).
+        if (inputs.agent_key || inputs.pipeline) {
+            throw new PipelineSourceError('Server mode (marketplace run) still needs the pipeline YAML locally: ' +
+                'provide `pipeline_file` (e.g. the installed pipeline.yaml) or `pipeline_yaml`. ' +
+                'The marketplace key and `pipeline` slug alone do not carry the spec the action needs.');
+        }
+        throw new PipelineSourceError(SOURCE_ERROR);
     }
     let pipeline_spec;
     let resolved_from;
@@ -3297,8 +3326,12 @@ async function postReview(opts) {
         // 2. EDIT path — updateReview. The review's commit_id is immutable, so
         //    keep its original anchor in the body and marker; stamping the new
         //    SHA claimed coverage of a commit the review is not anchored to
-        //    (#728). The body diff is computed against the previous snapshot.
-        const anchorSha = existingReview.commit_id ?? parseSessionMarker(existingReview.body);
+        //    (#728). A blank commit_id counts as absent so the marker SHA still
+        //    anchors the review (#734); the body diff is computed against the
+        //    previous snapshot.
+        const anchorSha = existingReview.commit_id?.trim() ||
+            parseSessionMarker(existingReview.body) ||
+            commit_sha;
         const previousSnapshot = parseEmbeddedFindings(existingReview.body);
         const diff = diffFindings(previousSnapshot, [...findings]);
         const newBody = renderReviewBody({
@@ -4552,7 +4585,7 @@ exports.ACTION_VERSION = package_json_1.default.version;
 
 /***/ }),
 
-/***/ 86:
+/***/ 407:
 /***/ ((module, __unused_webpack_exports, __nccwpck_require__) => {
 
 "use strict";
@@ -72003,7 +72036,7 @@ async function loadShippedAdapters() {
         Promise.resolve(/* import() */).then(__nccwpck_require__.t.bind(__nccwpck_require__, 455, 19)),
         Promise.resolve(/* import() */).then(__nccwpck_require__.t.bind(__nccwpck_require__, 136, 19)),
     ]);
-    const dir = fileURLToPath(new URL(/* asset import */ __nccwpck_require__(86), __nccwpck_require__.b));
+    const dir = fileURLToPath(new URL(/* asset import */ __nccwpck_require__(407), __nccwpck_require__.b));
     let entries;
     try {
         entries = await readdir(dir);
@@ -72045,7 +72078,7 @@ async function loadShippedSkill(name) {
         Promise.resolve(/* import() */).then(__nccwpck_require__.t.bind(__nccwpck_require__, 455, 19)),
         Promise.resolve(/* import() */).then(__nccwpck_require__.t.bind(__nccwpck_require__, 136, 19)),
     ]);
-    const dir = fileURLToPath(new URL(/* asset import */ __nccwpck_require__(86), __nccwpck_require__.b));
+    const dir = fileURLToPath(new URL(/* asset import */ __nccwpck_require__(407), __nccwpck_require__.b));
     try {
         return await readFile(`${dir}/${name}/SKILL.md`, 'utf8');
     }

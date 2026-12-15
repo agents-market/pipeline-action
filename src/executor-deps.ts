@@ -39,6 +39,7 @@ import {
   MiniMaxPricingResolver,
   OpenRouterPricingResolver,
   OpenCodePricingResolver,
+  StaticPricingResolver,
   CompositePricingResolver,
   createModelResolver,
   getProvider,
@@ -52,6 +53,7 @@ import {
   type TokenUsage,
   type StageExecutorDeps,
   type PricingResolver,
+  type PricingEntry,
   type TokenUsage as _TokenUsageAlias,
 } from '@agentsmarket/pipeline-runtime';
 
@@ -124,6 +126,21 @@ class MockProvider implements LLMProvider {
     }
   }
 }
+
+/**
+ * Anthropic's per-million-token prices for the models the provider registry
+ * accepts. The action cannot price these from the OpenRouter catalogue: that
+ * catalogue's Anthropic ids use dotted names and no longer include the Claude
+ * 3 family, so every Anthropic model id missed and the composite fell through
+ * to zero (#732).
+ */
+const ANTHROPIC_PRICING: Record<string, PricingEntry> = {
+  'claude-3-5-sonnet-20241022': { input: 3, output: 15 },
+  'claude-3-5-haiku-20241022': { input: 0.8, output: 4 },
+  'claude-3-opus-20240229': { input: 15, output: 75 },
+  'claude-3-sonnet-20240229': { input: 3, output: 15 },
+  'claude-3-haiku-20240307': { input: 0.25, output: 1.25 },
+};
 
 const zeroPricing: PricingResolver = {
   async resolveCostMicroUsdc(_model: string, _usage: _TokenUsageAlias): Promise<number> {
@@ -223,6 +240,7 @@ function buildRuntimePricing(provider: ProviderName, apiKey: string | null): Pri
   if (!apiKey && !openRouterKey) return zeroPricing;
   return new CompositePricingResolver([
     new MiniMaxPricingResolver(),
+    new StaticPricingResolver(ANTHROPIC_PRICING),
     new OpenRouterPricingResolver(openRouterKey ? { apiKey: openRouterKey } : {}),
     // The OpenCode Go gateway is a declared provider; without its catalogue
     // every opencode run priced at zero (#636).
@@ -253,14 +271,16 @@ function providerPricing(resolver: PricingResolver, provider: ProviderName): Pri
 /**
  * The id a price list knows for a provider's bare model.
  *
- * The OpenRouter table keys OpenAI and Anthropic models by gateway id
+ * The OpenRouter table keys OpenAI models by gateway id
  * (`openai/gpt-4o-mini`); the provider's model id is bare, which that table
- * does not know. MiniMax and OpenCode tables are bare and an OpenRouter model
- * is already namespaced, so neither gets a prefix.
+ * does not know. Anthropic models are priced from the Anthropic table by
+ * their bare id instead — the OpenRouter catalogue has no Claude 3 ids
+ * (#732). MiniMax and OpenCode tables are bare and an OpenRouter model is
+ * already namespaced, so neither gets a prefix.
  */
 export function pricingModel(provider: ProviderName, model: string): string {
-  if (provider !== 'openai' && provider !== 'anthropic') return model;
-  return model.includes('/') ? model : `${provider}/${model}`;
+  if (provider !== 'openai') return model;
+  return model.includes('/') ? model : `openai/${model}`;
 }
 
 /**

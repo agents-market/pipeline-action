@@ -10,13 +10,27 @@ import type { ActionParams } from './action-params.js';
 
 export class PipelineSourceError extends Error {}
 
+const SOURCE_ERROR =
+  'Exactly one of `pipeline_file` or `pipeline_yaml` must be provided (got both or neither).';
+
 export async function resolvePipelineSource(inputs: ActionInputs): Promise<ActionParams> {
   const hasFile = !!inputs.pipeline_file;
   const hasInline = !!inputs.pipeline_yaml;
-  if (hasFile === hasInline) {
-    throw new PipelineSourceError(
-      'Exactly one of `pipeline_file` or `pipeline_yaml` must be provided (got both or neither).',
-    );
+  if (hasFile && hasInline) {
+    throw new PipelineSourceError(SOURCE_ERROR);
+  }
+  if (!hasFile && !hasInline) {
+    // Server mode still needs the local YAML for the stage count, name and
+    // shell-consent check; the standalone message read as if the spec were
+    // malformed and never named the marketplace path (#733).
+    if (inputs.agent_key || inputs.pipeline) {
+      throw new PipelineSourceError(
+        'Server mode (marketplace run) still needs the pipeline YAML locally: ' +
+          'provide `pipeline_file` (e.g. the installed pipeline.yaml) or `pipeline_yaml`. ' +
+          'The marketplace key and `pipeline` slug alone do not carry the spec the action needs.',
+      );
+    }
+    throw new PipelineSourceError(SOURCE_ERROR);
   }
 
   let pipeline_spec: string;
