@@ -6,14 +6,18 @@
  * the AI re-runs and would otherwise post N separate review comments —
  * accumulating noise in the PR timeline.
  *
- * Strategy: a single PR Review per commit, edited on subsequent runs by
- * anchor in the review body. We embed a hidden HTML comment marker
+ * Strategy: a single PR Review per pull request, edited on subsequent runs
+ * by anchor in the review body. We embed a hidden HTML comment marker
  * `<!-- ai-review-session:{commit_sha} -->` plus a JSON-encoded snapshot of
  * the findings inside the review body. On the next run we list existing
  * reviews, find the one carrying our marker, and either:
  *
  *   - update it via `octokit.rest.pulls.updateReview` (PATCH) when found, or
  *   - create a fresh one via `octokit.rest.pulls.createReview` when missing.
+ *
+ * `updateReview` cannot change `commit_id`, so an updated review stays
+ * anchored to the commit it was created on; the body's Commit line and marker
+ * keep that anchor SHA rather than claiming the newest head.
  *
  * We deliberately use the PR Review API (`pulls.createReview` /
  * `pulls.updateReview`) — NOT the issue-comment API (`issues.createComment`).
@@ -136,9 +140,10 @@ export interface PostReviewResult {
   /** SHA that ended up in the session marker (matches `commit_sha` on success). */
   marker_sha: string;
   /**
-   * True when GitHub rejected a review's inline comments with 422 and the
-   * review was created with only its body. The body still lists every
-   * finding; inline threads were not posted (#722).
+   * True when no inline comments were posted with this review: either
+   * GitHub rejected them with 422 and the review was created with only its
+   * body, or the review was updated in place (updateReview accepts only a
+   * body) (#722, #727). The body still lists every finding.
    */
   inline_comments_dropped: boolean;
 }
@@ -368,14 +373,17 @@ export async function postReview(opts: PostReviewOpts): Promise<PostReviewResult
   const existingReview = findExistingReview(reviewsResponse.data);
 
   if (existingReview !== null) {
-    // 2. EDIT path — updateReview. Embed the new findings as JSON and
-    //    stamp the marker with the current commit SHA. The body diff is
-    //    computed against the previous embedded snapshot.
+    // 2. EDIT path — updateReview. The review's commit_id is immutable, so
+    //    keep its original anchor in the body and marker; stamping the new
+    //    SHA claimed coverage of a commit the review is not anchored to
+    //    (#728). The body diff is computed against the previous snapshot.
+    const anchorSha =
+      existingReview.commit_id ?? (parseSessionMarker(existingReview.body) as string);
     const previousSnapshot = parseEmbeddedFindings(existingReview.body);
     const diff = diffFindings(previousSnapshot, [...findings]);
 
     const newBody = renderReviewBody({
-      commitSha: commit_sha,
+      commitSha: anchorSha,
       findings,
       failOn: fail_on,
       diff,
@@ -392,8 +400,10 @@ export async function postReview(opts: PostReviewOpts): Promise<PostReviewResult
     return {
       review_id: existingReview.id,
       action: 'updated',
-      marker_sha: commit_sha,
-      inline_comments_dropped: false,
+      marker_sha: anchorSha,
+      // updateReview can only change the body; no inline comments are posted
+      // for this run and the old threads stay on the old commit (#727).
+      inline_comments_dropped: true,
     };
   }
 
