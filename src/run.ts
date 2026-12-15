@@ -27,7 +27,7 @@
 import {
   runPipelineV2,
   loadPipelineYaml,
-  expandPipelineText,
+  MissingEnvVarError,
   normalizeShellStage,
   normalizePipelineLimits,
   applyInputDefaults,
@@ -145,21 +145,18 @@ export async function run(args: {
   timings.end('fetch_source');
 
   timings.start('validate');
-  let resolvedSpec: string;
-  try {
-    resolvedSpec = expandPipelineText(rawSpec, buildPipelineExpansionEnv(inputs));
-  } catch (e) {
-    timings.end('validate');
-    error(`✗ ${(e as Error).message}`);
-    return 1;
-  }
-
   let loaded: unknown;
   try {
-    loaded = loadPipelineYaml(resolvedSpec);
+    // One expansion pass against the filtered env. A second pass defaulted to
+    // process.env and let a `$$`-escaped secret through (#750, #751).
+    loaded = loadPipelineYaml(rawSpec, buildPipelineExpansionEnv(inputs));
   } catch (e) {
     timings.end('validate');
-    error(`✗ Invalid pipeline YAML (after env-var expansion): ${(e as Error).message}`);
+    error(
+      e instanceof MissingEnvVarError
+        ? `✗ ${e.message}`
+        : `✗ Invalid pipeline YAML (after env-var expansion): ${(e as Error).message}`,
+    );
     return 1;
   }
 
