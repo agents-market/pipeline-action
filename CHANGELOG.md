@@ -1,5 +1,12 @@
 # Changelog — `@agentsmarket/pipeline-action`
 
+## [0.6.23](https://github.com/agents-market/main/compare/pipeline-action-v0.6.22...pipeline-action-v0.6.23) (2026-12-15)
+
+
+### Bug Fixes
+
+* **action:** reject prose as regex paths, keep review anchor SHA, report update flag ([#729](https://github.com/agents-market/main/issues/729)) ([663f8f2](https://github.com/agents-market/main/commit/663f8f22bb8ae62d110efac38b362d0b31273550))
+
 ## [0.6.22](https://github.com/agents-market/main/compare/pipeline-action-v0.6.21...pipeline-action-v0.6.22) (2026-12-15)
 
 

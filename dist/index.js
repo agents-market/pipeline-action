@@ -2806,7 +2806,15 @@ function extractFromText(text) {
         if (!sevRaw || !isSeverity(sevRaw))
             continue;
         const locMatch = line.match(locRe);
-        const file = locMatch?.[1] ?? '';
+        const candidate = locMatch?.[1];
+        // Prose after 'in'/'at' ("race condition in the counter") is not a path;
+        // only accept a token that contains a slash or a file extension, so the
+        // empty-file handling counts it instead of feeding SARIF/inline comments
+        // a bogus path (#726).
+        const file = candidate !== undefined &&
+            (candidate.includes('/') || /\.[A-Za-z0-9][A-Za-z0-9._-]*$/.test(candidate))
+            ? candidate
+            : '';
         const lineNumRaw = locMatch?.[2];
         const lineNum = lineNumRaw !== undefined ? Number.parseInt(lineNumRaw, 10) : NaN;
         const cweMatch = line.match(cweRe);
@@ -3057,14 +3065,18 @@ function parseInlineInputs(raw) {
  * the AI re-runs and would otherwise post N separate review comments —
  * accumulating noise in the PR timeline.
  *
- * Strategy: a single PR Review per commit, edited on subsequent runs by
- * anchor in the review body. We embed a hidden HTML comment marker
+ * Strategy: a single PR Review per pull request, edited on subsequent runs
+ * by anchor in the review body. We embed a hidden HTML comment marker
  * `<!-- ai-review-session:{commit_sha} -->` plus a JSON-encoded snapshot of
  * the findings inside the review body. On the next run we list existing
  * reviews, find the one carrying our marker, and either:
  *
  *   - update it via `octokit.rest.pulls.updateReview` (PATCH) when found, or
  *   - create a fresh one via `octokit.rest.pulls.createReview` when missing.
+ *
+ * `updateReview` cannot change `commit_id`, so an updated review stays
+ * anchored to the commit it was created on; the body's Commit line and marker
+ * keep that anchor SHA rather than claiming the newest head.
  *
  * We deliberately use the PR Review API (`pulls.createReview` /
  * `pulls.updateReview`) — NOT the issue-comment API (`issues.createComment`).
@@ -3282,13 +3294,15 @@ async function postReview(opts) {
     });
     const existingReview = findExistingReview(reviewsResponse.data);
     if (existingReview !== null) {
-        // 2. EDIT path — updateReview. Embed the new findings as JSON and
-        //    stamp the marker with the current commit SHA. The body diff is
-        //    computed against the previous embedded snapshot.
+        // 2. EDIT path — updateReview. The review's commit_id is immutable, so
+        //    keep its original anchor in the body and marker; stamping the new
+        //    SHA claimed coverage of a commit the review is not anchored to
+        //    (#728). The body diff is computed against the previous snapshot.
+        const anchorSha = existingReview.commit_id ?? parseSessionMarker(existingReview.body);
         const previousSnapshot = parseEmbeddedFindings(existingReview.body);
         const diff = diffFindings(previousSnapshot, [...findings]);
         const newBody = renderReviewBody({
-            commitSha: commit_sha,
+            commitSha: anchorSha,
             findings,
             failOn: fail_on,
             diff,
@@ -3303,8 +3317,10 @@ async function postReview(opts) {
         return {
             review_id: existingReview.id,
             action: 'updated',
-            marker_sha: commit_sha,
-            inline_comments_dropped: false,
+            marker_sha: anchorSha,
+            // updateReview can only change the body; no inline comments are posted
+            // for this run and the old threads stay on the old commit (#727).
+            inline_comments_dropped: true,
         };
     }
     // 3. CREATE path — fresh review with inline comments for every finding
@@ -92135,7 +92151,7 @@ async function runPipeline(spec, inputs, opts) {
 /***/ ((module) => {
 
 "use strict";
-module.exports = /*#__PURE__*/JSON.parse('{"name":"@agentsmarket/pipeline-action","version":"0.6.22","description":"GitHub Action that runs an agentsmarket pipeline.yaml inside a step. Streams stage outputs as GH log groups, sets action outputs on success.","license":"MIT","main":"./dist/index.js","repository":{"type":"git","url":"git+https://github.com/agents-market/pipeline-action.git"},"homepage":"https://github.com/agents-market/pipeline-action#readme","files":["dist","src","action.yml","README.md","examples"],"scripts":{"build":"rm -rf dist && ncc build -t src/index.ts -o dist","build:check":"tsc --noEmit","test":"vitest run","lint":"tsc --noEmit","dev":"tsx src/run.ts","typecheck":"tsc --noEmit -p tsconfig.json"},"dependencies":{"@agentsmarket/pipeline-runtime":"workspace:^"},"devDependencies":{"@types/node":"^22.20.7","@vercel/ncc":"^0.45.0","tsx":"^4.23.15","typescript":"^5.6.0","vitest":"^4.1.12"},"engines":{"node":">=20"}}');
+module.exports = /*#__PURE__*/JSON.parse('{"name":"@agentsmarket/pipeline-action","version":"0.6.23","description":"GitHub Action that runs an agentsmarket pipeline.yaml inside a step. Streams stage outputs as GH log groups, sets action outputs on success.","license":"MIT","main":"./dist/index.js","repository":{"type":"git","url":"git+https://github.com/agents-market/pipeline-action.git"},"homepage":"https://github.com/agents-market/pipeline-action#readme","files":["dist","src","action.yml","README.md","examples"],"scripts":{"build":"rm -rf dist && ncc build -t src/index.ts -o dist","build:check":"tsc --noEmit","test":"vitest run","lint":"tsc --noEmit","dev":"tsx src/run.ts","typecheck":"tsc --noEmit -p tsconfig.json"},"dependencies":{"@agentsmarket/pipeline-runtime":"workspace:^"},"devDependencies":{"@types/node":"^22.20.7","@vercel/ncc":"^0.45.0","tsx":"^4.23.15","typescript":"^5.6.0","vitest":"^4.1.12"},"engines":{"node":">=20"}}');
 
 /***/ })
 

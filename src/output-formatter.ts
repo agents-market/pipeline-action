@@ -284,7 +284,16 @@ function extractFromText(text: string): ReviewFinding[] {
     if (!sevRaw || !isSeverity(sevRaw)) continue;
 
     const locMatch = line.match(locRe);
-    const file = locMatch?.[1] ?? '';
+    const candidate = locMatch?.[1];
+    // Prose after 'in'/'at' ("race condition in the counter") is not a path;
+    // only accept a token that contains a slash or a file extension, so the
+    // empty-file handling counts it instead of feeding SARIF/inline comments
+    // a bogus path (#726).
+    const file =
+      candidate !== undefined &&
+      (candidate.includes('/') || /\.[A-Za-z0-9][A-Za-z0-9._-]*$/.test(candidate))
+        ? candidate
+        : '';
     const lineNumRaw = locMatch?.[2];
     const lineNum = lineNumRaw !== undefined ? Number.parseInt(lineNumRaw, 10) : NaN;
     const cweMatch = line.match(cweRe);
