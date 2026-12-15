@@ -135,6 +135,12 @@ export interface PostReviewResult {
   action: 'created' | 'updated';
   /** SHA that ended up in the session marker (matches `commit_sha` on success). */
   marker_sha: string;
+  /**
+   * True when GitHub rejected a review's inline comments with 422 and the
+   * review was created with only its body. The body still lists every
+   * finding; inline threads were not posted (#722).
+   */
+  inline_comments_dropped: boolean;
 }
 
 // ---------------------------------------------------------------------------
@@ -387,6 +393,7 @@ export async function postReview(opts: PostReviewOpts): Promise<PostReviewResult
       review_id: existingReview.id,
       action: 'updated',
       marker_sha: commit_sha,
+      inline_comments_dropped: false,
     };
   }
 
@@ -418,6 +425,7 @@ export async function postReview(opts: PostReviewOpts): Promise<PostReviewResult
     body,
   };
   let created: { data: { id: number } };
+  let inlineCommentsDropped = false;
   try {
     created = await octokit.rest.pulls.createReview({
       ...reviewParams,
@@ -427,9 +435,11 @@ export async function postReview(opts: PostReviewOpts): Promise<PostReviewResult
     // GitHub checks every inline comment's line against the diff and rejects
     // the WHOLE review with 422 when one is off (the model reported a stale
     // or out-of-range line). The body carries the summary and every finding,
-    // so fall back to it comment-less instead of publishing nothing (#713).
+    // so fall back to it comment-less instead of publishing nothing (#713);
+    // the result flag tells the caller the inline threads were lost (#722).
     const status = (err as { status?: number } | null)?.status;
     if (status !== 422 || inlineComments.length === 0) throw err;
+    inlineCommentsDropped = true;
     created = await octokit.rest.pulls.createReview(reviewParams);
   }
 
@@ -437,6 +447,7 @@ export async function postReview(opts: PostReviewOpts): Promise<PostReviewResult
     review_id: created.data.id,
     action: 'created',
     marker_sha: commit_sha,
+    inline_comments_dropped: inlineCommentsDropped,
   };
 }
 
@@ -450,14 +461,14 @@ export async function postReview(opts: PostReviewOpts): Promise<PostReviewResult
  * Returns `null` when no review carries a parseable marker. Foreign reviews
  * (no marker) are ignored — never edited, never replaced. If multiple
  * reviews carry the marker (defensive — should not happen in practice),
- * the most recent one wins (last in the listing, which is newest-first
- * per GitHub's `listReviews` ordering).
+ * the most recent one wins: GitHub lists reviews in chronological order
+ * (oldest first), so the last match in the listing is the newest.
  */
 export function findExistingReview(
   reviews: ReadonlyArray<ReviewListEntry>,
 ): ReviewListEntry | null {
-  // Iterate from the end — GitHub returns reviews newest-first. The most
-  // recent match wins if duplicates somehow accumulated.
+  // GitHub returns reviews oldest-first; iterating from the end selects the
+  // most recent match if duplicates somehow accumulated.
   for (let i = reviews.length - 1; i >= 0; i--) {
     const r = reviews[i];
     if (r === undefined) continue;

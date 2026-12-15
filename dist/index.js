@@ -1184,6 +1184,10 @@ async function buildExecutorDeps(params) {
             : params.inputs.agent_key
                 ? marketplaceOnlyProvider(primaryProviderName, primaryModel)
                 : pickProvider(primaryProviderName, primaryModel, apiKey);
+    // One catalogue instance for the whole run: the wrappers' resolver caches
+    // in instance fields, so rebuilding it for the wrapper and deps.pricing
+    // fetched the OpenRouter/OpenCode price lists twice (#721).
+    const runtimePricing = buildRuntimePricing(primaryProviderName, apiKey);
     let effectiveProvider = primary;
     let fallbackProvider = null;
     if (!params.inputs.mock && params.inputs.fallback_provider) {
@@ -1206,7 +1210,6 @@ async function buildExecutorDeps(params) {
                 // console.warn left it in a log scroll and the run stayed green (#651).
                 (0, streaming_js_1.warning)(`[fallback] disabled: ${String(err?.message ?? err).replace(/\s+/g, ' ')}`);
             }
-            const runtimePricing = buildRuntimePricing(primaryProviderName, apiKey);
             effectiveProvider = new fallback_js_1.FallbackProvider(primary, fallbackProvider, {
                 hasFallback: true,
                 fallbackOnError: params.inputs.fallback_on_error,
@@ -1238,7 +1241,7 @@ async function buildExecutorDeps(params) {
         provider,
         ...(fallbackView && fallbackView.name !== provider.name ? [fallbackView] : []),
     ]);
-    const pricing = providerPricing(buildRuntimePricing(primaryProviderName, apiKey), primaryProviderName);
+    const pricing = providerPricing(runtimePricing, primaryProviderName);
     const deps = {
         provider,
         registry,
@@ -3301,6 +3304,7 @@ async function postReview(opts) {
             review_id: existingReview.id,
             action: 'updated',
             marker_sha: commit_sha,
+            inline_comments_dropped: false,
         };
     }
     // 3. CREATE path — fresh review with inline comments for every finding
@@ -3329,6 +3333,7 @@ async function postReview(opts) {
         body,
     };
     let created;
+    let inlineCommentsDropped = false;
     try {
         created = await octokit.rest.pulls.createReview({
             ...reviewParams,
@@ -3339,16 +3344,19 @@ async function postReview(opts) {
         // GitHub checks every inline comment's line against the diff and rejects
         // the WHOLE review with 422 when one is off (the model reported a stale
         // or out-of-range line). The body carries the summary and every finding,
-        // so fall back to it comment-less instead of publishing nothing (#713).
+        // so fall back to it comment-less instead of publishing nothing (#713);
+        // the result flag tells the caller the inline threads were lost (#722).
         const status = err?.status;
         if (status !== 422 || inlineComments.length === 0)
             throw err;
+        inlineCommentsDropped = true;
         created = await octokit.rest.pulls.createReview(reviewParams);
     }
     return {
         review_id: created.data.id,
         action: 'created',
         marker_sha: commit_sha,
+        inline_comments_dropped: inlineCommentsDropped,
     };
 }
 // ---------------------------------------------------------------------------
@@ -3360,12 +3368,12 @@ async function postReview(opts) {
  * Returns `null` when no review carries a parseable marker. Foreign reviews
  * (no marker) are ignored — never edited, never replaced. If multiple
  * reviews carry the marker (defensive — should not happen in practice),
- * the most recent one wins (last in the listing, which is newest-first
- * per GitHub's `listReviews` ordering).
+ * the most recent one wins: GitHub lists reviews in chronological order
+ * (oldest first), so the last match in the listing is the newest.
  */
 function findExistingReview(reviews) {
-    // Iterate from the end — GitHub returns reviews newest-first. The most
-    // recent match wins if duplicates somehow accumulated.
+    // GitHub returns reviews oldest-first; iterating from the end selects the
+    // most recent match if duplicates somehow accumulated.
     for (let i = reviews.length - 1; i >= 0; i--) {
         const r = reviews[i];
         if (r === undefined)
@@ -4528,7 +4536,7 @@ exports.ACTION_VERSION = package_json_1.default.version;
 
 /***/ }),
 
-/***/ 411:
+/***/ 86:
 /***/ ((module, __unused_webpack_exports, __nccwpck_require__) => {
 
 "use strict";
@@ -71979,7 +71987,7 @@ async function loadShippedAdapters() {
         Promise.resolve(/* import() */).then(__nccwpck_require__.t.bind(__nccwpck_require__, 455, 19)),
         Promise.resolve(/* import() */).then(__nccwpck_require__.t.bind(__nccwpck_require__, 136, 19)),
     ]);
-    const dir = fileURLToPath(new URL(/* asset import */ __nccwpck_require__(411), __nccwpck_require__.b));
+    const dir = fileURLToPath(new URL(/* asset import */ __nccwpck_require__(86), __nccwpck_require__.b));
     let entries;
     try {
         entries = await readdir(dir);
@@ -72021,7 +72029,7 @@ async function loadShippedSkill(name) {
         Promise.resolve(/* import() */).then(__nccwpck_require__.t.bind(__nccwpck_require__, 455, 19)),
         Promise.resolve(/* import() */).then(__nccwpck_require__.t.bind(__nccwpck_require__, 136, 19)),
     ]);
-    const dir = fileURLToPath(new URL(/* asset import */ __nccwpck_require__(411), __nccwpck_require__.b));
+    const dir = fileURLToPath(new URL(/* asset import */ __nccwpck_require__(86), __nccwpck_require__.b));
     try {
         return await readFile(`${dir}/${name}/SKILL.md`, 'utf8');
     }
@@ -92127,7 +92135,7 @@ async function runPipeline(spec, inputs, opts) {
 /***/ ((module) => {
 
 "use strict";
-module.exports = /*#__PURE__*/JSON.parse('{"name":"@agentsmarket/pipeline-action","version":"0.6.21","description":"GitHub Action that runs an agentsmarket pipeline.yaml inside a step. Streams stage outputs as GH log groups, sets action outputs on success.","license":"MIT","main":"./dist/index.js","repository":{"type":"git","url":"git+https://github.com/agents-market/pipeline-action.git"},"homepage":"https://github.com/agents-market/pipeline-action#readme","files":["dist","src","action.yml","README.md","examples"],"scripts":{"build":"rm -rf dist && ncc build -t src/index.ts -o dist","build:check":"tsc --noEmit","test":"vitest run","lint":"tsc --noEmit","dev":"tsx src/run.ts","typecheck":"tsc --noEmit -p tsconfig.json"},"dependencies":{"@agentsmarket/pipeline-runtime":"workspace:^"},"devDependencies":{"@types/node":"^22.20.7","@vercel/ncc":"^0.45.0","tsx":"^4.23.15","typescript":"^5.6.0","vitest":"^4.1.12"},"engines":{"node":">=20"}}');
+module.exports = /*#__PURE__*/JSON.parse('{"name":"@agentsmarket/pipeline-action","version":"0.6.22","description":"GitHub Action that runs an agentsmarket pipeline.yaml inside a step. Streams stage outputs as GH log groups, sets action outputs on success.","license":"MIT","main":"./dist/index.js","repository":{"type":"git","url":"git+https://github.com/agents-market/pipeline-action.git"},"homepage":"https://github.com/agents-market/pipeline-action#readme","files":["dist","src","action.yml","README.md","examples"],"scripts":{"build":"rm -rf dist && ncc build -t src/index.ts -o dist","build:check":"tsc --noEmit","test":"vitest run","lint":"tsc --noEmit","dev":"tsx src/run.ts","typecheck":"tsc --noEmit -p tsconfig.json"},"dependencies":{"@agentsmarket/pipeline-runtime":"workspace:^"},"devDependencies":{"@types/node":"^22.20.7","@vercel/ncc":"^0.45.0","tsx":"^4.23.15","typescript":"^5.6.0","vitest":"^4.1.12"},"engines":{"node":">=20"}}');
 
 /***/ })
 
