@@ -3332,8 +3332,12 @@ async function postReview(opts) {
         //    (#728). A blank commit_id counts as absent so the marker SHA still
         //    anchors the review (#734); the body diff is computed against the
         //    previous snapshot.
-        const anchorSha = existingReview.commit_id?.trim() ||
-            parseSessionMarker(existingReview.body) ||
+        const markerSha = parseSessionMarker(existingReview.body);
+        const commitId = existingReview.commit_id?.trim();
+        // Only a parseable SHA may land in the rewritten marker; a malformed
+        // commit_id would permanently break dedup (#765).
+        const anchorSha = (commitId && SESSION_SHA_RE.test(commitId) ? commitId : null) ||
+            markerSha ||
             commit_sha;
         const previousSnapshot = parseEmbeddedFindings(existingReview.body);
         const diff = diffFindings(previousSnapshot, [...findings]);
@@ -3717,27 +3721,45 @@ async function run(args) {
                 privateKey: marketplaceKey,
                 notice: streaming_js_1.notice,
             });
+            // Provenance entries without an id have no addressable output key; skip
+            // them instead of collapsing several onto one key (#767).
+            const namedStages = run.stageTimings.filter((s) => s.id.length > 0);
+            const unnamedCount = run.stageTimings.length - namedStages.length;
+            if (unnamedCount > 0) {
+                (0, streaming_js_1.notice)(`⚠ ${unnamedCount} provenance stage(s) had no id; their entries were skipped`);
+            }
+            const hasProvenance = namedStages.length > 0;
             // A pinned marketplace version can differ from the local YAML; provenance
-            // is the only source of truth for what actually ran (#739). An older
-            // server that omits it gets an honest zero and no fabricated stages (#760).
-            stageCount = run.stageTimings.length;
-            if (run.stageTimings.length === 0) {
-                (0, streaming_js_1.notice)('⚠ marketplace response omitted stage provenance; stage outputs are unavailable');
+            // is the source of truth for what ran (#739). When an older server omits
+            // it, the outputs map is the only record: count its keys and emit their
+            // outputs, but no fabricated per-stage timings (#760, #766).
+            stageCount = hasProvenance
+                ? namedStages.length
+                : Object.keys(run.outputs).length;
+            if (!hasProvenance) {
+                (0, streaming_js_1.notice)('⚠ marketplace response omitted stage provenance; per-stage timings are unavailable');
             }
             (0, streaming_js_1.notice)(`  run_id ${run.runId ?? '?'} · charged $${(run.totalCostMicroUsdc / 1e6).toFixed(6)}`);
             // The local path emits these from the stage hook. Server runs have no hook,
             // and a consumer reading `stage_<id>_output` would silently get nothing.
-            for (const stage of run.stageTimings) {
-                const key = stageOutputKey(stage.id);
-                (0, streaming_js_1.writeOutput)(`${key}_ms`, String(stage.ms));
-                if (run.outputs[stage.id] !== undefined) {
-                    (0, streaming_js_1.writeOutput)(`${key}_output`, String(run.outputs[stage.id]));
+            if (hasProvenance) {
+                for (const stage of namedStages) {
+                    const key = stageOutputKey(stage.id);
+                    (0, streaming_js_1.writeOutput)(`${key}_ms`, String(stage.ms));
+                    if (run.outputs[stage.id] !== undefined) {
+                        (0, streaming_js_1.writeOutput)(`${key}_output`, String(run.outputs[stage.id]));
+                    }
+                    (0, streaming_js_1.notice)(`✓ stage ${stage.id} completed in ${stage.ms}ms`);
                 }
-                (0, streaming_js_1.notice)(`✓ stage ${stage.id} completed in ${stage.ms}ms`);
+            }
+            else {
+                for (const id of Object.keys(run.outputs)) {
+                    (0, streaming_js_1.writeOutput)(`${stageOutputKey(id)}_output`, String(run.outputs[id]));
+                }
             }
             result = {
                 outputs: run.outputs,
-                stageTimings: run.stageTimings.map(s => ({
+                stageTimings: namedStages.map(s => ({
                     id: s.id, ms: s.ms, costMicroUsdc: s.costMicroUsdc, model: s.model,
                 })),
                 totalCostMicroUsdc: run.totalCostMicroUsdc,
@@ -4181,7 +4203,7 @@ async function runOnMarketplace(opts) {
     return {
         outputs: parsed.outputs ?? {},
         stageTimings: (parsed.provenance?.stages ?? []).map(s => ({
-            id: s.id ?? '?',
+            id: s.id ?? '',
             ms: s.ms ?? 0,
             // Provenance reports DOLLARS under a `_usdc` name — the server writes
             // `cost_usdc: costMicroUsdc / 1_000_000`. Verified by running this against
@@ -92212,7 +92234,7 @@ async function runPipeline(spec, inputs, opts) {
 /***/ ((module) => {
 
 "use strict";
-module.exports = /*#__PURE__*/JSON.parse('{"name":"@agentsmarket/pipeline-action","version":"0.6.29","description":"GitHub Action that runs an agentsmarket pipeline.yaml inside a step. Streams stage outputs as GH log groups, sets action outputs on success.","license":"MIT","main":"./dist/index.js","repository":{"type":"git","url":"git+https://github.com/agents-market/pipeline-action.git"},"homepage":"https://github.com/agents-market/pipeline-action#readme","files":["dist","src","action.yml","README.md","examples"],"scripts":{"build":"rm -rf dist && ncc build -t src/index.ts -o dist","build:check":"tsc --noEmit","test":"vitest run","lint":"tsc --noEmit","dev":"tsx src/run.ts","typecheck":"tsc --noEmit -p tsconfig.json"},"dependencies":{"@agentsmarket/pipeline-runtime":"workspace:^"},"devDependencies":{"@types/node":"^22.20.7","@vercel/ncc":"^0.45.0","tsx":"^4.23.15","typescript":"^5.6.0","vitest":"^4.1.12"},"engines":{"node":">=20"}}');
+module.exports = /*#__PURE__*/JSON.parse('{"name":"@agentsmarket/pipeline-action","version":"0.6.30","description":"GitHub Action that runs an agentsmarket pipeline.yaml inside a step. Streams stage outputs as GH log groups, sets action outputs on success.","license":"MIT","main":"./dist/index.js","repository":{"type":"git","url":"git+https://github.com/agents-market/pipeline-action.git"},"homepage":"https://github.com/agents-market/pipeline-action#readme","files":["dist","src","action.yml","README.md","examples"],"scripts":{"build":"rm -rf dist && ncc build -t src/index.ts -o dist","build:check":"tsc --noEmit","test":"vitest run","lint":"tsc --noEmit","dev":"tsx src/run.ts","typecheck":"tsc --noEmit -p tsconfig.json"},"dependencies":{"@agentsmarket/pipeline-runtime":"workspace:^"},"devDependencies":{"@types/node":"^22.20.7","@vercel/ncc":"^0.45.0","tsx":"^4.23.15","typescript":"^5.6.0","vitest":"^4.1.12"},"engines":{"node":">=20"}}');
 
 /***/ })
 

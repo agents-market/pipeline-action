@@ -1,5 +1,12 @@
 # Changelog — `@agentsmarket/pipeline-action`
 
+## [0.6.30](https://github.com/agents-market/main/compare/pipeline-action-v0.6.29...pipeline-action-v0.6.30) (2026-12-15)
+
+
+### Bug Fixes
+
+* **action:** validate update anchor SHA, count outputs without provenance, skip unnamed stages ([#768](https://github.com/agents-market/main/issues/768)) ([24d279c](https://github.com/agents-market/main/commit/24d279c2a3d82c82ee9e8a8bb1b1cfaf30403388))
+
 ## [0.6.29](https://github.com/agents-market/main/compare/pipeline-action-v0.6.28...pipeline-action-v0.6.29) (2026-12-15)
 
 
