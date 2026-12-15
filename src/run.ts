@@ -236,27 +236,44 @@ export async function run(args: {
         privateKey: marketplaceKey!,
         notice,
       });
+      // Provenance entries without an id have no addressable output key; skip
+      // them instead of collapsing several onto one key (#767).
+      const namedStages = run.stageTimings.filter((s) => s.id.length > 0);
+      const unnamedCount = run.stageTimings.length - namedStages.length;
+      if (unnamedCount > 0) {
+        notice(`⚠ ${unnamedCount} provenance stage(s) had no id; their entries were skipped`);
+      }
+      const hasProvenance = namedStages.length > 0;
       // A pinned marketplace version can differ from the local YAML; provenance
-      // is the only source of truth for what actually ran (#739). An older
-      // server that omits it gets an honest zero and no fabricated stages (#760).
-      stageCount = run.stageTimings.length;
-      if (run.stageTimings.length === 0) {
-        notice('⚠ marketplace response omitted stage provenance; stage outputs are unavailable');
+      // is the source of truth for what ran (#739). When an older server omits
+      // it, the outputs map is the only record: count its keys and emit their
+      // outputs, but no fabricated per-stage timings (#760, #766).
+      stageCount = hasProvenance
+        ? namedStages.length
+        : Object.keys(run.outputs).length;
+      if (!hasProvenance) {
+        notice('⚠ marketplace response omitted stage provenance; per-stage timings are unavailable');
       }
       notice(`  run_id ${run.runId ?? '?'} · charged $${(run.totalCostMicroUsdc / 1e6).toFixed(6)}`);
       // The local path emits these from the stage hook. Server runs have no hook,
       // and a consumer reading `stage_<id>_output` would silently get nothing.
-      for (const stage of run.stageTimings) {
-        const key = stageOutputKey(stage.id);
-        writeOutput(`${key}_ms`, String(stage.ms));
-        if (run.outputs[stage.id] !== undefined) {
-          writeOutput(`${key}_output`, String(run.outputs[stage.id]));
+      if (hasProvenance) {
+        for (const stage of namedStages) {
+          const key = stageOutputKey(stage.id);
+          writeOutput(`${key}_ms`, String(stage.ms));
+          if (run.outputs[stage.id] !== undefined) {
+            writeOutput(`${key}_output`, String(run.outputs[stage.id]));
+          }
+          notice(`✓ stage ${stage.id} completed in ${stage.ms}ms`);
         }
-        notice(`✓ stage ${stage.id} completed in ${stage.ms}ms`);
+      } else {
+        for (const id of Object.keys(run.outputs)) {
+          writeOutput(`${stageOutputKey(id)}_output`, String(run.outputs[id]));
+        }
       }
       result = {
         outputs: run.outputs as Record<string, string>,
-        stageTimings: run.stageTimings.map(s => ({
+        stageTimings: namedStages.map(s => ({
           id: s.id, ms: s.ms, costMicroUsdc: s.costMicroUsdc, model: s.model,
         })),
         totalCostMicroUsdc: run.totalCostMicroUsdc,
