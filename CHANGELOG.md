@@ -1,5 +1,12 @@
 # Changelog — `@agentsmarket/pipeline-action`
 
+## [0.6.27](https://github.com/agents-market/main/compare/pipeline-action-v0.6.26...pipeline-action-v0.6.27) (2026-12-15)
+
+
+### Bug Fixes
+
+* **action:** expand the spec once against the filtered env and redact inputs ([#753](https://github.com/agents-market/main/issues/753)) ([125b58f](https://github.com/agents-market/main/commit/125b58f4f2fab3371c6bb71d06f60c82795beb67))
+
 ## [0.6.26](https://github.com/agents-market/main/compare/pipeline-action-v0.6.25...pipeline-action-v0.6.26) (2026-12-15)
 
 

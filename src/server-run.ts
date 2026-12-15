@@ -130,7 +130,12 @@ export async function runOnMarketplace(opts: ServerRunOptions): Promise<ServerRu
     '--json',
   ];
 
-  notice(`→ ${command} ${args.join(' ')}`);
+  // inputs_json carries consumer values and lands verbatim in argv; log only
+  // the shape, not the values (#752).
+  const loggedArgs = [...args];
+  loggedArgs[args.indexOf('--inputs') + 1] =
+    `<${Object.keys(opts.inputs ?? {}).length} keys>`;
+  notice(`→ ${command} ${loggedArgs.join(' ')}`);
 
   let stdout = '';
   let stderr = '';
