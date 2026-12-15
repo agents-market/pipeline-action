@@ -182,13 +182,15 @@ export function buildSessionMarker(commitSha: string): string {
  */
 export function parseSessionMarker(body: string | null | undefined): string | null {
   if (typeof body !== 'string' || body.length === 0) return null;
-  const match = body.match(/<!-- ai-review-session:([a-f0-9]+) -->/);
+  const match = body.match(/<!-- ai-review-session:([a-fA-F0-9]+) -->/);
   if (!match || !match[1]) return null;
   const sha = match[1];
   // GitHub's SHA-1 repositories use 40 hex chars; SHA-256 repositories use 64.
   // `buildSessionMarker` embeds whatever it is given, so accepting only 40 made
   // every run on a SHA-256 repository take the CREATE path (audit #425).
-  if (!/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/.test(sha)) return null;
+  // The marker is read back verbatim too: uppercase hex used to be written by
+  // the builder and rejected here, breaking dedup (#738).
+  if (!/^(?:[a-fA-F0-9]{40}|[a-fA-F0-9]{64})$/.test(sha)) return null;
   return sha;
 }
 
