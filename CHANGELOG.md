@@ -1,5 +1,12 @@
 # Changelog — `@agentsmarket/pipeline-action`
 
+## [0.6.32](https://github.com/agents-market/main/compare/pipeline-action-v0.6.31...pipeline-action-v0.6.32) (2026-12-15)
+
+
+### Bug Fixes
+
+* **action:** split location line suffix, dedupe dropped count, cover partial provenance outputs ([#780](https://github.com/agents-market/main/issues/780)) ([53e4cfe](https://github.com/agents-market/main/commit/53e4cfec28603ff1902f5521a878a2f30873da73))
+
 ## [0.6.31](https://github.com/agents-market/main/compare/pipeline-action-v0.6.30...pipeline-action-v0.6.31) (2026-12-15)
 
 
