@@ -9,9 +9,11 @@
  * action would be a second copy of the payment path, and the copy would not get
  * the fixes.
  *
- * The CLI is invoked at its latest published version, unpinned. Pinning is how
- * a security release silently stops reaching users: the 0.11.0 rollout was held
- * on a version that had already been superseded.
+ * The CLI is pinned to the exact version tested with this action: the child
+ * receives the buyer's spendable key, so an arbitrary future publish must not
+ * opt itself in. A CLI security release reaches users through an explicit bump
+ * of CLI_PACKAGE in a new action release; AGENTSMARKET_CLI overrides the pin
+ * for a runner that needs a build the action does not pin yet.
  */
 
 import { execFile } from 'node:child_process';
@@ -20,15 +22,14 @@ import { promisify } from 'node:util';
 const execFileAsync = promisify(execFile);
 
 /**
- * npm package spec — latest, deliberately not pinned.
+ * npm package spec — pinned to the version this action was tested against.
  *
  * The package is `@agentsmarket/cli`. Not `agentsmarket` (no such package) and
- * not `agentsmarket/cli` (a scope needs the `@`; npx fails with enoent). I
- * checked the unscoped name, got a 404, and wrote "the CLI is not published"
- * into a comment and into an error message — the package has been on npm the
- * whole time, at 26 versions.
+ * not `agentsmarket/cli` (a scope needs the `@`; npx fails with enoent). The
+ * exact pin keeps the buyer's key out of an unreleased future build (#745);
+ * bump this line in the release that adopts a new CLI.
  */
-export const CLI_PACKAGE = '@agentsmarket/cli@latest';
+export const CLI_PACKAGE = '@agentsmarket/cli@0.36.0';
 
 /** Environment variable that overrides how the CLI is invoked. */
 export const CLI_OVERRIDE_ENV = 'AGENTSMARKET_CLI';
@@ -36,13 +37,11 @@ export const CLI_OVERRIDE_ENV = 'AGENTSMARKET_CLI';
 export interface CliInvocation { command: string; prefix: string[] }
 
 /**
- * How to start the CLI: `AGENTSMARKET_CLI` when the step sets it, else npx.
+ * How to start the CLI: `AGENTSMARKET_CLI` when the step sets it, else npx at
+ * the pinned version.
  *
- * The override exists because the published CLI is what runs, and the published
- * CLI is older than this repository: `--json` on `pipeline call` is in the
- * working tree and unreleased, so `latest` does not speak the protocol this
- * module parses until the next publish. The override is how a runner — and the
- * live check — can point at a build that does.
+ * The override is how a runner — and the live check — can point at a build
+ * that is newer than the pinned release or lives outside npm.
  */
 export function resolveCliInvocation(override: string | null | undefined): CliInvocation {
   const explicit = (override ?? '').trim();
@@ -136,6 +135,7 @@ export async function runOnMarketplace(opts: ServerRunOptions): Promise<ServerRu
   let stdout = '';
   let stderr = '';
   let code = 0;
+  let launchError = '';
   try {
     const res = await exec(command, args, {
       env: {
@@ -149,10 +149,25 @@ export async function runOnMarketplace(opts: ServerRunOptions): Promise<ServerRu
     stdout = res.stdout;
     stderr = res.stderr;
   } catch (e) {
-    const err = e as { code?: number; stdout?: string; stderr?: string };
-    code = err.code ?? 1;
+    const err = e as {
+      code?: number | string | null;
+      stdout?: string;
+      stderr?: string;
+      message?: string;
+    };
+    const rawCode = err.code;
+    // execFile sets a string code (ENOENT, EACCES, …) when the process never
+    // started; that is not an exit code and not a `--json` version gap (#746).
+    if (typeof rawCode === 'string' && !/^\d+$/.test(rawCode)) {
+      throw new Error(
+        `Could not start the CLI '${command}': ${err.message ?? rawCode}`,
+      );
+    }
+    const numeric = typeof rawCode === 'number' ? rawCode : Number(rawCode ?? 1);
+    code = Number.isFinite(numeric) ? numeric : 1;
     stdout = err.stdout ?? '';
     stderr = err.stderr ?? '';
+    launchError = err.message ?? '';
   }
 
   const parsed = parseServerResponse(stdout);
@@ -161,7 +176,7 @@ export async function runOnMarketplace(opts: ServerRunOptions): Promise<ServerRu
       `The CLI did not return JSON (exit ${code}). ` +
       'If it printed a human report, the published CLI is older than `--json` ' +
       `(set ${CLI_OVERRIDE_ENV} to a build that has it). ` +
-      (stderr.trim().slice(0, 400) || stdout.trim().slice(0, 400)),
+      (stderr.trim().slice(0, 400) || stdout.trim().slice(0, 400) || launchError),
     );
   }
 

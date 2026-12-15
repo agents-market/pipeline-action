@@ -4058,9 +4058,11 @@ function buildSarifContext() {
  * action would be a second copy of the payment path, and the copy would not get
  * the fixes.
  *
- * The CLI is invoked at its latest published version, unpinned. Pinning is how
- * a security release silently stops reaching users: the 0.11.0 rollout was held
- * on a version that had already been superseded.
+ * The CLI is pinned to the exact version tested with this action: the child
+ * receives the buyer's spendable key, so an arbitrary future publish must not
+ * opt itself in. A CLI security release reaches users through an explicit bump
+ * of CLI_PACKAGE in a new action release; AGENTSMARKET_CLI overrides the pin
+ * for a runner that needs a build the action does not pin yet.
  */
 Object.defineProperty(exports, "__esModule", ({ value: true }));
 exports.DEFAULT_SERVER_TIMEOUT_MS = exports.CLI_OVERRIDE_ENV = exports.CLI_PACKAGE = void 0;
@@ -4071,25 +4073,22 @@ const node_child_process_1 = __nccwpck_require__(421);
 const node_util_1 = __nccwpck_require__(975);
 const execFileAsync = (0, node_util_1.promisify)(node_child_process_1.execFile);
 /**
- * npm package spec — latest, deliberately not pinned.
+ * npm package spec — pinned to the version this action was tested against.
  *
  * The package is `@agentsmarket/cli`. Not `agentsmarket` (no such package) and
- * not `agentsmarket/cli` (a scope needs the `@`; npx fails with enoent). I
- * checked the unscoped name, got a 404, and wrote "the CLI is not published"
- * into a comment and into an error message — the package has been on npm the
- * whole time, at 26 versions.
+ * not `agentsmarket/cli` (a scope needs the `@`; npx fails with enoent). The
+ * exact pin keeps the buyer's key out of an unreleased future build (#745);
+ * bump this line in the release that adopts a new CLI.
  */
-exports.CLI_PACKAGE = '@agentsmarket/cli@latest';
+exports.CLI_PACKAGE = '@agentsmarket/cli@0.36.0';
 /** Environment variable that overrides how the CLI is invoked. */
 exports.CLI_OVERRIDE_ENV = 'AGENTSMARKET_CLI';
 /**
- * How to start the CLI: `AGENTSMARKET_CLI` when the step sets it, else npx.
+ * How to start the CLI: `AGENTSMARKET_CLI` when the step sets it, else npx at
+ * the pinned version.
  *
- * The override exists because the published CLI is what runs, and the published
- * CLI is older than this repository: `--json` on `pipeline call` is in the
- * working tree and unreleased, so `latest` does not speak the protocol this
- * module parses until the next publish. The override is how a runner — and the
- * live check — can point at a build that does.
+ * The override is how a runner — and the live check — can point at a build
+ * that is newer than the pinned release or lives outside npm.
  */
 function resolveCliInvocation(override) {
     const explicit = (override ?? '').trim();
@@ -4124,6 +4123,7 @@ async function runOnMarketplace(opts) {
     let stdout = '';
     let stderr = '';
     let code = 0;
+    let launchError = '';
     try {
         const res = await exec(command, args, {
             env: {
@@ -4139,16 +4139,24 @@ async function runOnMarketplace(opts) {
     }
     catch (e) {
         const err = e;
-        code = err.code ?? 1;
+        const rawCode = err.code;
+        // execFile sets a string code (ENOENT, EACCES, …) when the process never
+        // started; that is not an exit code and not a `--json` version gap (#746).
+        if (typeof rawCode === 'string' && !/^\d+$/.test(rawCode)) {
+            throw new Error(`Could not start the CLI '${command}': ${err.message ?? rawCode}`);
+        }
+        const numeric = typeof rawCode === 'number' ? rawCode : Number(rawCode ?? 1);
+        code = Number.isFinite(numeric) ? numeric : 1;
         stdout = err.stdout ?? '';
         stderr = err.stderr ?? '';
+        launchError = err.message ?? '';
     }
     const parsed = parseServerResponse(stdout);
     if (!parsed) {
         throw new Error(`The CLI did not return JSON (exit ${code}). ` +
             'If it printed a human report, the published CLI is older than `--json` ' +
             `(set ${exports.CLI_OVERRIDE_ENV} to a build that has it). ` +
-            (stderr.trim().slice(0, 400) || stdout.trim().slice(0, 400)));
+            (stderr.trim().slice(0, 400) || stdout.trim().slice(0, 400) || launchError));
     }
     if (code !== 0 || parsed.ok !== true) {
         throw new Error(`Marketplace run failed${parsed.code ? ` [${parsed.code}]` : ''}: ` +
@@ -76123,7 +76131,7 @@ async function priceStageCost(deps, stageId, model, usage) {
         return 0;
     }
 }
-async function invokeSkill(skill, input, previousContext, skillLabel, provider, retry, retryCtx, outputFormat, maxTokens, 
+async function invokeSkill(skill, input, previousContext, skillLabel, provider, model, retry, retryCtx, outputFormat, maxTokens, 
 /**
  * Called before every attempt at the model. The run's ceiling counts the
  * attempts, not the stages: a call that was retried was paid for twice.
@@ -76137,6 +76145,7 @@ onModelCall) {
     const ran = await runWithRetry(() => {
         onModelCall?.();
         return provider.generateText(composedPrompt, {
+            model,
             system: `${skillLabel}\n${description}`,
             complexity: 'complex',
             // Same reasoning-budget trap as the direct stage paths: a skill invoked
@@ -76650,7 +76659,7 @@ correctionHint) {
                 });
                 continue;
             }
-            const { result, durationMs } = await invokeSkill(skill, resolvedInput, previousContext, label, stageProvider, stage.retry, retryCtx, stage.output_format, stage.maxTokens, 
+            const { result, durationMs } = await invokeSkill(skill, resolvedInput, previousContext, label, stageProvider, skillModel, stage.retry, retryCtx, stage.output_format, stage.maxTokens, 
             // Every attempt is a call the buyer paid for — the ceiling counts them.
             () => deps.onModelCall?.());
             // The price is known BEFORE the hook fires, so the hook can be told the

@@ -103,12 +103,15 @@ Pinning: `pipeline: code-review` runs the newest published version;
 `code-review@1.0.1` pins one. With no `pipeline:` at all the action uses the
 `name:` from the installed `pipeline.yaml` and the newest version.
 
-How it executes: the action delegates to the CLI (`npx --yes agentsmarket@latest
-pipeline call <slug> --inputs … --json`) rather than reimplementing the payment
-path. The CLI already resolves the slug, takes the 402 challenge, signs the
-EIP-2612 permit and retries with payment, and each of those has been wrong at
-least once in this repository's history. The version is deliberately unpinned so
-a security release reaches you without a bump here.
+How it executes: the action delegates to the CLI (`npx --yes
+@agentsmarket/cli@0.36.0 pipeline call <slug> --inputs … --json`) rather than
+reimplementing the payment path. The CLI already resolves the slug, takes the
+402 challenge, signs the EIP-2612 permit and retries with payment, and each of
+those has been wrong at least once in this repository's history. The CLI is
+pinned to the exact version tested with this action because the child receives
+the buyer's key: a CLI security release reaches you through a new action release
+that bumps the pin. `AGENTSMARKET_CLI` overrides the invocation when a runner
+needs a build the action does not pin yet.
 
 Cost outputs on this path report **what you were charged**
 (`total_charged_usdc` — resource cost plus the per-call rent), not the resource
