@@ -224,7 +224,9 @@ export function parseServerResponse(stdout: string): ServerResponse | null {
   for (let i = ends.length - 1; i >= 0 && attempts < MAX_SALVAGE_ATTEMPTS; i--) {
     const end = ends[i];
     const length = end - first;
-    if (parsedBytes + length > MAX_SALVAGE_BYTES) break;
+    // Candidates shrink as the loop advances; an oversized largest slice must
+    // not abort before a smaller earlier document is tried (#740).
+    if (parsedBytes + length > MAX_SALVAGE_BYTES) continue;
     parsedBytes += length;
     attempts++;
     try {
