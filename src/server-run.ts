@@ -200,7 +200,7 @@ export async function runOnMarketplace(opts: ServerRunOptions): Promise<ServerRu
   return {
     outputs: parsed.outputs ?? {},
     stageTimings: (parsed.provenance?.stages ?? []).map(s => ({
-      id: s.id ?? '?',
+      id: s.id ?? '',
       ms: s.ms ?? 0,
       // Provenance reports DOLLARS under a `_usdc` name — the server writes
       // `cost_usdc: costMicroUsdc / 1_000_000`. Verified by running this against
