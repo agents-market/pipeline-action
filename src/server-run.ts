@@ -131,10 +131,10 @@ export async function runOnMarketplace(opts: ServerRunOptions): Promise<ServerRu
   ];
 
   // inputs_json carries consumer values and lands verbatim in argv; log only
-  // the shape, not the values (#752).
+  // the shape, not the values. The payload is always the second-to-last arg,
+  // so a `--inputs` token in the override or slug cannot shift the redaction (#752, #757).
   const loggedArgs = [...args];
-  loggedArgs[args.indexOf('--inputs') + 1] =
-    `<${Object.keys(opts.inputs ?? {}).length} keys>`;
+  loggedArgs[args.length - 2] = `<${Object.keys(opts.inputs ?? {}).length} keys>`;
   notice(`→ ${command} ${loggedArgs.join(' ')}`);
 
   let stdout = '';

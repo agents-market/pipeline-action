@@ -1,5 +1,12 @@
 # Changelog — `@agentsmarket/pipeline-action`
 
+## [0.6.28](https://github.com/agents-market/main/compare/pipeline-action-v0.6.27...pipeline-action-v0.6.28) (2026-12-15)
+
+
+### Bug Fixes
+
+* **action:** validate review SHA, fall back without provenance, index-safe redaction ([#758](https://github.com/agents-market/main/issues/758)) ([f5a4a72](https://github.com/agents-market/main/commit/f5a4a728d2df8d22a7abb851ac58b063e82cea10))
+
 ## [0.6.27](https://github.com/agents-market/main/compare/pipeline-action-v0.6.26...pipeline-action-v0.6.27) (2026-12-15)
 
 
