@@ -3627,22 +3627,17 @@ async function run(args) {
     const rawSpec = params.pipeline_spec;
     timings.end('fetch_source');
     timings.start('validate');
-    let resolvedSpec;
-    try {
-        resolvedSpec = (0, pipeline_runtime_1.expandPipelineText)(rawSpec, buildPipelineExpansionEnv(inputs));
-    }
-    catch (e) {
-        timings.end('validate');
-        (0, streaming_js_1.error)(`✗ ${e.message}`);
-        return 1;
-    }
     let loaded;
     try {
-        loaded = (0, pipeline_runtime_1.loadPipelineYaml)(resolvedSpec);
+        // One expansion pass against the filtered env. A second pass defaulted to
+        // process.env and let a `$$`-escaped secret through (#750, #751).
+        loaded = (0, pipeline_runtime_1.loadPipelineYaml)(rawSpec, buildPipelineExpansionEnv(inputs));
     }
     catch (e) {
         timings.end('validate');
-        (0, streaming_js_1.error)(`✗ Invalid pipeline YAML (after env-var expansion): ${e.message}`);
+        (0, streaming_js_1.error)(e instanceof pipeline_runtime_1.MissingEnvVarError
+            ? `✗ ${e.message}`
+            : `✗ Invalid pipeline YAML (after env-var expansion): ${e.message}`);
         return 1;
     }
     const spec = loaded;
@@ -4119,7 +4114,12 @@ async function runOnMarketplace(opts) {
         JSON.stringify(opts.inputs ?? {}),
         '--json',
     ];
-    notice(`→ ${command} ${args.join(' ')}`);
+    // inputs_json carries consumer values and lands verbatim in argv; log only
+    // the shape, not the values (#752).
+    const loggedArgs = [...args];
+    loggedArgs[args.indexOf('--inputs') + 1] =
+        `<${Object.keys(opts.inputs ?? {}).length} keys>`;
+    notice(`→ ${command} ${loggedArgs.join(' ')}`);
     let stdout = '';
     let stderr = '';
     let code = 0;
@@ -4600,7 +4600,7 @@ exports.ACTION_VERSION = package_json_1.default.version;
 
 /***/ }),
 
-/***/ 411:
+/***/ 407:
 /***/ ((module, __unused_webpack_exports, __nccwpck_require__) => {
 
 "use strict";
@@ -72051,7 +72051,7 @@ async function loadShippedAdapters() {
         Promise.resolve(/* import() */).then(__nccwpck_require__.t.bind(__nccwpck_require__, 455, 19)),
         Promise.resolve(/* import() */).then(__nccwpck_require__.t.bind(__nccwpck_require__, 136, 19)),
     ]);
-    const dir = fileURLToPath(new URL(/* asset import */ __nccwpck_require__(411), __nccwpck_require__.b));
+    const dir = fileURLToPath(new URL(/* asset import */ __nccwpck_require__(407), __nccwpck_require__.b));
     let entries;
     try {
         entries = await readdir(dir);
@@ -72093,7 +72093,7 @@ async function loadShippedSkill(name) {
         Promise.resolve(/* import() */).then(__nccwpck_require__.t.bind(__nccwpck_require__, 455, 19)),
         Promise.resolve(/* import() */).then(__nccwpck_require__.t.bind(__nccwpck_require__, 136, 19)),
     ]);
-    const dir = fileURLToPath(new URL(/* asset import */ __nccwpck_require__(411), __nccwpck_require__.b));
+    const dir = fileURLToPath(new URL(/* asset import */ __nccwpck_require__(407), __nccwpck_require__.b));
     try {
         return await readFile(`${dir}/${name}/SKILL.md`, 'utf8');
     }
