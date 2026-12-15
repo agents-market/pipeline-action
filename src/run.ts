@@ -238,11 +238,16 @@ export async function run(args: {
       });
       // A pinned marketplace version can differ from the local YAML; the
       // stage outputs come from its provenance, so the count must too (#739).
-      stageCount = run.stageTimings.length;
+      // An older server omits provenance: fall back to the local stages so
+      // stage_count and per-stage outputs do not silently become empty (#756).
+      const serverStages = run.stageTimings.length > 0
+        ? run.stageTimings
+        : spec.stages.map((s) => ({ id: s.id, ms: 0, costMicroUsdc: 0, model: '' }));
+      stageCount = serverStages.length;
       notice(`  run_id ${run.runId ?? '?'} · charged $${(run.totalCostMicroUsdc / 1e6).toFixed(6)}`);
       // The local path emits these from the stage hook. Server runs have no hook,
       // and a consumer reading `stage_<id>_output` would silently get nothing.
-      for (const stage of run.stageTimings) {
+      for (const stage of serverStages) {
         const key = stageOutputKey(stage.id);
         writeOutput(`${key}_ms`, String(stage.ms));
         if (run.outputs[stage.id] !== undefined) {
@@ -252,7 +257,7 @@ export async function run(args: {
       }
       result = {
         outputs: run.outputs as Record<string, string>,
-        stageTimings: run.stageTimings.map(s => ({
+        stageTimings: serverStages.map(s => ({
           id: s.id, ms: s.ms, costMicroUsdc: s.costMicroUsdc, model: s.model,
         })),
         totalCostMicroUsdc: run.totalCostMicroUsdc,

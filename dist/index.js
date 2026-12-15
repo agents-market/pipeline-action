@@ -3160,6 +3160,7 @@ const output_formatter_js_1 = __nccwpck_require__(750);
  * a true comment node, not as part of the visible Markdown.
  */
 exports.SESSION_MARKER_PREFIX = '<!-- ai-review-session:';
+const SESSION_SHA_RE = /^(?:[a-fA-F0-9]{40}|[a-fA-F0-9]{64})$/;
 /** Build the marker for a given commit SHA. */
 function buildSessionMarker(commitSha) {
     return `${exports.SESSION_MARKER_PREFIX}${commitSha} -->`;
@@ -3187,7 +3188,7 @@ function parseSessionMarker(body) {
     // every run on a SHA-256 repository take the CREATE path (audit #425).
     // The marker is read back verbatim too: uppercase hex used to be written by
     // the builder and rejected here, breaking dedup (#738).
-    if (!/^(?:[a-fA-F0-9]{40}|[a-fA-F0-9]{64})$/.test(sha))
+    if (!SESSION_SHA_RE.test(sha))
         return null;
     return sha;
 }
@@ -3314,6 +3315,12 @@ function findingKey(f) {
  */
 async function postReview(opts) {
     const { octokit, owner, repo, pull_number, commit_sha, findings, severity_threshold, fail_on, } = opts;
+    // A marker embedding a non-40/64-hex SHA can never be parsed back, so every
+    // push would create a duplicate review. Fail before touching the PR (#755).
+    if (!SESSION_SHA_RE.test(commit_sha)) {
+        throw new Error(`postReview: commit_sha must be a 40- or 64-character hex SHA ` +
+            `(got ${JSON.stringify(commit_sha)})`);
+    }
     // 1. List existing reviews on the PR. First page only — covers >99% of
     //    realistic usage. Marker search runs over the returned array; on hit
     //    we short-circuit (no second API call).
@@ -3711,11 +3718,16 @@ async function run(args) {
             });
             // A pinned marketplace version can differ from the local YAML; the
             // stage outputs come from its provenance, so the count must too (#739).
-            stageCount = run.stageTimings.length;
+            // An older server omits provenance: fall back to the local stages so
+            // stage_count and per-stage outputs do not silently become empty (#756).
+            const serverStages = run.stageTimings.length > 0
+                ? run.stageTimings
+                : spec.stages.map((s) => ({ id: s.id, ms: 0, costMicroUsdc: 0, model: '' }));
+            stageCount = serverStages.length;
             (0, streaming_js_1.notice)(`  run_id ${run.runId ?? '?'} · charged $${(run.totalCostMicroUsdc / 1e6).toFixed(6)}`);
             // The local path emits these from the stage hook. Server runs have no hook,
             // and a consumer reading `stage_<id>_output` would silently get nothing.
-            for (const stage of run.stageTimings) {
+            for (const stage of serverStages) {
                 const key = stageOutputKey(stage.id);
                 (0, streaming_js_1.writeOutput)(`${key}_ms`, String(stage.ms));
                 if (run.outputs[stage.id] !== undefined) {
@@ -3725,7 +3737,7 @@ async function run(args) {
             }
             result = {
                 outputs: run.outputs,
-                stageTimings: run.stageTimings.map(s => ({
+                stageTimings: serverStages.map(s => ({
                     id: s.id, ms: s.ms, costMicroUsdc: s.costMicroUsdc, model: s.model,
                 })),
                 totalCostMicroUsdc: run.totalCostMicroUsdc,
@@ -4115,10 +4127,10 @@ async function runOnMarketplace(opts) {
         '--json',
     ];
     // inputs_json carries consumer values and lands verbatim in argv; log only
-    // the shape, not the values (#752).
+    // the shape, not the values. The payload is always the second-to-last arg,
+    // so a `--inputs` token in the override or slug cannot shift the redaction (#752, #757).
     const loggedArgs = [...args];
-    loggedArgs[args.indexOf('--inputs') + 1] =
-        `<${Object.keys(opts.inputs ?? {}).length} keys>`;
+    loggedArgs[args.length - 2] = `<${Object.keys(opts.inputs ?? {}).length} keys>`;
     notice(`→ ${command} ${loggedArgs.join(' ')}`);
     let stdout = '';
     let stderr = '';
@@ -4600,7 +4612,7 @@ exports.ACTION_VERSION = package_json_1.default.version;
 
 /***/ }),
 
-/***/ 86:
+/***/ 407:
 /***/ ((module, __unused_webpack_exports, __nccwpck_require__) => {
 
 "use strict";
@@ -72051,7 +72063,7 @@ async function loadShippedAdapters() {
         Promise.resolve(/* import() */).then(__nccwpck_require__.t.bind(__nccwpck_require__, 455, 19)),
         Promise.resolve(/* import() */).then(__nccwpck_require__.t.bind(__nccwpck_require__, 136, 19)),
     ]);
-    const dir = fileURLToPath(new URL(/* asset import */ __nccwpck_require__(86), __nccwpck_require__.b));
+    const dir = fileURLToPath(new URL(/* asset import */ __nccwpck_require__(407), __nccwpck_require__.b));
     let entries;
     try {
         entries = await readdir(dir);
@@ -72093,7 +72105,7 @@ async function loadShippedSkill(name) {
         Promise.resolve(/* import() */).then(__nccwpck_require__.t.bind(__nccwpck_require__, 455, 19)),
         Promise.resolve(/* import() */).then(__nccwpck_require__.t.bind(__nccwpck_require__, 136, 19)),
     ]);
-    const dir = fileURLToPath(new URL(/* asset import */ __nccwpck_require__(86), __nccwpck_require__.b));
+    const dir = fileURLToPath(new URL(/* asset import */ __nccwpck_require__(407), __nccwpck_require__.b));
     try {
         return await readFile(`${dir}/${name}/SKILL.md`, 'utf8');
     }

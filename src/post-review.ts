@@ -164,6 +164,8 @@ export interface PostReviewResult {
  */
 export const SESSION_MARKER_PREFIX = '<!-- ai-review-session:';
 
+const SESSION_SHA_RE = /^(?:[a-fA-F0-9]{40}|[a-fA-F0-9]{64})$/;
+
 /** Build the marker for a given commit SHA. */
 export function buildSessionMarker(commitSha: string): string {
   return `${SESSION_MARKER_PREFIX}${commitSha} -->`;
@@ -190,7 +192,7 @@ export function parseSessionMarker(body: string | null | undefined): string | nu
   // every run on a SHA-256 repository take the CREATE path (audit #425).
   // The marker is read back verbatim too: uppercase hex used to be written by
   // the builder and rejected here, breaking dedup (#738).
-  if (!/^(?:[a-fA-F0-9]{40}|[a-fA-F0-9]{64})$/.test(sha)) return null;
+  if (!SESSION_SHA_RE.test(sha)) return null;
   return sha;
 }
 
@@ -361,6 +363,15 @@ export async function postReview(opts: PostReviewOpts): Promise<PostReviewResult
     severity_threshold,
     fail_on,
   } = opts;
+
+  // A marker embedding a non-40/64-hex SHA can never be parsed back, so every
+  // push would create a duplicate review. Fail before touching the PR (#755).
+  if (!SESSION_SHA_RE.test(commit_sha)) {
+    throw new Error(
+      `postReview: commit_sha must be a 40- or 64-character hex SHA ` +
+        `(got ${JSON.stringify(commit_sha)})`,
+    );
+  }
 
   // 1. List existing reviews on the PR. First page only — covers >99% of
   //    realistic usage. Marker search runs over the returned array; on hit
