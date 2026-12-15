@@ -122,11 +122,14 @@ cost alone, and the cost is the tokens the server billed — there is no
 
 ### Output parity
 
-Both paths emit the same outputs: `stage_<id>_ms`, `stage_<id>_output`,
-`total_cost_usdc`, `findings_json`, `summary_only_findings_json`, `status`,
-`max_severity`, the SARIF body, and the job summary. Server runs get their
-per-stage values from the run's provenance, so a consumer reading
-`stage_<id>_output` keeps working when you switch execution mode.
+Both paths emit the same core outputs: `stage_<id>_output`, `total_cost_usdc`,
+`findings_json`, `summary_only_findings_json`, `status`, `max_severity`, the
+SARIF body, and the job summary. Server runs get their per-stage outputs from
+the run's provenance, or from the server's outputs map when an older server
+omits provenance, so a consumer reading `stage_<id>_output` keeps working when
+you switch execution mode. Per-stage `stage_<id>_ms` requires provenance (local
+runs and current marketplace servers); an older server without provenance has
+no timing source, so those keys are not emitted.
 
 ## Providers
 
@@ -167,9 +170,9 @@ Each run appends a step-summary report (`$GITHUB_STEP_SUMMARY`) with pipeline na
 | `total_cost_usdc` | Estimated cost with 6 decimals (e.g. `"0.001234"`). v0.3.0+. |
 | `cost_usdc` | (v0.3.2+) Machine-readable USDC cost (same value as `total_cost_usdc`; the new name standardizes on the convention used by the MiniMax x402 micropayment pipeline). For dashboards / billing / runaway-PR detection. |
 | `timing_json` | (v0.3.2+) Per-stage wall-clock as JSON: `{"validate_ms":12,"fetch_source_ms":89,"run_pipeline_ms":1240,"format_output_ms":23}`. Stages never measured default to 0 ms. |
-| `stage_count` | Number of stages declared |
-| `stage_<id>_ms` | Per-stage wall-clock |
-| `stage_<id>_output` | Per-stage output text |
+| `stage_count` | Number of stages reported by the run: provenance stages, or output keys when provenance is absent |
+| `stage_<id>_ms` | Per-stage wall-clock; requires provenance (local runs and current marketplace servers) |
+| `stage_<id>_output` | Per-stage output text (from provenance, or from the outputs map when provenance is absent) |
 | `findings_json` | (PR-review only) `JSON.stringify` of `formatFindings(result.outputs)` — flat array of `ReviewFinding` with severity / file / line / message / cwe / confidence / recommendation. Merged across all stages, deduped by `(file, line, cwe)`. |
 | `findings_skipped_no_metadata` | (v0.4.3+, PR-review only) Integer count of findings dropped by `formatFindingsWithStats()` because they had `file` defaulting to the stageId AND a `line` set (i.e. unanchored inline-comment candidates). Non-zero is a signal to inspect the LLM prompt — it should be emitting explicit `file` paths. Backward-compat: stays `0` when all findings have valid `file` metadata. |
 | `findings_count_json` | (PR-review only) `JSON.stringify` of `{ critical, high, medium, low }` — count by severity across all merged findings. |

@@ -243,21 +243,22 @@ export async function run(args: {
       if (unnamedCount > 0) {
         notice(`⚠ ${unnamedCount} provenance stage(s) had no id; their entries were skipped`);
       }
-      const hasProvenance = namedStages.length > 0;
+      const hasNamedStages = namedStages.length > 0;
       // A pinned marketplace version can differ from the local YAML; provenance
       // is the source of truth for what ran (#739). When an older server omits
       // it, the outputs map is the only record: count its keys and emit their
-      // outputs, but no fabricated per-stage timings (#760, #766).
-      stageCount = hasProvenance
+      // outputs, but no fabricated per-stage timings (#760, #766). Presence is
+      // tracked separately from naming so unnamed entries are not called "omitted" (#773).
+      stageCount = hasNamedStages
         ? namedStages.length
         : Object.keys(run.outputs).length;
-      if (!hasProvenance) {
+      if (run.stageTimings.length === 0) {
         notice('⚠ marketplace response omitted stage provenance; per-stage timings are unavailable');
       }
       notice(`  run_id ${run.runId ?? '?'} · charged $${(run.totalCostMicroUsdc / 1e6).toFixed(6)}`);
       // The local path emits these from the stage hook. Server runs have no hook,
       // and a consumer reading `stage_<id>_output` would silently get nothing.
-      if (hasProvenance) {
+      if (hasNamedStages) {
         for (const stage of namedStages) {
           const key = stageOutputKey(stage.id);
           writeOutput(`${key}_ms`, String(stage.ms));

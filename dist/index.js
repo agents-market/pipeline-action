@@ -3332,13 +3332,11 @@ async function postReview(opts) {
         //    (#728). A blank commit_id counts as absent so the marker SHA still
         //    anchors the review (#734); the body diff is computed against the
         //    previous snapshot.
+        // findExistingReview only returns reviews whose marker parses, so the
+        // marker SHA is always present and safe to write back (#765, #771).
         const markerSha = parseSessionMarker(existingReview.body);
         const commitId = existingReview.commit_id?.trim();
-        // Only a parseable SHA may land in the rewritten marker; a malformed
-        // commit_id would permanently break dedup (#765).
-        const anchorSha = (commitId && SESSION_SHA_RE.test(commitId) ? commitId : null) ||
-            markerSha ||
-            commit_sha;
+        const anchorSha = commitId && SESSION_SHA_RE.test(commitId) ? commitId : markerSha;
         const previousSnapshot = parseEmbeddedFindings(existingReview.body);
         const diff = diffFindings(previousSnapshot, [...findings]);
         const newBody = renderReviewBody({
@@ -3728,21 +3726,22 @@ async function run(args) {
             if (unnamedCount > 0) {
                 (0, streaming_js_1.notice)(`⚠ ${unnamedCount} provenance stage(s) had no id; their entries were skipped`);
             }
-            const hasProvenance = namedStages.length > 0;
+            const hasNamedStages = namedStages.length > 0;
             // A pinned marketplace version can differ from the local YAML; provenance
             // is the source of truth for what ran (#739). When an older server omits
             // it, the outputs map is the only record: count its keys and emit their
-            // outputs, but no fabricated per-stage timings (#760, #766).
-            stageCount = hasProvenance
+            // outputs, but no fabricated per-stage timings (#760, #766). Presence is
+            // tracked separately from naming so unnamed entries are not called "omitted" (#773).
+            stageCount = hasNamedStages
                 ? namedStages.length
                 : Object.keys(run.outputs).length;
-            if (!hasProvenance) {
+            if (run.stageTimings.length === 0) {
                 (0, streaming_js_1.notice)('⚠ marketplace response omitted stage provenance; per-stage timings are unavailable');
             }
             (0, streaming_js_1.notice)(`  run_id ${run.runId ?? '?'} · charged $${(run.totalCostMicroUsdc / 1e6).toFixed(6)}`);
             // The local path emits these from the stage hook. Server runs have no hook,
             // and a consumer reading `stage_<id>_output` would silently get nothing.
-            if (hasProvenance) {
+            if (hasNamedStages) {
                 for (const stage of namedStages) {
                     const key = stageOutputKey(stage.id);
                     (0, streaming_js_1.writeOutput)(`${key}_ms`, String(stage.ms));
@@ -4634,7 +4633,7 @@ exports.ACTION_VERSION = package_json_1.default.version;
 
 /***/ }),
 
-/***/ 411:
+/***/ 407:
 /***/ ((module, __unused_webpack_exports, __nccwpck_require__) => {
 
 "use strict";
@@ -72085,7 +72084,7 @@ async function loadShippedAdapters() {
         Promise.resolve(/* import() */).then(__nccwpck_require__.t.bind(__nccwpck_require__, 455, 19)),
         Promise.resolve(/* import() */).then(__nccwpck_require__.t.bind(__nccwpck_require__, 136, 19)),
     ]);
-    const dir = fileURLToPath(new URL(/* asset import */ __nccwpck_require__(411), __nccwpck_require__.b));
+    const dir = fileURLToPath(new URL(/* asset import */ __nccwpck_require__(407), __nccwpck_require__.b));
     let entries;
     try {
         entries = await readdir(dir);
@@ -72127,7 +72126,7 @@ async function loadShippedSkill(name) {
         Promise.resolve(/* import() */).then(__nccwpck_require__.t.bind(__nccwpck_require__, 455, 19)),
         Promise.resolve(/* import() */).then(__nccwpck_require__.t.bind(__nccwpck_require__, 136, 19)),
     ]);
-    const dir = fileURLToPath(new URL(/* asset import */ __nccwpck_require__(411), __nccwpck_require__.b));
+    const dir = fileURLToPath(new URL(/* asset import */ __nccwpck_require__(407), __nccwpck_require__.b));
     try {
         return await readFile(`${dir}/${name}/SKILL.md`, 'utf8');
     }
