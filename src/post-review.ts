@@ -376,9 +376,13 @@ export async function postReview(opts: PostReviewOpts): Promise<PostReviewResult
     // 2. EDIT path — updateReview. The review's commit_id is immutable, so
     //    keep its original anchor in the body and marker; stamping the new
     //    SHA claimed coverage of a commit the review is not anchored to
-    //    (#728). The body diff is computed against the previous snapshot.
+    //    (#728). A blank commit_id counts as absent so the marker SHA still
+    //    anchors the review (#734); the body diff is computed against the
+    //    previous snapshot.
     const anchorSha =
-      existingReview.commit_id ?? (parseSessionMarker(existingReview.body) as string);
+      existingReview.commit_id?.trim() ||
+      parseSessionMarker(existingReview.body) ||
+      commit_sha;
     const previousSnapshot = parseEmbeddedFindings(existingReview.body);
     const diff = diffFindings(previousSnapshot, [...findings]);
 
