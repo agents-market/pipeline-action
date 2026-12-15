@@ -184,7 +184,7 @@ export function formatFindingsWithStats(rawOutput: unknown): FormatResult {
 
   const stageOutputs = rawOutput as Record<string, unknown>;
   const merged: ReviewFinding[] = [];
-  const stats: FormatStats = emptyStats();
+  const dropped: ReviewFinding[] = [];
 
   for (const [stageId, value] of Object.entries(stageOutputs)) {
     if (value === null || value === undefined) continue;
@@ -196,17 +196,17 @@ export function formatFindingsWithStats(rawOutput: unknown): FormatResult {
       // the inline-comment API rejects it with 422, and SARIF would anchor an
       // alert to a file that does not exist (#642). Line-level findings are
       // dropped; file-level ones keep their place in the summary with no path.
-      if (f.file === '') {
-        if (f.line !== undefined) {
-          stats.no_file += 1;
-          continue;
-        }
-        f.file = '';
+      if (f.file === '' && f.line !== undefined) {
+        dropped.push(f);
+        continue;
       }
       merged.push(f);
     }
   }
 
+  // Count distinct dropped findings after dedupe, matching findings_json: two
+  // stages reporting the same metadata-less finding are one problem (#778).
+  const stats: FormatStats = { no_file: dedupeFindings(dropped).length };
   return { findings: dedupeFindings(merged), stats };
 }
 
@@ -336,16 +336,31 @@ export function normalizeFinding(raw: unknown, stageId: string): ReviewFinding |
     stringOr(obj['title']);
   if (message === null) return null;
 
-  const file =
-    stringOr(obj['file']) ??
-    stringOr(obj['path']) ??
-    stringOr(obj['location']) ??
-    '';
+  let file = stringOr(obj['file']) ?? stringOr(obj['path']) ?? '';
+  let locationLine: number | undefined;
+  if (file === '') {
+    const location = stringOr(obj['location']);
+    if (location !== null) {
+      // LLM findings often spell the line inside location ("path:42"); keeping
+      // it in the path sends SARIF and inline comments to a nonexistent file (#777).
+      const match = location.match(/^(.*):(\d+)$/);
+      const literalPath = match?.[1]?.trim();
+      if (match !== null && literalPath) {
+        file = literalPath;
+        const parsed = Number.parseInt(match[2] ?? '', 10);
+        if (Number.isFinite(parsed) && parsed > 0) locationLine = parsed;
+      } else {
+        file = location;
+      }
+    }
+  }
 
   const lineRaw = obj['line'] ?? obj['line_number'] ?? obj['lineNumber'];
   let line: number | undefined;
   if (typeof lineRaw === 'number' && Number.isFinite(lineRaw) && lineRaw > 0) {
     line = Math.trunc(lineRaw);
+  } else if (locationLine !== undefined) {
+    line = locationLine;
   }
 
   const cweRaw =

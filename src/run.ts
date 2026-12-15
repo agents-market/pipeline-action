@@ -243,34 +243,31 @@ export async function run(args: {
       if (unnamedCount > 0) {
         notice(`⚠ ${unnamedCount} provenance stage(s) had no id; their entries were skipped`);
       }
-      const hasNamedStages = namedStages.length > 0;
+      const covered = new Set(namedStages.map((s) => s.id));
+      const uncoveredOutputIds = Object.keys(run.outputs).filter((id) => !covered.has(id));
       // A pinned marketplace version can differ from the local YAML; provenance
       // is the source of truth for what ran (#739). When an older server omits
       // it, the outputs map is the only record: count its keys and emit their
       // outputs, but no fabricated per-stage timings (#760, #766). Presence is
-      // tracked separately from naming so unnamed entries are not called "omitted" (#773).
-      stageCount = hasNamedStages
-        ? namedStages.length
-        : Object.keys(run.outputs).length;
+      // tracked separately from naming so unnamed entries are not called "omitted" (#773);
+      // outputs not covered by named provenance still count and emit (#779).
+      stageCount = namedStages.length + uncoveredOutputIds.length;
       if (run.stageTimings.length === 0) {
         notice('⚠ marketplace response omitted stage provenance; per-stage timings are unavailable');
       }
       notice(`  run_id ${run.runId ?? '?'} · charged $${(run.totalCostMicroUsdc / 1e6).toFixed(6)}`);
       // The local path emits these from the stage hook. Server runs have no hook,
       // and a consumer reading `stage_<id>_output` would silently get nothing.
-      if (hasNamedStages) {
-        for (const stage of namedStages) {
-          const key = stageOutputKey(stage.id);
-          writeOutput(`${key}_ms`, String(stage.ms));
-          if (run.outputs[stage.id] !== undefined) {
-            writeOutput(`${key}_output`, String(run.outputs[stage.id]));
-          }
-          notice(`✓ stage ${stage.id} completed in ${stage.ms}ms`);
+      for (const stage of namedStages) {
+        const key = stageOutputKey(stage.id);
+        writeOutput(`${key}_ms`, String(stage.ms));
+        if (run.outputs[stage.id] !== undefined) {
+          writeOutput(`${key}_output`, String(run.outputs[stage.id]));
         }
-      } else {
-        for (const id of Object.keys(run.outputs)) {
-          writeOutput(`${stageOutputKey(id)}_output`, String(run.outputs[id]));
-        }
+        notice(`✓ stage ${stage.id} completed in ${stage.ms}ms`);
+      }
+      for (const id of uncoveredOutputIds) {
+        writeOutput(`${stageOutputKey(id)}_output`, String(run.outputs[id]));
       }
       result = {
         outputs: run.outputs as Record<string, string>,
