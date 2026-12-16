@@ -1,5 +1,12 @@
 # Changelog — `@agentsmarket/pipeline-action`
 
+## [0.6.41](https://github.com/agents-market/main/compare/pipeline-action-v0.6.40...pipeline-action-v0.6.41) (2026-12-16)
+
+
+### Bug Fixes
+
+* **pipeline-action:** floor unresolved fallback estimate and pin estimate model ([#836](https://github.com/agents-market/main/issues/836)) ([31b3faa](https://github.com/agents-market/main/commit/31b3faaf0a5c6082e9ba4ad20ee9f5464810dc3f))
+
 ## [0.6.40](https://github.com/agents-market/main/compare/pipeline-action-v0.6.39...pipeline-action-v0.6.40) (2026-12-16)
 
 
