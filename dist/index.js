@@ -1383,10 +1383,13 @@ async function buildExecutorDeps(params) {
  *     (#822, #829, #834, #839, #840). The runtime sees `deps.pricing` for its
  *     own `totalCostMicroUsdc` accounting, which may be inaccurate when
  *     fallback fires (it prices against the stage's declared model, not the
- *     fallback's actual model). `run.ts` therefore sums the wrapper's
- *     accumulators for the cost outputs (flooring at the runtime aggregate
- *     only when an unpriced fallback estimate is unresolved) so
- *     `cost_usdc == total_cost_usdc` regardless of the fallback path.
+ *     fallback's actual model). For an automatic retry the wrapper's estimate
+ *     uses the same shared catalogue, stage model and usage as the runtime,
+ *     so it copies the runtime's stage price — and can be zero for the same
+ *     reason (#846, #847). `run.ts` therefore sums the wrapper's accumulators
+ *     for the cost outputs instead of comparing them with the runtime
+ *     aggregate, so the estimate is counted once and `cost_usdc ==
+ *     total_cost_usdc` regardless of the fallback path.
  *
  *   - When both providers fail, {@link BothProvidersFailedError} carries the
  *     primary error as `cause` and the fallback error as `fallbackCause` so
@@ -1519,7 +1522,10 @@ class FallbackProvider {
     cost_fallback_micro_usdc = 0;
     /**
      * Estimated fallback spend whose own price list resolved zero, priced at
-     * the primary model's rate (#822, #829, #834).
+     * the primary model's rate (#822, #829, #834). An automatic retry's
+     * estimate equals the runtime's own stage price (same catalogue lookup);
+     * it is a wrapper-total component, never added on top of the runtime
+     * aggregate (#846).
      */
     cost_fallback_estimated_micro_usdc = 0;
     callCount = 0;
@@ -1532,8 +1538,8 @@ class FallbackProvider {
     fallbackUnpricedCalls = 0;
     /**
      * Unpriced fallback calls whose primary-rate estimate also resolved zero
-     * (#835, #839, #840); `run.ts` floors the wrapper total at the runtime
-     * aggregate while this is positive.
+     * (#835, #839, #840); `run.ts` reports them as unpriceable in its notice
+     * (#847).
      */
     fallbackUnresolvedEstimateCalls = 0;
     lastPrimaryError = undefined;
@@ -1666,6 +1672,10 @@ class FallbackProvider {
                 // fetch failed). Estimate its tokens at the primary model's rate in a
                 // separate accumulator so the priced sum stays the real fallback cost
                 // and no whole-run max() compares two estimates (#822, #829).
+                // For an automatic retry this estimate is the runtime's own stage
+                // price (shared catalogue, stage model and usage), so it is a copy of
+                // that figure, not extra spend: run.ts uses wrapper totals instead of
+                // the runtime aggregate and never adds one on top of the other (#846).
                 this.fallbackUnpricedCalls += 1;
                 const estimate = await this.pricing.resolveCostMicroUsdc(this.primaryEstimateModel(opts, primaryError === undefined), result.usage);
                 if (estimate === 0)
@@ -3785,10 +3795,10 @@ function describeRunCost(fallback, totalMicroUsdc, mode = 'local') {
     const primaryMicroUsdc = fallback.cost_primary_micro_usdc;
     const knownMicroUsdc = primaryMicroUsdc + fallback.cost_fallback_micro_usdc;
     // The unpriced fallback calls are estimated in the wrapper's separate
-    // `cost_fallback_estimated_micro_usdc` accumulator; run.ts adds that
-    // accumulator to the total, so the gap here is that estimate (or a
-    // caller-supplied runtime floor). It belongs to the fallback bucket so the
-    // two outputs add up to the total (#625, #822, #829).
+    // `cost_fallback_estimated_micro_usdc` accumulator; `run.ts` sums priced and
+    // estimated spend, so with the wrapper active the total already equals that
+    // known figure. A caller that supplies a larger total has its gap land in
+    // the fallback bucket so the two outputs add up (#625, #822, #829).
     const fallbackMicroUsdc = fallback.cost_fallback_micro_usdc + Math.max(0, totalMicroUsdc - knownMicroUsdc);
     return {
         // provider_used names who served the last call, not how the cost split
@@ -4018,18 +4028,13 @@ async function run(args) {
             fallback.fallbackCallCount > 0 ||
             wrapperPricedMicro > 0 ||
             wrapperEstimatedMicro > 0);
-    // If a fallback call's primary-rate estimate also resolved zero, the
-    // runtime aggregate is the only figure left for that spend. Floor the
-    // wrapper's complete figure (priced + estimated) at the runtime total so
-    // estimated calls are not double-counted and a cheap priced fallback keeps
-    // its own count unless an estimate is actually unresolved (#835, #840).
-    const estimateUnresolved = fallback !== null && fallback.fallbackUnresolvedEstimateCalls > 0;
-    const runtimeUnpricedFloorMicro = estimateUnresolved
-        ? Math.max(0, result.totalCostMicroUsdc - wrapperPricedMicro - wrapperEstimatedMicro)
-        : 0;
+    // Wrapper totals are the whole figure. The runtime shares the same
+    // catalogue; for auto-retries it runs the same lookup, so when an estimate
+    // is zero the runtime aggregate is zero for that stage too (#846, #847).
+    // An unresolved call stays unpriceable and is reported in the notice.
     const effectiveTotalMicroUsdc = !wrapperActive
         ? result.totalCostMicroUsdc
-        : wrapperPricedMicro + wrapperEstimatedMicro + runtimeUnpricedFloorMicro;
+        : wrapperPricedMicro + wrapperEstimatedMicro;
     const { providerUsed, primaryMicroUsdc: costPrimaryMicroUsdc, fallbackMicroUsdc: costFallbackMicroUsdc, } = describeRunCost(wrapperActive ? fallback : null, effectiveTotalMicroUsdc, mode.mode);
     const primaryErrorMessage = fallback?.lastPrimaryError?.message ?? '';
     // The number is what the run spent — the runtime's own usage, no multiplier.
@@ -4106,8 +4111,11 @@ async function run(args) {
         (0, streaming_js_1.notice)(`↻ provider fallback calls: ${fallback.fallbackCallCount} ` +
             `(primary calls: ${fallback.callCount})${why}`);
         if (fallback.fallbackUnpricedCalls > 0) {
-            (0, streaming_js_1.notice)(`↻ provider fallback: ${fallback.fallbackUnpricedCalls} unpriced fallback call(s) ` +
-                '— cost estimated at the primary rate or from the runtime total');
+            const unresolved = fallback.fallbackUnresolvedEstimateCalls;
+            (0, streaming_js_1.notice)(`↻ provider fallback: ${fallback.fallbackUnpricedCalls} unpriced fallback call(s)` +
+                (unresolved > 0
+                    ? ` — ${unresolved} without any price estimate`
+                    : ' — cost estimated at the primary rate'));
         }
     }
     // (The `context_mode` auto-suggestion that lived here is gone with the

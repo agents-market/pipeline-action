@@ -40,10 +40,13 @@
  *     (#822, #829, #834, #839, #840). The runtime sees `deps.pricing` for its
  *     own `totalCostMicroUsdc` accounting, which may be inaccurate when
  *     fallback fires (it prices against the stage's declared model, not the
- *     fallback's actual model). `run.ts` therefore sums the wrapper's
- *     accumulators for the cost outputs (flooring at the runtime aggregate
- *     only when an unpriced fallback estimate is unresolved) so
- *     `cost_usdc == total_cost_usdc` regardless of the fallback path.
+ *     fallback's actual model). For an automatic retry the wrapper's estimate
+ *     uses the same shared catalogue, stage model and usage as the runtime,
+ *     so it copies the runtime's stage price — and can be zero for the same
+ *     reason (#846, #847). `run.ts` therefore sums the wrapper's accumulators
+ *     for the cost outputs instead of comparing them with the runtime
+ *     aggregate, so the estimate is counted once and `cost_usdc ==
+ *     total_cost_usdc` regardless of the fallback path.
  *
  *   - When both providers fail, {@link BothProvidersFailedError} carries the
  *     primary error as `cause` and the fallback error as `fallbackCause` so
@@ -246,7 +249,10 @@ export class FallbackProvider implements LLMProvider {
   cost_fallback_micro_usdc = 0;
   /**
    * Estimated fallback spend whose own price list resolved zero, priced at
-   * the primary model's rate (#822, #829, #834).
+   * the primary model's rate (#822, #829, #834). An automatic retry's
+   * estimate equals the runtime's own stage price (same catalogue lookup);
+   * it is a wrapper-total component, never added on top of the runtime
+   * aggregate (#846).
    */
   cost_fallback_estimated_micro_usdc = 0;
 
@@ -260,8 +266,8 @@ export class FallbackProvider implements LLMProvider {
   fallbackUnpricedCalls = 0;
   /**
    * Unpriced fallback calls whose primary-rate estimate also resolved zero
-   * (#835, #839, #840); `run.ts` floors the wrapper total at the runtime
-   * aggregate while this is positive.
+   * (#835, #839, #840); `run.ts` reports them as unpriceable in its notice
+   * (#847).
    */
   fallbackUnresolvedEstimateCalls = 0;
 
@@ -435,6 +441,10 @@ export class FallbackProvider implements LLMProvider {
         // fetch failed). Estimate its tokens at the primary model's rate in a
         // separate accumulator so the priced sum stays the real fallback cost
         // and no whole-run max() compares two estimates (#822, #829).
+        // For an automatic retry this estimate is the runtime's own stage
+        // price (shared catalogue, stage model and usage), so it is a copy of
+        // that figure, not extra spend: run.ts uses wrapper totals instead of
+        // the runtime aggregate and never adds one on top of the other (#846).
         this.fallbackUnpricedCalls += 1;
         const estimate = await this.pricing.resolveCostMicroUsdc(
           this.primaryEstimateModel(opts, primaryError === undefined),
