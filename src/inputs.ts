@@ -57,6 +57,17 @@ export const PROVIDER_ENV_VARS: Record<ProviderName, string> = {
   opencode: 'OPENCODE_API_KEY',
 };
 
+/** Provider env vars with a non-empty value in `env`. */
+export function configuredProviderKeys(
+  env: NodeJS.ProcessEnv = process.env,
+): ProviderName[] {
+  const names = Object.keys(PROVIDER_ENV_VARS) as ProviderName[];
+  return names.filter((name) => {
+    const value = env[PROVIDER_ENV_VARS[name]];
+    return value !== undefined && value.length > 0;
+  });
+}
+
 export type ContextMode = 'diff' | 'imports' | 'related' | 'full';
 
 export const SUPPORTED_CONTEXT_MODES: readonly ContextMode[] = [
@@ -160,6 +171,12 @@ export interface ActionInputs {
 
   primary_provider: ProviderName;
   primary_model: string;
+  /**
+   * Provider env vars that were non-empty in the environment `readInputs` saw.
+   * Diagnostic only: lets execution-mode name the key that is present when the
+   * selected primary provider's key is missing (#810).
+   */
+  configured_provider_keys?: ProviderName[];
   fallback_provider: ProviderName | null;
   fallback_model: string;
   fallback_on_error: FallbackOnErrorMode;
@@ -414,6 +431,7 @@ export function readInputs(env: NodeJS.ProcessEnv = process.env): ActionInputs {
 
     primary_provider: primaryProvider,
     primary_model: primaryModel,
+    configured_provider_keys: configuredProviderKeys(env),
     fallback_provider: fallbackResolved.provider,
     fallback_model: fallbackResolved.model,
     fallback_on_error: fallbackResolved.fallback_on_error,

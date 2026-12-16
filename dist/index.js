@@ -762,7 +762,7 @@ function computeCostInUsdc(usageMicroUsdc) {
 /***/ }),
 
 /***/ 2:
-/***/ ((__unused_webpack_module, exports) => {
+/***/ ((__unused_webpack_module, exports, __nccwpck_require__) => {
 
 "use strict";
 
@@ -790,6 +790,7 @@ exports.decideExecutionMode = decideExecutionMode;
 exports.resolveExecutionMode = resolveExecutionMode;
 exports.checkShellConsent = checkShellConsent;
 exports.resolveServerSlug = resolveServerSlug;
+const inputs_js_1 = __nccwpck_require__(601);
 function decideExecutionMode(input) {
     const hasMarketplace = typeof input.marketplaceKey === 'string' && input.marketplaceKey.length > 0;
     const hasProvider = typeof input.providerKey === 'string' && input.providerKey.length > 0;
@@ -824,11 +825,28 @@ function decideExecutionMode(input) {
     }
     return {
         mode: null,
-        error: 'No credentials for either execution path. Set AGENTSMARKET_PRIVATE_KEY to run on ' +
+        error: noCredentialsError(input.provider, input.configuredProviders ?? []),
+    };
+}
+function noCredentialsError(provider, configuredProviders) {
+    const marketplace = 'or set AGENTSMARKET_PRIVATE_KEY to run on the marketplace (you pay the pipeline author and the marketplace).';
+    if (configuredProviders.length === 0) {
+        return ('No credentials for either execution path. Set AGENTSMARKET_PRIVATE_KEY to run on ' +
             'the marketplace (you pay the pipeline author and the marketplace), or set ' +
             'MINIMAX_API_KEY / OPENAI_API_KEY / ANTHROPIC_API_KEY / OPENROUTER_API_KEY / OPENCODE_API_KEY to run ' +
-            'locally (you pay the model tokens yourself).',
-    };
+            'locally (you pay the model tokens yourself).');
+    }
+    const envVars = configuredProviders.map((name) => inputs_js_1.PROVIDER_ENV_VARS[name]);
+    if (provider !== undefined && !configuredProviders.includes(provider)) {
+        const single = envVars.length === 1;
+        return (`No credentials for either execution path. ${envVars.join(' / ')} ` +
+            `${single ? 'is' : 'are'} set, but provider is '${provider}', which needs ` +
+            `${inputs_js_1.PROVIDER_ENV_VARS[provider]}. Set provider: ${configuredProviders.join(' or ')} ` +
+            `(or add ${inputs_js_1.PROVIDER_ENV_VARS[provider]}), ${marketplace}`);
+    }
+    return (`No credentials for either execution path. Provider API key env vars are set ` +
+        `(${envVars.join(' / ')}), but none reached provider '${provider ?? 'the selected provider'}'. ` +
+        `Set the 'api_key' action input or ${provider ? inputs_js_1.PROVIDER_ENV_VARS[provider] : 'the provider env var'}, ${marketplace}`);
 }
 /**
  * The one place the key-bearing inputs become an execution-mode decision.
@@ -843,6 +861,8 @@ function resolveExecutionMode(inputs) {
         marketplaceKey: inputs.agent_key,
         providerKey: inputs.api_key,
         mock: inputs.mock,
+        provider: inputs.primary_provider,
+        configuredProviders: inputs.configured_provider_keys,
     });
 }
 /**
@@ -1041,16 +1061,9 @@ const zeroPricing = {
         return 0;
     },
 };
-function configuredProviderKeys() {
-    const names = Object.keys(inputs_js_1.PROVIDER_ENV_VARS);
-    return names.filter((name) => {
-        const value = process.env[inputs_js_1.PROVIDER_ENV_VARS[name]];
-        return value !== undefined && value.length > 0;
-    });
-}
 function missingKeyError(provider, model) {
     const envVar = inputs_js_1.PROVIDER_ENV_VARS[provider];
-    const configured = configuredProviderKeys();
+    const configured = (0, inputs_js_1.configuredProviderKeys)();
     const hint = configured.length > 0
         ? ` Note: API keys are currently set for: ${configured
             .map((name) => `${name} (${inputs_js_1.PROVIDER_ENV_VARS[name]})`)
@@ -2002,6 +2015,7 @@ function fnv1a32Hex(input) {
  */
 Object.defineProperty(exports, "__esModule", ({ value: true }));
 exports.DEFAULT_OUTPUT_FORMAT = exports.SUPPORTED_OUTPUT_FORMATS = exports.DEFAULT_WEBHOOK_FORMAT = exports.SUPPORTED_WEBHOOK_FORMATS = exports.DEFAULT_FALLBACK_MODEL = exports.DEFAULT_FALLBACK_MODELS = exports.DEFAULT_FALLBACK_ON_ERROR_MODE = exports.SUPPORTED_FALLBACK_ON_ERROR = exports.DEFAULT_CONTEXT_MODE = exports.SUPPORTED_CONTEXT_MODES = exports.PROVIDER_ENV_VARS = exports.DEFAULT_FALLBACK_PROVIDER = exports.DEFAULT_PROVIDER = exports.SUPPORTED_PROVIDERS = void 0;
+exports.configuredProviderKeys = configuredProviderKeys;
 exports.normalizeWebhookFormat = normalizeWebhookFormat;
 exports.normalizeProvider = normalizeProvider;
 exports.normalizeFallbackOnError = normalizeFallbackOnError;
@@ -2028,6 +2042,14 @@ exports.PROVIDER_ENV_VARS = {
     openrouter: 'OPENROUTER_API_KEY',
     opencode: 'OPENCODE_API_KEY',
 };
+/** Provider env vars with a non-empty value in `env`. */
+function configuredProviderKeys(env = process.env) {
+    const names = Object.keys(exports.PROVIDER_ENV_VARS);
+    return names.filter((name) => {
+        const value = env[exports.PROVIDER_ENV_VARS[name]];
+        return value !== undefined && value.length > 0;
+    });
+}
 exports.SUPPORTED_CONTEXT_MODES = [
     'diff',
     'imports',
@@ -2256,6 +2278,7 @@ function readInputs(env = process.env) {
         allow_shell: readEnvBool('INPUT_ALLOW_SHELL', false, env),
         primary_provider: primaryProvider,
         primary_model: primaryModel,
+        configured_provider_keys: configuredProviderKeys(env),
         fallback_provider: fallbackResolved.provider,
         fallback_model: fallbackResolved.model,
         fallback_on_error: fallbackResolved.fallback_on_error,
@@ -3447,13 +3470,12 @@ async function postReview(opts) {
         // or out-of-range line). The body carries the summary and every finding,
         // so fall back to it comment-less instead of publishing nothing (#713);
         // the result flag tells the caller the inline threads were lost (#722),
-        // and the list reports the locations the 422 payload names, or the whole
-        // attempted batch when it names none (#795, #804).
+        // and the list reports the whole attempted batch that was lost (#795, #809).
         const status = err?.status;
         if (status !== 422 || inlineComments.length === 0)
             throw err;
         inlineCommentsDropped = true;
-        inlineCommentsRejected = rejectedInlineCommentLocations(err, inlineComments);
+        inlineCommentsRejected = inlineComments.map(({ path, line }) => ({ path, line }));
         created = await octokit.rest.pulls.createReview(reviewParams);
     }
     return {
@@ -3467,30 +3489,6 @@ async function postReview(opts) {
 // ---------------------------------------------------------------------------
 // Internal helpers (exported for tests; not part of the public API surface)
 // ---------------------------------------------------------------------------
-/**
- * Which attempted inline locations to report after a 422. GitHub's review
- * endpoint normally returns a generic error list without per-comment
- * locations, so the fallback is every attempted location (#804).
- */
-function rejectedInlineCommentLocations(err, inlineComments) {
-    const all = inlineComments.map(({ path, line }) => ({ path, line }));
-    const data = err?.response?.data;
-    if (!Array.isArray(data?.errors))
-        return all;
-    const named = [];
-    for (const entry of data.errors) {
-        if (!entry || typeof entry !== 'object')
-            continue;
-        const { path, line } = entry;
-        if (typeof path !== 'string' || typeof line !== 'number')
-            continue;
-        const match = all.find((c) => c.path === path && c.line === line);
-        if (match && !named.some((c) => c.path === match.path && c.line === match.line)) {
-            named.push(match);
-        }
-    }
-    return named.length > 0 ? named : all;
-}
 /**
  * Locate the existing PR review carrying our session marker.
  *

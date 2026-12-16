@@ -156,13 +156,12 @@ export interface PostReviewResult {
    */
   inline_comments_dropped: boolean;
   /**
-   * Inline comment locations lost when GitHub rejected the review with HTTP
-   * 422 on creation and it was re-posted body-only (#795, #804). When the
-   * 422 payload names specific path + line entries, only those are listed;
-   * GitHub usually rejects the whole batch with a generic message, so this
-   * normally lists every attempted location. Empty when no 422 occurred,
-   * when no inline comment was attempted, on path-filter drops, or on the
-   * update path.
+   * Every attempted inline comment location lost when GitHub rejected the
+   * review with HTTP 422 on creation and it was re-posted body-only (#795,
+   * #809). GitHub rejects the whole review and its 422 payload does not name
+   * the offending comment, so all attempted threads were lost. Empty when no
+   * 422 occurred, when no inline comment was attempted, on path-filter drops,
+   * or on the update path.
    */
   inline_comments_rejected: Array<{ path: string; line: number }>;
 }
@@ -497,12 +496,11 @@ export async function postReview(opts: PostReviewOpts): Promise<PostReviewResult
     // or out-of-range line). The body carries the summary and every finding,
     // so fall back to it comment-less instead of publishing nothing (#713);
     // the result flag tells the caller the inline threads were lost (#722),
-    // and the list reports the locations the 422 payload names, or the whole
-    // attempted batch when it names none (#795, #804).
+    // and the list reports the whole attempted batch that was lost (#795, #809).
     const status = (err as { status?: number } | null)?.status;
     if (status !== 422 || inlineComments.length === 0) throw err;
     inlineCommentsDropped = true;
-    inlineCommentsRejected = rejectedInlineCommentLocations(err, inlineComments);
+    inlineCommentsRejected = inlineComments.map(({ path, line }) => ({ path, line }));
     created = await octokit.rest.pulls.createReview(reviewParams);
   }
 
@@ -518,34 +516,6 @@ export async function postReview(opts: PostReviewOpts): Promise<PostReviewResult
 // ---------------------------------------------------------------------------
 // Internal helpers (exported for tests; not part of the public API surface)
 // ---------------------------------------------------------------------------
-
-/**
- * Which attempted inline locations to report after a 422. GitHub's review
- * endpoint normally returns a generic error list without per-comment
- * locations, so the fallback is every attempted location (#804).
- */
-function rejectedInlineCommentLocations(
-  err: unknown,
-  inlineComments: ReadonlyArray<ReviewInlineComment>,
-): Array<{ path: string; line: number }> {
-  const all = inlineComments.map(({ path, line }) => ({ path, line }));
-  const data = (err as { response?: { data?: unknown } } | null)?.response?.data as
-    | { errors?: unknown }
-    | undefined;
-  if (!Array.isArray(data?.errors)) return all;
-
-  const named: Array<{ path: string; line: number }> = [];
-  for (const entry of data.errors) {
-    if (!entry || typeof entry !== 'object') continue;
-    const { path, line } = entry as { path?: unknown; line?: unknown };
-    if (typeof path !== 'string' || typeof line !== 'number') continue;
-    const match = all.find((c) => c.path === path && c.line === line);
-    if (match && !named.some((c) => c.path === match.path && c.line === match.line)) {
-      named.push(match);
-    }
-  }
-  return named.length > 0 ? named : all;
-}
 
 /**
  * Locate the existing PR review carrying our session marker.
