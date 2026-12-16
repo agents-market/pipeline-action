@@ -3398,7 +3398,14 @@ async function postReview(opts) {
         : findings.filter((f) => (0, output_formatter_js_1.severityRank)(f.severity) >= (0, output_formatter_js_1.severityRank)(severity_threshold));
     // One hallucinated or absolute path makes GitHub reject the entire review
     // with 422 and drop every inline thread; the body still lists all findings (#784).
-    const inlineComments = buildInlineComments(inlineFindings).filter((comment) => isRepoRelativePath(comment.path) && pathExists(comment.path));
+    const candidateComments = buildInlineComments(inlineFindings);
+    const inlineComments = [];
+    for (const comment of candidateComments) {
+        const path = normalizeRepoRelativePath(comment.path);
+        if (path === null || !pathExists(path))
+            continue;
+        inlineComments.push({ ...comment, path });
+    }
     const body = renderReviewBody({
         commitSha: commit_sha,
         findings,
@@ -3413,7 +3420,7 @@ async function postReview(opts) {
         body,
     };
     let created;
-    let inlineCommentsDropped = false;
+    let inlineCommentsDropped = inlineComments.length < candidateComments.length;
     try {
         created = await octokit.rest.pulls.createReview({
             ...reviewParams,
@@ -3516,12 +3523,15 @@ function parseEmbeddedFindings(body) {
         return [];
     }
 }
-function isRepoRelativePath(file) {
+function normalizeRepoRelativePath(file) {
     if (file.length === 0 || file.includes('\0') || file.includes('\\'))
-        return false;
+        return null;
     if (file.startsWith('/') || /^[A-Za-z]:/.test(file))
-        return false;
-    return file.split('/').every((segment) => segment.length > 0 && segment !== '.' && segment !== '..');
+        return null;
+    const segments = file.split('/').filter((segment) => segment.length > 0 && segment !== '.');
+    if (segments.length === 0 || segments.includes('..'))
+        return null;
+    return segments.join('/');
 }
 function defaultPathExists(file) {
     try {
