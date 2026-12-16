@@ -124,19 +124,17 @@ export function describeRunCost(
   }
   const primaryMicroUsdc = fallback.cost_primary_micro_usdc;
   const knownMicroUsdc = primaryMicroUsdc + fallback.cost_fallback_micro_usdc;
-  // The total can exceed the wrapper's sum when a fallback price was unknown
-  // and the runtime's own figure is the floor (#625). The gap is the
-  // fallback's spend, so the two outputs still add up to the total.
+  // The unpriced fallback calls are estimated in the wrapper's separate
+  // `cost_fallback_estimated_micro_usdc` accumulator; run.ts adds that
+  // accumulator to the total, so the gap here is that estimate (or a
+  // caller-supplied runtime floor). It belongs to the fallback bucket so the
+  // two outputs add up to the total (#625, #822, #829).
   const fallbackMicroUsdc =
     fallback.cost_fallback_micro_usdc + Math.max(0, totalMicroUsdc - knownMicroUsdc);
   return {
-    // If the fallback bucket is zero while the primary carries the spend,
-    // `provider_used=fallback` would contradict the split (#823); a zero-spend
-    // run still reports the last provider that served a call (#670).
-    providerUsed:
-      fallbackMicroUsdc === 0 && primaryMicroUsdc > 0
-        ? 'primary'
-        : (fallback.lastProviderUsed ?? 'primary'),
+    // provider_used names who served the last call, not how the cost split
+    // turned out (#670, #827); a cheap or unpriced fallback is still fallback.
+    providerUsed: fallback.lastProviderUsed ?? 'primary',
     primaryMicroUsdc,
     fallbackMicroUsdc,
   };
@@ -361,28 +359,26 @@ export async function run(args: {
   const fallback = mode.mode === 'server' || !(deps.provider instanceof FallbackProvider)
     ? null
     : deps.provider;
-  const fallbackActiveMicro = fallback
+  // Every call in a local run passes through the wrapper; it prices the
+  // primary and fallback calls and keeps unpriced fallback spend in its own
+  // estimate accumulator. Priced plus estimated is the wrapper's complete
+  // figure — no max() against the runtime's aggregate, which would compare
+  // estimates for the whole run (#822, #828, #829).
+  const wrapperPricedMicro = fallback
     ? fallback.cost_primary_micro_usdc + fallback.cost_fallback_micro_usdc
     : 0;
+  const wrapperEstimatedMicro = fallback?.cost_fallback_estimated_micro_usdc ?? 0;
   // fallbackCallCount covers a stage that named the fallback provider: the
-  // wrapper's own primary was never called, and an unknown price is zero —
-  // only the call count says the spend happened (#670).
+  // wrapper's own primary was never called (#670).
   const wrapperActive =
     fallback !== null &&
-    (fallback.callCount > 0 || fallback.fallbackCallCount > 0 || fallbackActiveMicro > 0);
-  // A fallback that was called but priced at zero is a price the resolver did
-  // not know, not a free call: keep the runtime's own figure rather than let
-  // the zero erase the spend (#625). A priced fallback is trusted even when
-  // it is cheaper than the runtime's primary-rate estimate.
-  const fallbackUnpriced =
-    fallback !== null &&
-    (fallback.fallbackUnpricedCalls > 0 ||
-      (fallback.fallbackCallCount > 0 && fallback.cost_fallback_micro_usdc === 0));
+    (fallback.callCount > 0 ||
+      fallback.fallbackCallCount > 0 ||
+      wrapperPricedMicro > 0 ||
+      wrapperEstimatedMicro > 0);
   const effectiveTotalMicroUsdc = !wrapperActive
     ? result.totalCostMicroUsdc
-    : fallbackUnpriced
-      ? Math.max(fallbackActiveMicro, result.totalCostMicroUsdc)
-      : fallbackActiveMicro;
+    : wrapperPricedMicro + wrapperEstimatedMicro;
   const {
     providerUsed,
     primaryMicroUsdc: costPrimaryMicroUsdc,
