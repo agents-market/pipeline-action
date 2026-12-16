@@ -328,8 +328,9 @@ Where `{commit_sha}` is a 40-character lowercase hex SHA. Changing the format re
 
 ### Inline comment handling
 
-- On **CREATE**: every finding with a `file + line` becomes an inline review comment (scoped to the review).
+- On **CREATE**: findings at or above `severity_threshold` with a `file + line` whose normalized path exists in the checkout become inline review comments (scoped to the review). Findings with other paths stay in the body and are not sent inline. If GitHub rejects the inline batch with HTTP 422, the review is re-posted body-only so the summary and every finding survive.
 - On **UPDATE**: the GitHub REST API does not allow replacing inline comments in bulk via `updateReview`. The new body carries the full diff so maintainers see the changes without scrolling inline threads. Inline comment editing via `updateReviewComment` is tracked as v0.3.4 follow-up work.
+- `postReview()` returns `inline_comments_dropped` (true when any candidate was filtered out, rejected with 422, or the review was updated in place) and `inline_comments_rejected` (the `{ path, line }` locations lost in a 422 fallback on creation; it lists only locations GitHub names in the error payload, otherwise the whole attempted batch, and covers only the 422 case — not path-filter drops or updates).
 
 ### Integration example
 
@@ -341,7 +342,12 @@ const { owner, repo } = context.repo;
 const prNumber = context.issue.number;
 const commitSha = context.payload.pull_request.head.sha;
 
-const { review_id, action } = await postReview({
+const {
+  review_id,
+  action,
+  inline_comments_dropped,
+  inline_comments_rejected,
+} = await postReview({
   octokit: github,
   owner, repo,
   pull_number: prNumber,
@@ -351,6 +357,14 @@ const { review_id, action } = await postReview({
   fail_on: 'critical',
 });
 core.info(`PR review ${action} (id=${review_id})`);
+if (inline_comments_dropped) {
+  core.warning(
+    'Inline review comments dropped' +
+      (inline_comments_rejected.length > 0
+        ? `: ${inline_comments_rejected.map((c) => `${c.path}:${c.line}`).join(', ')}`
+        : ''),
+  );
+}
 ```
 
 The `postReview()` function is also exported from `dist/index.js` after `pnpm build` — it's available to any consumer that wants to call the same helper directly.
@@ -454,8 +468,9 @@ Where `{commit_sha}` is a 40-character lowercase hex SHA. Changing the format re
 
 ### Inline comment handling
 
-- On **CREATE**: every finding with a `file + line` becomes an inline review comment (scoped to the review).
+- On **CREATE**: findings at or above `severity_threshold` with a `file + line` whose normalized path exists in the checkout become inline review comments (scoped to the review). Findings with other paths stay in the body and are not sent inline. If GitHub rejects the inline batch with HTTP 422, the review is re-posted body-only so the summary and every finding survive.
 - On **UPDATE**: the GitHub REST API does not allow replacing inline comments in bulk via `updateReview`. The new body carries the full diff so maintainers see the changes without scrolling inline threads. Inline comment editing via `updateReviewComment` is tracked as v0.3.4 follow-up work.
+- `postReview()` returns `inline_comments_dropped` (true when any candidate was filtered out, rejected with 422, or the review was updated in place) and `inline_comments_rejected` (the `{ path, line }` locations lost in a 422 fallback on creation; it lists only locations GitHub names in the error payload, otherwise the whole attempted batch, and covers only the 422 case — not path-filter drops or updates).
 
 ### Integration example
 
@@ -467,7 +482,12 @@ const { owner, repo } = context.repo;
 const prNumber = context.issue.number;
 const commitSha = context.payload.pull_request.head.sha;
 
-const { review_id, action } = await postReview({
+const {
+  review_id,
+  action,
+  inline_comments_dropped,
+  inline_comments_rejected,
+} = await postReview({
   octokit: github,
   owner, repo,
   pull_number: prNumber,
@@ -477,6 +497,14 @@ const { review_id, action } = await postReview({
   fail_on: 'critical',
 });
 core.info(`PR review ${action} (id=${review_id})`);
+if (inline_comments_dropped) {
+  core.warning(
+    'Inline review comments dropped' +
+      (inline_comments_rejected.length > 0
+        ? `: ${inline_comments_rejected.map((c) => `${c.path}:${c.line}`).join(', ')}`
+        : ''),
+  );
+}
 ```
 
 The `postReview()` function is also exported from `dist/index.js` after `pnpm build` — it's available to any consumer that wants to call the same helper directly.

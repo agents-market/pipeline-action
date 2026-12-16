@@ -762,7 +762,7 @@ function computeCostInUsdc(usageMicroUsdc) {
 /***/ }),
 
 /***/ 2:
-/***/ ((__unused_webpack_module, exports, __nccwpck_require__) => {
+/***/ ((__unused_webpack_module, exports) => {
 
 "use strict";
 
@@ -790,7 +790,6 @@ exports.decideExecutionMode = decideExecutionMode;
 exports.resolveExecutionMode = resolveExecutionMode;
 exports.checkShellConsent = checkShellConsent;
 exports.resolveServerSlug = resolveServerSlug;
-const inputs_js_1 = __nccwpck_require__(601);
 function decideExecutionMode(input) {
     const hasMarketplace = typeof input.marketplaceKey === 'string' && input.marketplaceKey.length > 0;
     const hasProvider = typeof input.providerKey === 'string' && input.providerKey.length > 0;
@@ -835,12 +834,14 @@ function decideExecutionMode(input) {
  * The one place the key-bearing inputs become an execution-mode decision.
  * The entrypoint, `run()` and `buildExecutorDeps()` all call this, so the
  * provider-key lookup cannot drift between who pays, who runs and which
- * provider is wired (#797).
+ * provider is wired (#797). `inputs.api_key` is already resolved by
+ * `readInputs(env)`; re-reading `process.env` here could disagree with the
+ * environment the inputs were parsed from (#802).
  */
 function resolveExecutionMode(inputs) {
     return decideExecutionMode({
         marketplaceKey: inputs.agent_key,
-        providerKey: (0, inputs_js_1.resolveApiKeyForProvider)(inputs.api_key, inputs.primary_provider),
+        providerKey: inputs.api_key,
         mock: inputs.mock,
     });
 }
@@ -3446,12 +3447,13 @@ async function postReview(opts) {
         // or out-of-range line). The body carries the summary and every finding,
         // so fall back to it comment-less instead of publishing nothing (#713);
         // the result flag tells the caller the inline threads were lost (#722),
-        // and the list names the locations GitHub rejected (#795).
+        // and the list reports the locations the 422 payload names, or the whole
+        // attempted batch when it names none (#795, #804).
         const status = err?.status;
         if (status !== 422 || inlineComments.length === 0)
             throw err;
         inlineCommentsDropped = true;
-        inlineCommentsRejected = inlineComments.map(({ path, line }) => ({ path, line }));
+        inlineCommentsRejected = rejectedInlineCommentLocations(err, inlineComments);
         created = await octokit.rest.pulls.createReview(reviewParams);
     }
     return {
@@ -3465,6 +3467,30 @@ async function postReview(opts) {
 // ---------------------------------------------------------------------------
 // Internal helpers (exported for tests; not part of the public API surface)
 // ---------------------------------------------------------------------------
+/**
+ * Which attempted inline locations to report after a 422. GitHub's review
+ * endpoint normally returns a generic error list without per-comment
+ * locations, so the fallback is every attempted location (#804).
+ */
+function rejectedInlineCommentLocations(err, inlineComments) {
+    const all = inlineComments.map(({ path, line }) => ({ path, line }));
+    const data = err?.response?.data;
+    if (!Array.isArray(data?.errors))
+        return all;
+    const named = [];
+    for (const entry of data.errors) {
+        if (!entry || typeof entry !== 'object')
+            continue;
+        const { path, line } = entry;
+        if (typeof path !== 'string' || typeof line !== 'number')
+            continue;
+        const match = all.find((c) => c.path === path && c.line === line);
+        if (match && !named.some((c) => c.path === match.path && c.line === match.line)) {
+            named.push(match);
+        }
+    }
+    return named.length > 0 ? named : all;
+}
 /**
  * Locate the existing PR review carrying our session marker.
  *
@@ -4694,7 +4720,7 @@ exports.ACTION_VERSION = package_json_1.default.version;
 
 /***/ }),
 
-/***/ 411:
+/***/ 407:
 /***/ ((module, __unused_webpack_exports, __nccwpck_require__) => {
 
 "use strict";
@@ -72145,7 +72171,7 @@ async function loadShippedAdapters() {
         Promise.resolve(/* import() */).then(__nccwpck_require__.t.bind(__nccwpck_require__, 455, 19)),
         Promise.resolve(/* import() */).then(__nccwpck_require__.t.bind(__nccwpck_require__, 136, 19)),
     ]);
-    const dir = fileURLToPath(new URL(/* asset import */ __nccwpck_require__(411), __nccwpck_require__.b));
+    const dir = fileURLToPath(new URL(/* asset import */ __nccwpck_require__(407), __nccwpck_require__.b));
     let entries;
     try {
         entries = await readdir(dir);
@@ -72187,7 +72213,7 @@ async function loadShippedSkill(name) {
         Promise.resolve(/* import() */).then(__nccwpck_require__.t.bind(__nccwpck_require__, 455, 19)),
         Promise.resolve(/* import() */).then(__nccwpck_require__.t.bind(__nccwpck_require__, 136, 19)),
     ]);
-    const dir = fileURLToPath(new URL(/* asset import */ __nccwpck_require__(411), __nccwpck_require__.b));
+    const dir = fileURLToPath(new URL(/* asset import */ __nccwpck_require__(407), __nccwpck_require__.b));
     try {
         return await readFile(`${dir}/${name}/SKILL.md`, 'utf8');
     }
