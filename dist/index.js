@@ -2590,7 +2590,7 @@ async function notify(opts) {
 /***/ }),
 
 /***/ 750:
-/***/ ((__unused_webpack_module, exports) => {
+/***/ ((__unused_webpack_module, exports, __nccwpck_require__) => {
 
 "use strict";
 
@@ -2629,6 +2629,7 @@ exports.normalizeFinding = normalizeFinding;
 exports.dedupeFindings = dedupeFindings;
 exports.filterBySeverity = filterBySeverity;
 exports.countFindings = countFindings;
+const pipeline_runtime_1 = __nccwpck_require__(62);
 /** Empty counts — handy for tests and the no-findings path. */
 exports.EMPTY_FINDINGS_COUNT = {
     critical: 0,
@@ -2877,18 +2878,13 @@ function normalizeFinding(raw, stageId) {
     if (file === '') {
         const location = stringOr(obj['location']);
         if (location !== null) {
-            // LLM findings often spell the line inside location ("path:42"); keeping
-            // it in the path sends SARIF and inline comments to a nonexistent file (#777).
-            const match = location.match(/^(.*):(\d+)$/);
-            const literalPath = match?.[1]?.trim();
-            if (match !== null && literalPath) {
-                file = literalPath;
-                const parsed = Number.parseInt(match[2] ?? '', 10);
-                if (Number.isFinite(parsed) && parsed > 0)
-                    locationLine = parsed;
-            }
-            else {
-                file = location;
+            // LLM findings often spell the line inside location ("path:42",
+            // "path:5-7 (note)"); keeping it in the path sends SARIF and inline
+            // comments to a nonexistent file (#777, #783).
+            const parsed = (0, pipeline_runtime_1.parseLocation)(location);
+            file = parsed.path;
+            if (parsed.start_line !== null && parsed.start_line > 0) {
+                locationLine = parsed.start_line;
             }
         }
     }
@@ -3162,6 +3158,8 @@ exports.findExistingReview = findExistingReview;
 exports.parseEmbeddedFindings = parseEmbeddedFindings;
 exports.buildInlineComments = buildInlineComments;
 exports.countBySeverity = countBySeverity;
+const node_fs_1 = __nccwpck_require__(24);
+const node_path_1 = __nccwpck_require__(760);
 const version_js_1 = __nccwpck_require__(918);
 const status_check_js_1 = __nccwpck_require__(39);
 const output_formatter_js_1 = __nccwpck_require__(750);
@@ -3333,7 +3331,7 @@ function findingKey(f) {
  *     Documented as a v0.3.4 follow-up if it ever bites.
  */
 async function postReview(opts) {
-    const { octokit, owner, repo, pull_number, commit_sha, findings, severity_threshold, fail_on, } = opts;
+    const { octokit, owner, repo, pull_number, commit_sha, findings, severity_threshold, fail_on, pathExists = defaultPathExists, } = opts;
     // 1. List existing reviews on the PR. First page only — covers >99% of
     //    realistic usage. Marker search runs over the returned array; on hit
     //    we short-circuit (no second API call).
@@ -3398,7 +3396,9 @@ async function postReview(opts) {
     const inlineFindings = severity_threshold === 'all' || !(0, output_formatter_js_1.isSeverity)(severity_threshold)
         ? [...findings]
         : findings.filter((f) => (0, output_formatter_js_1.severityRank)(f.severity) >= (0, output_formatter_js_1.severityRank)(severity_threshold));
-    const inlineComments = buildInlineComments(inlineFindings);
+    // One hallucinated or absolute path makes GitHub reject the entire review
+    // with 422 and drop every inline thread; the body still lists all findings (#784).
+    const inlineComments = buildInlineComments(inlineFindings).filter((comment) => isRepoRelativePath(comment.path) && pathExists(comment.path));
     const body = renderReviewBody({
         commitSha: commit_sha,
         findings,
@@ -3514,6 +3514,21 @@ function parseEmbeddedFindings(body) {
     }
     catch {
         return [];
+    }
+}
+function isRepoRelativePath(file) {
+    if (file.length === 0 || file.includes('\0') || file.includes('\\'))
+        return false;
+    if (file.startsWith('/') || /^[A-Za-z]:/.test(file))
+        return false;
+    return file.split('/').every((segment) => segment.length > 0 && segment !== '.' && segment !== '..');
+}
+function defaultPathExists(file) {
+    try {
+        return (0, node_fs_1.statSync)((0, node_path_1.resolve)(process.cwd(), file)).isFile();
+    }
+    catch {
+        return false;
     }
 }
 /** Build the inline-comment array for `createReview`. Filters to findings with locations. */
@@ -3745,22 +3760,26 @@ async function run(args) {
             if (unnamedCount > 0) {
                 (0, streaming_js_1.notice)(`⚠ ${unnamedCount} provenance stage(s) had no id; their entries were skipped`);
             }
-            const covered = new Set(namedStages.map((s) => s.id));
+            const stageById = new Map();
+            for (const stage of namedStages)
+                stageById.set(stage.id, stage);
+            const covered = new Set(stageById.keys());
             const uncoveredOutputIds = Object.keys(run.outputs).filter((id) => !covered.has(id));
             // A pinned marketplace version can differ from the local YAML; provenance
             // is the source of truth for what ran (#739). When an older server omits
             // it, the outputs map is the only record: count its keys and emit their
             // outputs, but no fabricated per-stage timings (#760, #766). Presence is
             // tracked separately from naming so unnamed entries are not called "omitted" (#773);
-            // outputs not covered by named provenance still count and emit (#779).
-            stageCount = namedStages.length + uncoveredOutputIds.length;
+            // outputs not covered by named provenance still count and emit (#779);
+            // duplicate provenance ids count and emit once (#785).
+            stageCount = covered.size + uncoveredOutputIds.length;
             if (run.stageTimings.length === 0) {
                 (0, streaming_js_1.notice)('⚠ marketplace response omitted stage provenance; per-stage timings are unavailable');
             }
             (0, streaming_js_1.notice)(`  run_id ${run.runId ?? '?'} · charged $${(run.totalCostMicroUsdc / 1e6).toFixed(6)}`);
             // The local path emits these from the stage hook. Server runs have no hook,
             // and a consumer reading `stage_<id>_output` would silently get nothing.
-            for (const stage of namedStages) {
+            for (const stage of stageById.values()) {
                 const key = stageOutputKey(stage.id);
                 (0, streaming_js_1.writeOutput)(`${key}_ms`, String(stage.ms));
                 if (run.outputs[stage.id] !== undefined) {
@@ -3773,7 +3792,7 @@ async function run(args) {
             }
             result = {
                 outputs: run.outputs,
-                stageTimings: namedStages.map(s => ({
+                stageTimings: [...stageById.values()].map(s => ({
                     id: s.id, ms: s.ms, costMicroUsdc: s.costMicroUsdc, model: s.model,
                 })),
                 totalCostMicroUsdc: run.totalCostMicroUsdc,

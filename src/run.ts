@@ -243,22 +243,25 @@ export async function run(args: {
       if (unnamedCount > 0) {
         notice(`⚠ ${unnamedCount} provenance stage(s) had no id; their entries were skipped`);
       }
-      const covered = new Set(namedStages.map((s) => s.id));
+      const stageById = new Map<string, (typeof namedStages)[number]>();
+      for (const stage of namedStages) stageById.set(stage.id, stage);
+      const covered = new Set(stageById.keys());
       const uncoveredOutputIds = Object.keys(run.outputs).filter((id) => !covered.has(id));
       // A pinned marketplace version can differ from the local YAML; provenance
       // is the source of truth for what ran (#739). When an older server omits
       // it, the outputs map is the only record: count its keys and emit their
       // outputs, but no fabricated per-stage timings (#760, #766). Presence is
       // tracked separately from naming so unnamed entries are not called "omitted" (#773);
-      // outputs not covered by named provenance still count and emit (#779).
-      stageCount = namedStages.length + uncoveredOutputIds.length;
+      // outputs not covered by named provenance still count and emit (#779);
+      // duplicate provenance ids count and emit once (#785).
+      stageCount = covered.size + uncoveredOutputIds.length;
       if (run.stageTimings.length === 0) {
         notice('⚠ marketplace response omitted stage provenance; per-stage timings are unavailable');
       }
       notice(`  run_id ${run.runId ?? '?'} · charged $${(run.totalCostMicroUsdc / 1e6).toFixed(6)}`);
       // The local path emits these from the stage hook. Server runs have no hook,
       // and a consumer reading `stage_<id>_output` would silently get nothing.
-      for (const stage of namedStages) {
+      for (const stage of stageById.values()) {
         const key = stageOutputKey(stage.id);
         writeOutput(`${key}_ms`, String(stage.ms));
         if (run.outputs[stage.id] !== undefined) {
@@ -271,7 +274,7 @@ export async function run(args: {
       }
       result = {
         outputs: run.outputs as Record<string, string>,
-        stageTimings: namedStages.map(s => ({
+        stageTimings: [...stageById.values()].map(s => ({
           id: s.id, ms: s.ms, costMicroUsdc: s.costMicroUsdc, model: s.model,
         })),
         totalCostMicroUsdc: run.totalCostMicroUsdc,
