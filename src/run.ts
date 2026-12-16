@@ -125,10 +125,10 @@ export function describeRunCost(
   const primaryMicroUsdc = fallback.cost_primary_micro_usdc;
   const knownMicroUsdc = primaryMicroUsdc + fallback.cost_fallback_micro_usdc;
   // The unpriced fallback calls are estimated in the wrapper's separate
-  // `cost_fallback_estimated_micro_usdc` accumulator; run.ts adds that
-  // accumulator to the total, so the gap here is that estimate (or a
-  // caller-supplied runtime floor). It belongs to the fallback bucket so the
-  // two outputs add up to the total (#625, #822, #829).
+  // `cost_fallback_estimated_micro_usdc` accumulator; `run.ts` sums priced and
+  // estimated spend, so with the wrapper active the total already equals that
+  // known figure. A caller that supplies a larger total has its gap land in
+  // the fallback bucket so the two outputs add up (#625, #822, #829).
   const fallbackMicroUsdc =
     fallback.cost_fallback_micro_usdc + Math.max(0, totalMicroUsdc - knownMicroUsdc);
   return {
@@ -374,22 +374,13 @@ export async function run(args: {
       fallback.fallbackCallCount > 0 ||
       wrapperPricedMicro > 0 ||
       wrapperEstimatedMicro > 0);
-  // If a fallback call's primary-rate estimate also resolved zero, the
-  // runtime aggregate is the only figure left for that spend. Floor the
-  // wrapper's complete figure (priced + estimated) at the runtime total so
-  // estimated calls are not double-counted and a cheap priced fallback keeps
-  // its own count unless an estimate is actually unresolved (#835, #840).
-  const estimateUnresolved =
-    fallback !== null && fallback.fallbackUnresolvedEstimateCalls > 0;
-  const runtimeUnpricedFloorMicro = estimateUnresolved
-    ? Math.max(
-        0,
-        result.totalCostMicroUsdc - wrapperPricedMicro - wrapperEstimatedMicro,
-      )
-    : 0;
+  // Wrapper totals are the whole figure. The runtime shares the same
+  // catalogue; for auto-retries it runs the same lookup, so when an estimate
+  // is zero the runtime aggregate is zero for that stage too (#846, #847).
+  // An unresolved call stays unpriceable and is reported in the notice.
   const effectiveTotalMicroUsdc = !wrapperActive
     ? result.totalCostMicroUsdc
-    : wrapperPricedMicro + wrapperEstimatedMicro + runtimeUnpricedFloorMicro;
+    : wrapperPricedMicro + wrapperEstimatedMicro;
   const {
     providerUsed,
     primaryMicroUsdc: costPrimaryMicroUsdc,
@@ -481,9 +472,12 @@ export async function run(args: {
         `(primary calls: ${fallback.callCount})${why}`,
     );
     if (fallback.fallbackUnpricedCalls > 0) {
+      const unresolved = fallback.fallbackUnresolvedEstimateCalls;
       notice(
-        `↻ provider fallback: ${fallback.fallbackUnpricedCalls} unpriced fallback call(s) ` +
-          '— cost estimated at the primary rate or from the runtime total',
+        `↻ provider fallback: ${fallback.fallbackUnpricedCalls} unpriced fallback call(s)` +
+          (unresolved > 0
+            ? ` — ${unresolved} without any price estimate`
+            : ' — cost estimated at the primary rate'),
       );
     }
   }
