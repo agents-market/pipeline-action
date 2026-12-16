@@ -338,21 +338,21 @@ export function normalizeFinding(raw: unknown, stageId: string): ReviewFinding |
     stringOr(obj['title']);
   if (message === null) return null;
 
-  let file = stringOr(obj['file']) ?? stringOr(obj['path']) ?? '';
+  const location = stringOr(obj['location']);
+  let locationFile = '';
   let locationLine: number | undefined;
-  if (file === '') {
-    const location = stringOr(obj['location']);
-    if (location !== null) {
-      // LLM findings often spell the line inside location ("path:42",
-      // "path:5-7 (note)"); keeping it in the path sends SARIF and inline
-      // comments to a nonexistent file (#777, #783).
-      const parsed = parseLocation(location);
-      file = parsed.path;
-      if (parsed.start_line !== null && parsed.start_line > 0) {
-        locationLine = parsed.start_line;
-      }
+  if (location !== null) {
+    // LLM findings often spell the line inside location ("path:42",
+    // "path:5-7 (note)"); it also arrives alongside `file`, where ignoring it
+    // dropped the line (#777, #783, #854).
+    const parsed = parseLocation(location);
+    locationFile = parsed.path;
+    if (parsed.start_line !== null && parsed.start_line > 0) {
+      locationLine = parsed.start_line;
     }
   }
+  const file =
+    stringOr(obj['file']) ?? stringOr(obj['path']) ?? locationFile;
 
   const lineRaw = obj['line'] ?? obj['line_number'] ?? obj['lineNumber'];
   let line: number | undefined;
