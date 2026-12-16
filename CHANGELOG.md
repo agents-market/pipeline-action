@@ -1,5 +1,12 @@
 # Changelog — `@agentsmarket/pipeline-action`
 
+## [0.6.39](https://github.com/agents-market/main/compare/pipeline-action-v0.6.38...pipeline-action-v0.6.39) (2026-12-16)
+
+
+### Bug Fixes
+
+* **pipeline-action:** share pricing catalogue and price unpriced fallbacks ([#824](https://github.com/agents-market/main/issues/824)) ([c670a39](https://github.com/agents-market/main/commit/c670a394d0f993e2028f855409b202d62bb59ccf))
+
 ## [0.6.38](https://github.com/agents-market/main/compare/pipeline-action-v0.6.37...pipeline-action-v0.6.38) (2026-12-16)
 
 
