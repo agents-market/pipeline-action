@@ -43,7 +43,9 @@
  *     fallback's actual model). For an automatic retry the wrapper's estimate
  *     uses the same shared catalogue, stage model and usage as the runtime,
  *     so it copies the runtime's stage price — and can be zero for the same
- *     reason (#846, #847). `run.ts` therefore sums the wrapper's accumulators
+ *     reason (#846, #847). A stage naming the fallback estimates at the
+ *     configured primary model, then at the stage's declared model if that
+ *     is unpriced (#855). `run.ts` therefore sums the wrapper's accumulators
  *     for the cost outputs instead of comparing them with the runtime
  *     aggregate, so the estimate is counted once and `cost_usdc ==
  *     total_cost_usdc` regardless of the fallback path.
@@ -445,11 +447,28 @@ export class FallbackProvider implements LLMProvider {
         // price (shared catalogue, stage model and usage), so it is a copy of
         // that figure, not extra spend: run.ts uses wrapper totals instead of
         // the runtime aggregate and never adds one on top of the other (#846).
+        // A stage that named the fallback provider has no primary model in
+        // opts; estimate at the configured primary rate first. If that model
+        // is unpriceable, try the stage's declared model — the id the runtime
+        // prices for the stage — so a billed stage does not read as $0 (#855).
         this.fallbackUnpricedCalls += 1;
-        const estimate = await this.pricing.resolveCostMicroUsdc(
-          this.primaryEstimateModel(opts, primaryError === undefined),
+        const stageNamedFallback = primaryError === undefined;
+        const estimateModel = this.primaryEstimateModel(opts, stageNamedFallback);
+        let estimate = await this.pricing.resolveCostMicroUsdc(
+          estimateModel,
           result.usage,
         );
+        const stageModel = typeof opts.model === 'string' && opts.model.length > 0
+          ? opts.model
+          : undefined;
+        if (
+          estimate === 0 &&
+          stageNamedFallback &&
+          stageModel !== undefined &&
+          stageModel !== estimateModel
+        ) {
+          estimate = await this.pricing.resolveCostMicroUsdc(stageModel, result.usage);
+        }
         if (estimate === 0) this.fallbackUnresolvedEstimateCalls += 1;
         this.cost_fallback_estimated_micro_usdc += estimate;
       } else {

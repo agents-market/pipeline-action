@@ -1386,7 +1386,9 @@ async function buildExecutorDeps(params) {
  *     fallback's actual model). For an automatic retry the wrapper's estimate
  *     uses the same shared catalogue, stage model and usage as the runtime,
  *     so it copies the runtime's stage price — and can be zero for the same
- *     reason (#846, #847). `run.ts` therefore sums the wrapper's accumulators
+ *     reason (#846, #847). A stage naming the fallback estimates at the
+ *     configured primary model, then at the stage's declared model if that
+ *     is unpriced (#855). `run.ts` therefore sums the wrapper's accumulators
  *     for the cost outputs instead of comparing them with the runtime
  *     aggregate, so the estimate is counted once and `cost_usdc ==
  *     total_cost_usdc` regardless of the fallback path.
@@ -1676,8 +1678,23 @@ class FallbackProvider {
                 // price (shared catalogue, stage model and usage), so it is a copy of
                 // that figure, not extra spend: run.ts uses wrapper totals instead of
                 // the runtime aggregate and never adds one on top of the other (#846).
+                // A stage that named the fallback provider has no primary model in
+                // opts; estimate at the configured primary rate first. If that model
+                // is unpriceable, try the stage's declared model — the id the runtime
+                // prices for the stage — so a billed stage does not read as $0 (#855).
                 this.fallbackUnpricedCalls += 1;
-                const estimate = await this.pricing.resolveCostMicroUsdc(this.primaryEstimateModel(opts, primaryError === undefined), result.usage);
+                const stageNamedFallback = primaryError === undefined;
+                const estimateModel = this.primaryEstimateModel(opts, stageNamedFallback);
+                let estimate = await this.pricing.resolveCostMicroUsdc(estimateModel, result.usage);
+                const stageModel = typeof opts.model === 'string' && opts.model.length > 0
+                    ? opts.model
+                    : undefined;
+                if (estimate === 0 &&
+                    stageNamedFallback &&
+                    stageModel !== undefined &&
+                    stageModel !== estimateModel) {
+                    estimate = await this.pricing.resolveCostMicroUsdc(stageModel, result.usage);
+                }
                 if (estimate === 0)
                     this.fallbackUnresolvedEstimateCalls += 1;
                 this.cost_fallback_estimated_micro_usdc += estimate;
@@ -1998,7 +2015,12 @@ function buildLocations(finding) {
         return [];
     const loc = {
         physicalLocation: {
-            artifactLocation: { uri: finding.file },
+            // SARIF expects a URI reference; encode each path segment so spaces,
+            // '#', '?', '%' and non-ASCII paths stay valid and anchor to the real
+            // file (#853).
+            artifactLocation: {
+                uri: finding.file.split('/').map(encodeURIComponent).join('/'),
+            },
         },
     };
     if (finding.line !== undefined && finding.line > 0) {
@@ -2011,6 +2033,9 @@ function buildProperties(finding) {
         severity: finding.severity,
         confidence: finding.confidence,
     };
+    if (finding.file.length > 0) {
+        props.file = finding.file;
+    }
     if (finding.recommendation !== undefined && finding.recommendation.length > 0) {
         props.recommendation = finding.recommendation;
     }
@@ -2972,21 +2997,20 @@ function normalizeFinding(raw, stageId) {
         stringOr(obj['title']);
     if (message === null)
         return null;
-    let file = stringOr(obj['file']) ?? stringOr(obj['path']) ?? '';
+    const location = stringOr(obj['location']);
+    let locationFile = '';
     let locationLine;
-    if (file === '') {
-        const location = stringOr(obj['location']);
-        if (location !== null) {
-            // LLM findings often spell the line inside location ("path:42",
-            // "path:5-7 (note)"); keeping it in the path sends SARIF and inline
-            // comments to a nonexistent file (#777, #783).
-            const parsed = (0, pipeline_runtime_1.parseLocation)(location);
-            file = parsed.path;
-            if (parsed.start_line !== null && parsed.start_line > 0) {
-                locationLine = parsed.start_line;
-            }
+    if (location !== null) {
+        // LLM findings often spell the line inside location ("path:42",
+        // "path:5-7 (note)"); it also arrives alongside `file`, where ignoring it
+        // dropped the line (#777, #783, #854).
+        const parsed = (0, pipeline_runtime_1.parseLocation)(location);
+        locationFile = parsed.path;
+        if (parsed.start_line !== null && parsed.start_line > 0) {
+            locationLine = parsed.start_line;
         }
     }
+    const file = stringOr(obj['file']) ?? stringOr(obj['path']) ?? locationFile;
     const lineRaw = obj['line'] ?? obj['line_number'] ?? obj['lineNumber'];
     let line;
     if (typeof lineRaw === 'number' && Number.isFinite(lineRaw) && lineRaw > 0) {
@@ -4029,9 +4053,11 @@ async function run(args) {
             wrapperPricedMicro > 0 ||
             wrapperEstimatedMicro > 0);
     // Wrapper totals are the whole figure. The runtime shares the same
-    // catalogue; for auto-retries it runs the same lookup, so when an estimate
-    // is zero the runtime aggregate is zero for that stage too (#846, #847).
-    // An unresolved call stays unpriceable and is reported in the notice.
+    // catalogue; for auto-retries and stage-named fallbacks the estimate also
+    // tries the stage's own model (what the runtime prices), so when an
+    // estimate is zero the runtime aggregate is zero for that stage too
+    // (#846, #847, #855). An unresolved call stays unpriceable and is reported
+    // in the notice.
     const effectiveTotalMicroUsdc = !wrapperActive
         ? result.totalCostMicroUsdc
         : wrapperPricedMicro + wrapperEstimatedMicro;
@@ -4824,7 +4850,7 @@ exports.ACTION_VERSION = package_json_1.default.version;
 
 /***/ }),
 
-/***/ 86:
+/***/ 411:
 /***/ ((module, __unused_webpack_exports, __nccwpck_require__) => {
 
 "use strict";
@@ -72275,7 +72301,7 @@ async function loadShippedAdapters() {
         Promise.resolve(/* import() */).then(__nccwpck_require__.t.bind(__nccwpck_require__, 455, 19)),
         Promise.resolve(/* import() */).then(__nccwpck_require__.t.bind(__nccwpck_require__, 136, 19)),
     ]);
-    const dir = fileURLToPath(new URL(/* asset import */ __nccwpck_require__(86), __nccwpck_require__.b));
+    const dir = fileURLToPath(new URL(/* asset import */ __nccwpck_require__(411), __nccwpck_require__.b));
     let entries;
     try {
         entries = await readdir(dir);
@@ -72317,7 +72343,7 @@ async function loadShippedSkill(name) {
         Promise.resolve(/* import() */).then(__nccwpck_require__.t.bind(__nccwpck_require__, 455, 19)),
         Promise.resolve(/* import() */).then(__nccwpck_require__.t.bind(__nccwpck_require__, 136, 19)),
     ]);
-    const dir = fileURLToPath(new URL(/* asset import */ __nccwpck_require__(86), __nccwpck_require__.b));
+    const dir = fileURLToPath(new URL(/* asset import */ __nccwpck_require__(411), __nccwpck_require__.b));
     try {
         return await readFile(`${dir}/${name}/SKILL.md`, 'utf8');
     }
