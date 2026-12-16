@@ -127,10 +127,18 @@ export function describeRunCost(
   // The total can exceed the wrapper's sum when a fallback price was unknown
   // and the runtime's own figure is the floor (#625). The gap is the
   // fallback's spend, so the two outputs still add up to the total.
+  const fallbackMicroUsdc =
+    fallback.cost_fallback_micro_usdc + Math.max(0, totalMicroUsdc - knownMicroUsdc);
   return {
-    providerUsed: fallback.lastProviderUsed ?? 'primary',
+    // If the fallback bucket is zero while the primary carries the spend,
+    // `provider_used=fallback` would contradict the split (#823); a zero-spend
+    // run still reports the last provider that served a call (#670).
+    providerUsed:
+      fallbackMicroUsdc === 0 && primaryMicroUsdc > 0
+        ? 'primary'
+        : (fallback.lastProviderUsed ?? 'primary'),
     primaryMicroUsdc,
-    fallbackMicroUsdc: fallback.cost_fallback_micro_usdc + Math.max(0, totalMicroUsdc - knownMicroUsdc),
+    fallbackMicroUsdc,
   };
 }
 
@@ -368,8 +376,8 @@ export async function run(args: {
   // it is cheaper than the runtime's primary-rate estimate.
   const fallbackUnpriced =
     fallback !== null &&
-    fallback.fallbackCallCount > 0 &&
-    fallback.cost_fallback_micro_usdc === 0;
+    (fallback.fallbackUnpricedCalls > 0 ||
+      (fallback.fallbackCallCount > 0 && fallback.cost_fallback_micro_usdc === 0));
   const effectiveTotalMicroUsdc = !wrapperActive
     ? result.totalCostMicroUsdc
     : fallbackUnpriced

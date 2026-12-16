@@ -1257,8 +1257,9 @@ async function buildExecutorDeps(params) {
                 fallbackOnError: params.inputs.fallback_on_error,
                 pricing: asMicroPricer(runtimePricing, primaryProviderName),
                 // The fallback's tokens are billed by the fallback's provider, so its
-                // calls get a resolver built for that provider's key (#625).
-                fallbackPricing: asMicroPricer(buildRuntimePricing(fallbackName, fallbackKey), fallbackName),
+                // calls get that provider's model-id mapping. Both roles share the
+                // single resolver above so the price catalogues are fetched once (#821).
+                fallbackPricing: asMicroPricer(runtimePricing, fallbackName),
                 // The validated model is what an automatic retry sends; the stage's
                 // model is the primary's and can 404 on a gateway that claims every
                 // id (#661, #669). A stage naming the fallback keeps its own model.
@@ -1509,6 +1510,8 @@ class FallbackProvider {
     cost_fallback_micro_usdc = 0;
     callCount = 0;
     fallbackCallCount = 0;
+    /** Fallback calls whose own price list resolved zero (#822). */
+    fallbackUnpricedCalls = 0;
     lastPrimaryError = undefined;
     _lastResult = undefined;
     _lastProviderUsed = undefined;
@@ -1633,7 +1636,15 @@ class FallbackProvider {
         const model = this.modelForFallback(opts, fallback, primaryError === undefined);
         try {
             const result = await fallback.generateText(prompt, { ...opts, model });
-            const micro = await this.fallbackPricing.resolveCostMicroUsdc(model, result.usage);
+            let micro = await this.fallbackPricing.resolveCostMicroUsdc(model, result.usage);
+            if (micro === 0) {
+                // The fallback model is missing from its price list (or the catalogue
+                // fetch failed). Estimate its tokens at the primary model's rate so
+                // the spend is not dropped; run.ts keeps the runtime figure as a
+                // floor while any fallback call was unpriced (#822).
+                this.fallbackUnpricedCalls += 1;
+                micro = await this.pricing.resolveCostMicroUsdc(this.primaryModel ?? this.modelForCost(opts), result.usage);
+            }
             this.cost_fallback_micro_usdc += micro;
             this._lastResult = result;
             this._lastProviderUsed = 'fallback';
@@ -3733,10 +3744,16 @@ function describeRunCost(fallback, totalMicroUsdc, mode = 'local') {
     // The total can exceed the wrapper's sum when a fallback price was unknown
     // and the runtime's own figure is the floor (#625). The gap is the
     // fallback's spend, so the two outputs still add up to the total.
+    const fallbackMicroUsdc = fallback.cost_fallback_micro_usdc + Math.max(0, totalMicroUsdc - knownMicroUsdc);
     return {
-        providerUsed: fallback.lastProviderUsed ?? 'primary',
+        // If the fallback bucket is zero while the primary carries the spend,
+        // `provider_used=fallback` would contradict the split (#823); a zero-spend
+        // run still reports the last provider that served a call (#670).
+        providerUsed: fallbackMicroUsdc === 0 && primaryMicroUsdc > 0
+            ? 'primary'
+            : (fallback.lastProviderUsed ?? 'primary'),
         primaryMicroUsdc,
-        fallbackMicroUsdc: fallback.cost_fallback_micro_usdc + Math.max(0, totalMicroUsdc - knownMicroUsdc),
+        fallbackMicroUsdc,
     };
 }
 async function run(args) {
@@ -3958,8 +3975,8 @@ async function run(args) {
     // the zero erase the spend (#625). A priced fallback is trusted even when
     // it is cheaper than the runtime's primary-rate estimate.
     const fallbackUnpriced = fallback !== null &&
-        fallback.fallbackCallCount > 0 &&
-        fallback.cost_fallback_micro_usdc === 0;
+        (fallback.fallbackUnpricedCalls > 0 ||
+            (fallback.fallbackCallCount > 0 && fallback.cost_fallback_micro_usdc === 0));
     const effectiveTotalMicroUsdc = !wrapperActive
         ? result.totalCostMicroUsdc
         : fallbackUnpriced
@@ -4747,7 +4764,7 @@ exports.ACTION_VERSION = package_json_1.default.version;
 
 /***/ }),
 
-/***/ 86:
+/***/ 411:
 /***/ ((module, __unused_webpack_exports, __nccwpck_require__) => {
 
 "use strict";
@@ -72198,7 +72215,7 @@ async function loadShippedAdapters() {
         Promise.resolve(/* import() */).then(__nccwpck_require__.t.bind(__nccwpck_require__, 455, 19)),
         Promise.resolve(/* import() */).then(__nccwpck_require__.t.bind(__nccwpck_require__, 136, 19)),
     ]);
-    const dir = fileURLToPath(new URL(/* asset import */ __nccwpck_require__(86), __nccwpck_require__.b));
+    const dir = fileURLToPath(new URL(/* asset import */ __nccwpck_require__(411), __nccwpck_require__.b));
     let entries;
     try {
         entries = await readdir(dir);
@@ -72240,7 +72257,7 @@ async function loadShippedSkill(name) {
         Promise.resolve(/* import() */).then(__nccwpck_require__.t.bind(__nccwpck_require__, 455, 19)),
         Promise.resolve(/* import() */).then(__nccwpck_require__.t.bind(__nccwpck_require__, 136, 19)),
     ]);
-    const dir = fileURLToPath(new URL(/* asset import */ __nccwpck_require__(86), __nccwpck_require__.b));
+    const dir = fileURLToPath(new URL(/* asset import */ __nccwpck_require__(411), __nccwpck_require__.b));
     try {
         return await readFile(`${dir}/${name}/SKILL.md`, 'utf8');
     }
