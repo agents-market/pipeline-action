@@ -18,7 +18,11 @@
  * same thing and would eventually disagree with the keys.
  */
 
-import type { ActionInputs } from './inputs.js';
+import {
+  PROVIDER_ENV_VARS,
+  type ActionInputs,
+  type ProviderName,
+} from './inputs.js';
 
 /** Which executor the action will use. */
 export type ExecutionMode = 'server' | 'local';
@@ -30,6 +34,10 @@ export interface ExecutionModeInput {
   providerKey: string | null | undefined;
   /** `--mock` — a dry run must never spend money, so it always runs locally. */
   mock?: boolean;
+  /** Selected primary provider, used only to name a key mismatch (#808, #810). */
+  provider?: ProviderName;
+  /** Provider env keys present where the inputs were read (#808, #810). */
+  configuredProviders?: ReadonlyArray<ProviderName>;
 }
 
 export type ExecutionModeDecision =
@@ -76,12 +84,39 @@ export function decideExecutionMode(input: ExecutionModeInput): ExecutionModeDec
 
   return {
     mode: null,
-    error:
+    error: noCredentialsError(input.provider, input.configuredProviders ?? []),
+  };
+}
+
+function noCredentialsError(
+  provider: ProviderName | undefined,
+  configuredProviders: ReadonlyArray<ProviderName>,
+): string {
+  const marketplace =
+    'or set AGENTSMARKET_PRIVATE_KEY to run on the marketplace (you pay the pipeline author and the marketplace).';
+  if (configuredProviders.length === 0) {
+    return (
       'No credentials for either execution path. Set AGENTSMARKET_PRIVATE_KEY to run on ' +
       'the marketplace (you pay the pipeline author and the marketplace), or set ' +
       'MINIMAX_API_KEY / OPENAI_API_KEY / ANTHROPIC_API_KEY / OPENROUTER_API_KEY / OPENCODE_API_KEY to run ' +
-      'locally (you pay the model tokens yourself).',
-  };
+      'locally (you pay the model tokens yourself).'
+    );
+  }
+  const envVars = configuredProviders.map((name) => PROVIDER_ENV_VARS[name]);
+  if (provider !== undefined && !configuredProviders.includes(provider)) {
+    const single = envVars.length === 1;
+    return (
+      `No credentials for either execution path. ${envVars.join(' / ')} ` +
+      `${single ? 'is' : 'are'} set, but provider is '${provider}', which needs ` +
+      `${PROVIDER_ENV_VARS[provider]}. Set provider: ${configuredProviders.join(' or ')} ` +
+      `(or add ${PROVIDER_ENV_VARS[provider]}), ${marketplace}`
+    );
+  }
+  return (
+    `No credentials for either execution path. Provider API key env vars are set ` +
+    `(${envVars.join(' / ')}), but none reached provider '${provider ?? 'the selected provider'}'. ` +
+    `Set the 'api_key' action input or ${provider ? PROVIDER_ENV_VARS[provider] : 'the provider env var'}, ${marketplace}`
+  );
 }
 
 /**
@@ -93,12 +128,17 @@ export function decideExecutionMode(input: ExecutionModeInput): ExecutionModeDec
  * environment the inputs were parsed from (#802).
  */
 export function resolveExecutionMode(
-  inputs: Pick<ActionInputs, 'agent_key' | 'api_key' | 'mock'>,
+  inputs: Pick<
+    ActionInputs,
+    'agent_key' | 'api_key' | 'mock' | 'primary_provider' | 'configured_provider_keys'
+  >,
 ): ExecutionModeDecision {
   return decideExecutionMode({
     marketplaceKey: inputs.agent_key,
     providerKey: inputs.api_key,
     mock: inputs.mock,
+    provider: inputs.primary_provider,
+    configuredProviders: inputs.configured_provider_keys,
   });
 }
 

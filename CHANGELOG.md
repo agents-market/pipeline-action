@@ -1,5 +1,12 @@
 # Changelog — `@agentsmarket/pipeline-action`
 
+## [0.6.37](https://github.com/agents-market/main/compare/pipeline-action-v0.6.36...pipeline-action-v0.6.37) (2026-12-16)
+
+
+### Bug Fixes
+
+* **pipeline-action:** name present provider keys in no-credentials error, always report full 422 batch ([#808](https://github.com/agents-market/main/issues/808), [#809](https://github.com/agents-market/main/issues/809), [#810](https://github.com/agents-market/main/issues/810)) ([#811](https://github.com/agents-market/main/issues/811)) ([ee7c134](https://github.com/agents-market/main/commit/ee7c134c542104c5c71f472406238b40c33ec3ef))
+
 ## [0.6.36](https://github.com/agents-market/main/compare/pipeline-action-v0.6.35...pipeline-action-v0.6.36) (2026-12-16)
 
 

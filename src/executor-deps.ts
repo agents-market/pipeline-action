@@ -62,6 +62,7 @@ import { randomUUID } from 'node:crypto';
 import type { ActionParams } from './action-params.js';
 import {
   PROVIDER_ENV_VARS,
+  configuredProviderKeys,
   resolveProviderKey,
   type ProviderName,
   type ContextMode,
@@ -149,14 +150,6 @@ const zeroPricing: PricingResolver = {
     return 0;
   },
 };
-
-function configuredProviderKeys(): ProviderName[] {
-  const names = Object.keys(PROVIDER_ENV_VARS) as ProviderName[];
-  return names.filter((name) => {
-    const value = process.env[PROVIDER_ENV_VARS[name]];
-    return value !== undefined && value.length > 0;
-  });
-}
 
 function missingKeyError(provider: ProviderName, model: string): Error {
   const envVar = PROVIDER_ENV_VARS[provider];
