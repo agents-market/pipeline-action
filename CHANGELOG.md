@@ -1,5 +1,12 @@
 # Changelog — `@agentsmarket/pipeline-action`
 
+## [0.6.38](https://github.com/agents-market/main/compare/pipeline-action-v0.6.37...pipeline-action-v0.6.38) (2026-12-16)
+
+
+### Bug Fixes
+
+* **pipeline-action:** truthful no-key fallback, keep named 422 locations as extra field, test both branches ([#814](https://github.com/agents-market/main/issues/814), [#815](https://github.com/agents-market/main/issues/815), [#816](https://github.com/agents-market/main/issues/816)) ([#818](https://github.com/agents-market/main/issues/818)) ([697ac3f](https://github.com/agents-market/main/commit/697ac3fe0f7cd4c6016bf4ce38295b4ce047bed2))
+
 ## [0.6.37](https://github.com/agents-market/main/compare/pipeline-action-v0.6.36...pipeline-action-v0.6.37) (2026-12-16)
 
 

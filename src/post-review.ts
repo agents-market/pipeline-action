@@ -158,12 +158,18 @@ export interface PostReviewResult {
   /**
    * Every attempted inline comment location lost when GitHub rejected the
    * review with HTTP 422 on creation and it was re-posted body-only (#795,
-   * #809). GitHub rejects the whole review and its 422 payload does not name
-   * the offending comment, so all attempted threads were lost. Empty when no
-   * 422 occurred, when no inline comment was attempted, on path-filter drops,
-   * or on the update path.
+   * #809). GitHub rejects the whole review, so all attempted threads were
+   * lost. Empty when no 422 occurred, when no inline comment was attempted,
+   * on path-filter drops, or on the update path.
    */
   inline_comments_rejected: Array<{ path: string; line: number }>;
+  /**
+   * The subset of `inline_comments_rejected` that GitHub's 422 error payload
+   * named by `path` and `line` (#815). Usually empty: GitHub often rejects
+   * the whole review with a generic validation error, so callers that need
+   * the complete lost batch read `inline_comments_rejected`.
+   */
+  inline_comments_rejected_named: Array<{ path: string; line: number }>;
 }
 
 // ---------------------------------------------------------------------------
@@ -434,6 +440,7 @@ export async function postReview(opts: PostReviewOpts): Promise<PostReviewResult
       // for this run and the old threads stay on the old commit (#727).
       inline_comments_dropped: true,
       inline_comments_rejected: [],
+      inline_comments_rejected_named: [],
     };
   }
 
@@ -485,6 +492,7 @@ export async function postReview(opts: PostReviewOpts): Promise<PostReviewResult
   let created: { data: { id: number } };
   let inlineCommentsDropped = inlineComments.length < candidateComments.length;
   let inlineCommentsRejected: Array<{ path: string; line: number }> = [];
+  let inlineCommentsRejectedNamed: Array<{ path: string; line: number }> = [];
   try {
     created = await octokit.rest.pulls.createReview({
       ...reviewParams,
@@ -496,11 +504,13 @@ export async function postReview(opts: PostReviewOpts): Promise<PostReviewResult
     // or out-of-range line). The body carries the summary and every finding,
     // so fall back to it comment-less instead of publishing nothing (#713);
     // the result flag tells the caller the inline threads were lost (#722),
-    // and the list reports the whole attempted batch that was lost (#795, #809).
+    // the list reports the whole attempted batch that was lost (#795, #809),
+    // and the named subset keeps any location the payload pointed at (#815).
     const status = (err as { status?: number } | null)?.status;
     if (status !== 422 || inlineComments.length === 0) throw err;
     inlineCommentsDropped = true;
     inlineCommentsRejected = inlineComments.map(({ path, line }) => ({ path, line }));
+    inlineCommentsRejectedNamed = namedRejectedInlineCommentLocations(err, inlineComments);
     created = await octokit.rest.pulls.createReview(reviewParams);
   }
 
@@ -510,7 +520,36 @@ export async function postReview(opts: PostReviewOpts): Promise<PostReviewResult
     marker_sha: commit_sha,
     inline_comments_dropped: inlineCommentsDropped,
     inline_comments_rejected: inlineCommentsRejected,
+    inline_comments_rejected_named: inlineCommentsRejectedNamed,
   };
+}
+
+/**
+ * The attempted inline locations a 422 error payload named by `path` and
+ * `line`, if any. GitHub usually returns `{resource, field, code, message}`
+ * with no location, so an empty result is normal and callers still get the
+ * complete lost batch from `inline_comments_rejected` (#815).
+ */
+function namedRejectedInlineCommentLocations(
+  err: unknown,
+  inlineComments: ReadonlyArray<ReviewInlineComment>,
+): Array<{ path: string; line: number }> {
+  const data = (err as { response?: { data?: unknown } } | null)?.response?.data as
+    | { errors?: unknown }
+    | undefined;
+  if (!Array.isArray(data?.errors)) return [];
+
+  const named: Array<{ path: string; line: number }> = [];
+  for (const entry of data.errors) {
+    if (!entry || typeof entry !== 'object') continue;
+    const { path, line } = entry as { path?: unknown; line?: unknown };
+    if (typeof path !== 'string' || typeof line !== 'number') continue;
+    const match = inlineComments.find((c) => c.path === path && c.line === line);
+    if (match && !named.some((c) => c.path === match.path && c.line === match.line)) {
+      named.push({ path: match.path, line: match.line });
+    }
+  }
+  return named;
 }
 
 // ---------------------------------------------------------------------------

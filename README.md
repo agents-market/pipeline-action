@@ -17,7 +17,7 @@ GitHub Action that runs an agentsmarket `pipeline.yaml` inside a step. Streams e
 Pin the full commit SHA of the release you tested:
 
 ```yaml
-- uses: agents-market/pipeline-action@484bd218b3cf0db112fd1fa4a7d8072800a37e49 # v0.6.37
+- uses: agents-market/pipeline-action@67faab70e7cadb5f6dab1ed9a69d7003dd8c6c25 # v0.6.37
 ```
 
 A SHA is the only ref that cannot change under you, and this repository has
@@ -44,7 +44,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: agents-market/pipeline-action@484bd218b3cf0db112fd1fa4a7d8072800a37e49 # v0.6.37
+      - uses: agents-market/pipeline-action@67faab70e7cadb5f6dab1ed9a69d7003dd8c6c25 # v0.6.37
         with:
           api_key: ${{ secrets.MINIMAX_API_KEY }}
           pipeline_yaml: |
@@ -92,7 +92,7 @@ keys already say, and it would eventually disagree with them.
 **Neither set → the action stops and tells you** which keys to pass.
 
 ```yaml
-- uses: agents-market/pipeline-action@484bd218b3cf0db112fd1fa4a7d8072800a37e49 # v0.6.37
+- uses: agents-market/pipeline-action@67faab70e7cadb5f6dab1ed9a69d7003dd8c6c25 # v0.6.37
   with:
     pipeline_file: .agentsmarket/pipelines/code-review@1.0.1/pipeline.yaml
     pipeline: code-review          # optional; defaults to the spec's `name:`
@@ -145,7 +145,7 @@ The API key resolves from the `api_key` input first, then from the provider-spec
 | `openrouter` | `OPENROUTER_API_KEY` | `openai/gpt-4o`, `anthropic/claude-3.5-sonnet`, … |
 
 ```yaml
-- uses: agents-market/pipeline-action@484bd218b3cf0db112fd1fa4a7d8072800a37e49 # v0.6.37
+- uses: agents-market/pipeline-action@67faab70e7cadb5f6dab1ed9a69d7003dd8c6c25 # v0.6.37
   with:
     provider: openai
     model: gpt-4-turbo
@@ -228,7 +228,7 @@ Webhooks are self-authenticated: Slack/Discord/Teams embed the signing token in 
 3. Wire it into the step:
 
 ```yaml
-- uses: agents-market/pipeline-action@484bd218b3cf0db112fd1fa4a7d8072800a37e49 # v0.6.37
+- uses: agents-market/pipeline-action@67faab70e7cadb5f6dab1ed9a69d7003dd8c6c25 # v0.6.37
   with:
     pipeline_file: .github/pipelines/ai-review.yaml
     webhook_url: ${{ secrets.SLACK_WEBHOOK_URL }}
@@ -254,7 +254,7 @@ PR: <https://github.com/acme/widget/pull/7|acme/widget#7>
 3. Wire it into the step:
 
 ```yaml
-- uses: agents-market/pipeline-action@484bd218b3cf0db112fd1fa4a7d8072800a37e49 # v0.6.37
+- uses: agents-market/pipeline-action@67faab70e7cadb5f6dab1ed9a69d7003dd8c6c25 # v0.6.37
   with:
     pipeline_file: .github/pipelines/ai-review.yaml
     webhook_url: ${{ secrets.DISCORD_WEBHOOK_URL }}
@@ -270,7 +270,7 @@ The channel receives a Discord embed with a red side bar (critical findings) and
 3. Wire it into the step:
 
 ```yaml
-- uses: agents-market/pipeline-action@484bd218b3cf0db112fd1fa4a7d8072800a37e49 # v0.6.37
+- uses: agents-market/pipeline-action@67faab70e7cadb5f6dab1ed9a69d7003dd8c6c25 # v0.6.37
   with:
     pipeline_file: .github/pipelines/ai-review.yaml
     webhook_url: ${{ secrets.TEAMS_WEBHOOK_URL }}
@@ -289,7 +289,7 @@ Use `webhook_status` in a downstream step if you want to branch on the outcome (
 
 ```yaml
 - id: notify
-  uses: agents-market/pipeline-action@484bd218b3cf0db112fd1fa4a7d8072800a37e49 # v0.6.37
+  uses: agents-market/pipeline-action@67faab70e7cadb5f6dab1ed9a69d7003dd8c6c25 # v0.6.37
   with:
     webhook_url: ${{ secrets.SLACK_WEBHOOK_URL }}
 
@@ -330,7 +330,7 @@ Where `{commit_sha}` is a 40-character lowercase hex SHA. Changing the format re
 
 - On **CREATE**: findings at or above `severity_threshold` with a `file + line` whose normalized path exists in the checkout become inline review comments (scoped to the review). Findings with other paths stay in the body and are not sent inline. If GitHub rejects the inline batch with HTTP 422, the review is re-posted body-only so the summary and every finding survive.
 - On **UPDATE**: the GitHub REST API does not allow replacing inline comments in bulk via `updateReview`. The new body carries the full diff so maintainers see the changes without scrolling inline threads. Inline comment editing via `updateReviewComment` is tracked as v0.3.4 follow-up work.
-- `postReview()` returns `inline_comments_dropped` (true when any candidate was filtered out, rejected with 422, or the review was updated in place) and `inline_comments_rejected` (every attempted `{ path, line }` location lost in a 422 fallback on creation — GitHub rejects the whole review and its 422 payload does not name the offending comment; covers only the 422 case, not path-filter drops or updates).
+- `postReview()` returns `inline_comments_dropped` (true when any candidate was filtered out, rejected with 422, or the review was updated in place), `inline_comments_rejected` (every attempted `{ path, line }` location lost in a 422 fallback on creation — GitHub rejects the whole review, so all attempted threads are gone even when the payload names one; covers only the 422 case, not path-filter drops or updates), and `inline_comments_rejected_named` (the subset of those locations the 422 payload named by `path` and `line`; usually empty because GitHub often returns a generic validation error).
 
 ### Integration example
 
@@ -347,6 +347,7 @@ const {
   action,
   inline_comments_dropped,
   inline_comments_rejected,
+  inline_comments_rejected_named,
 } = await postReview({
   octokit: github,
   owner, repo,
@@ -362,6 +363,9 @@ if (inline_comments_dropped) {
     'Inline review comments dropped' +
       (inline_comments_rejected.length > 0
         ? `: ${inline_comments_rejected.map((c) => `${c.path}:${c.line}`).join(', ')}`
+        : '') +
+      (inline_comments_rejected_named.length > 0
+        ? ` (GitHub named: ${inline_comments_rejected_named.map((c) => `${c.path}:${c.line}`).join(', ')})`
         : ''),
   );
 }
@@ -380,7 +384,7 @@ LLM providers occasionally have outages, rate-limit spikes, or capacity issues. 
 ### Example: primary MiniMax + fallback OpenAI
 
 ```yaml
-- uses: agents-market/pipeline-action@484bd218b3cf0db112fd1fa4a7d8072800a37e49 # v0.6.37
+- uses: agents-market/pipeline-action@67faab70e7cadb5f6dab1ed9a69d7003dd8c6c25 # v0.6.37
   with:
     provider: minimax                          # primary
     primary_model: MiniMax-M3
@@ -470,7 +474,7 @@ Where `{commit_sha}` is a 40-character lowercase hex SHA. Changing the format re
 
 - On **CREATE**: findings at or above `severity_threshold` with a `file + line` whose normalized path exists in the checkout become inline review comments (scoped to the review). Findings with other paths stay in the body and are not sent inline. If GitHub rejects the inline batch with HTTP 422, the review is re-posted body-only so the summary and every finding survive.
 - On **UPDATE**: the GitHub REST API does not allow replacing inline comments in bulk via `updateReview`. The new body carries the full diff so maintainers see the changes without scrolling inline threads. Inline comment editing via `updateReviewComment` is tracked as v0.3.4 follow-up work.
-- `postReview()` returns `inline_comments_dropped` (true when any candidate was filtered out, rejected with 422, or the review was updated in place) and `inline_comments_rejected` (every attempted `{ path, line }` location lost in a 422 fallback on creation — GitHub rejects the whole review and its 422 payload does not name the offending comment; covers only the 422 case, not path-filter drops or updates).
+- `postReview()` returns `inline_comments_dropped` (true when any candidate was filtered out, rejected with 422, or the review was updated in place), `inline_comments_rejected` (every attempted `{ path, line }` location lost in a 422 fallback on creation — GitHub rejects the whole review, so all attempted threads are gone even when the payload names one; covers only the 422 case, not path-filter drops or updates), and `inline_comments_rejected_named` (the subset of those locations the 422 payload named by `path` and `line`; usually empty because GitHub often returns a generic validation error).
 
 ### Integration example
 
@@ -487,6 +491,7 @@ const {
   action,
   inline_comments_dropped,
   inline_comments_rejected,
+  inline_comments_rejected_named,
 } = await postReview({
   octokit: github,
   owner, repo,
@@ -502,6 +507,9 @@ if (inline_comments_dropped) {
     'Inline review comments dropped' +
       (inline_comments_rejected.length > 0
         ? `: ${inline_comments_rejected.map((c) => `${c.path}:${c.line}`).join(', ')}`
+        : '') +
+      (inline_comments_rejected_named.length > 0
+        ? ` (GitHub named: ${inline_comments_rejected_named.map((c) => `${c.path}:${c.line}`).join(', ')})`
         : ''),
   );
 }
@@ -575,7 +583,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: agents-market/pipeline-action@484bd218b3cf0db112fd1fa4a7d8072800a37e49 # v0.6.37
+      - uses: agents-market/pipeline-action@67faab70e7cadb5f6dab1ed9a69d7003dd8c6c25 # v0.6.37
         id: review
         with:
           api_key: ${{ secrets.MINIMAX_API_KEY }}
@@ -607,7 +615,7 @@ Declares how much code context the LLM sees beyond the PR diff. Default `diff`.
 The runtime does not fetch that context yet, and the action no longer prices the declaration: `cost_usdc` reports the tokens the run actually spent. Earlier versions multiplied it 3x (`imports`), 10x (`related`) or 100x (`full`) for context nothing fetched — a 10 KB review reported $0.146 against $0.051 for the same tokens (audit #326).
 
 ```yaml
-- uses: agents-market/pipeline-action@484bd218b3cf0db112fd1fa4a7d8072800a37e49 # v0.6.37
+- uses: agents-market/pipeline-action@67faab70e7cadb5f6dab1ed9a69d7003dd8c6c25 # v0.6.37
   with:
     provider: openai
     model: gpt-4-turbo
