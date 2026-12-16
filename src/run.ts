@@ -375,11 +375,11 @@ export async function run(args: {
       wrapperPricedMicro > 0 ||
       wrapperEstimatedMicro > 0);
   // Wrapper totals are the whole figure. The runtime shares the same
-  // catalogue; for auto-retries and stage-named fallbacks the estimate also
-  // tries the stage's own model (what the runtime prices), so when an
-  // estimate is zero the runtime aggregate is zero for that stage too
-  // (#846, #847, #855). An unresolved call stays unpriceable and is reported
-  // in the notice.
+  // catalogue; automatic retries price the same stage lookup, so a zero
+  // estimate means the runtime aggregate is zero for that stage too. For a
+  // stage naming the fallback provider the estimate retries through the
+  // fallback provider's price view; if it is still zero the call stays
+  // unpriceable and is reported in the notice (#846, #847, #855, #859).
   const effectiveTotalMicroUsdc = !wrapperActive
     ? result.totalCostMicroUsdc
     : wrapperPricedMicro + wrapperEstimatedMicro;
@@ -475,11 +475,16 @@ export async function run(args: {
     );
     if (fallback.fallbackUnpricedCalls > 0) {
       const unresolved = fallback.fallbackUnresolvedEstimateCalls;
+      const quoted = `'${fallback.fallbackEstimateModels.join("', '")}'`;
+      const estimateNote =
+        unresolved > 0
+          ? ` — ${unresolved} without any price estimate`
+          : fallback.fallbackEstimateModels.length === 1
+            ? ` — cost estimated at the ${quoted} rate`
+            : ` — cost estimated at the ${quoted} rates`;
       notice(
         `↻ provider fallback: ${fallback.fallbackUnpricedCalls} unpriced fallback call(s)` +
-          (unresolved > 0
-            ? ` — ${unresolved} without any price estimate`
-            : ' — cost estimated at the primary rate'),
+          estimateNote,
       );
     }
   }

@@ -338,6 +338,7 @@ export function normalizeFinding(raw: unknown, stageId: string): ReviewFinding |
     stringOr(obj['title']);
   if (message === null) return null;
 
+  const explicitFile = stringOr(obj['file']) ?? stringOr(obj['path']);
   const location = stringOr(obj['location']);
   let locationFile = '';
   let locationLine: number | undefined;
@@ -351,14 +352,18 @@ export function normalizeFinding(raw: unknown, stageId: string): ReviewFinding |
       locationLine = parsed.start_line;
     }
   }
-  const file =
-    stringOr(obj['file']) ?? stringOr(obj['path']) ?? locationFile;
+  const file = explicitFile ?? locationFile;
+  // A differing file+location pair names different files; the location line
+  // belongs to the other file and must not anchor this one (#860).
+  const lineFromLocation =
+    locationLine !== undefined &&
+    (explicitFile === null || explicitFile === locationFile);
 
   const lineRaw = obj['line'] ?? obj['line_number'] ?? obj['lineNumber'];
   let line: number | undefined;
   if (typeof lineRaw === 'number' && Number.isFinite(lineRaw) && lineRaw > 0) {
     line = Math.trunc(lineRaw);
-  } else if (locationLine !== undefined) {
+  } else if (lineFromLocation) {
     line = locationLine;
   }
 

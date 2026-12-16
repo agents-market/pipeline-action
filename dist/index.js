@@ -1387,8 +1387,9 @@ async function buildExecutorDeps(params) {
  *     uses the same shared catalogue, stage model and usage as the runtime,
  *     so it copies the runtime's stage price — and can be zero for the same
  *     reason (#846, #847). A stage naming the fallback estimates at the
- *     configured primary model, then at the stage's declared model if that
- *     is unpriced (#855). `run.ts` therefore sums the wrapper's accumulators
+ *     configured primary model, then at the stage's declared model through
+ *     the fallback provider's own price view — the provider that billed the
+ *     call (#855, #859). `run.ts` therefore sums the wrapper's accumulators
  *     for the cost outputs instead of comparing them with the runtime
  *     aggregate, so the estimate is counted once and `cost_usdc ==
  *     total_cost_usdc` regardless of the fallback path.
@@ -1524,10 +1525,10 @@ class FallbackProvider {
     cost_fallback_micro_usdc = 0;
     /**
      * Estimated fallback spend whose own price list resolved zero, priced at
-     * the primary model's rate (#822, #829, #834). An automatic retry's
-     * estimate equals the runtime's own stage price (same catalogue lookup);
-     * it is a wrapper-total component, never added on top of the runtime
-     * aggregate (#846).
+     * the primary model's rate or the stage model's rate (#822, #829, #834,
+     * #855, #859). An automatic retry's estimate equals the runtime's own stage
+     * price (same catalogue lookup); it is a wrapper-total component, never
+     * added on top of the runtime aggregate (#846).
      */
     cost_fallback_estimated_micro_usdc = 0;
     callCount = 0;
@@ -1535,15 +1536,16 @@ class FallbackProvider {
     /**
      * Fallback calls whose own price list resolved zero (#822, #834); `run.ts`
      * reports the count in its notice. `fallbackUnresolvedEstimateCalls` is the
-     * subset whose primary-rate estimate also resolved zero.
+     * subset whose estimate also resolved zero.
      */
     fallbackUnpricedCalls = 0;
     /**
-     * Unpriced fallback calls whose primary-rate estimate also resolved zero
-     * (#835, #839, #840); `run.ts` reports them as unpriceable in its notice
-     * (#847).
+     * Unpriced fallback calls whose estimate also resolved zero (#835, #839,
+     * #840); `run.ts` reports them as unpriceable in its notice (#847).
      */
     fallbackUnresolvedEstimateCalls = 0;
+    /** Models whose rates produced fallback estimates (#861). */
+    fallbackEstimateModels = [];
     lastPrimaryError = undefined;
     _lastResult = undefined;
     _lastProviderUsed = undefined;
@@ -1680,23 +1682,28 @@ class FallbackProvider {
                 // the runtime aggregate and never adds one on top of the other (#846).
                 // A stage that named the fallback provider has no primary model in
                 // opts; estimate at the configured primary rate first. If that model
-                // is unpriceable, try the stage's declared model — the id the runtime
-                // prices for the stage — so a billed stage does not read as $0 (#855).
+                // is unpriceable, try the stage's declared model through the fallback
+                // provider's price view — the provider that actually billed the call
+                // — so a billed stage does not read as $0 (#855, #859).
                 this.fallbackUnpricedCalls += 1;
                 const stageNamedFallback = primaryError === undefined;
                 const estimateModel = this.primaryEstimateModel(opts, stageNamedFallback);
                 let estimate = await this.pricing.resolveCostMicroUsdc(estimateModel, result.usage);
+                let pricedAtModel = estimateModel;
                 const stageModel = typeof opts.model === 'string' && opts.model.length > 0
                     ? opts.model
                     : undefined;
-                if (estimate === 0 &&
-                    stageNamedFallback &&
-                    stageModel !== undefined &&
-                    stageModel !== estimateModel) {
-                    estimate = await this.pricing.resolveCostMicroUsdc(stageModel, result.usage);
+                if (estimate === 0 && stageNamedFallback && stageModel !== undefined) {
+                    estimate = await this.fallbackPricing.resolveCostMicroUsdc(stageModel, result.usage);
+                    if (estimate > 0)
+                        pricedAtModel = stageModel;
                 }
-                if (estimate === 0)
+                if (estimate === 0) {
                     this.fallbackUnresolvedEstimateCalls += 1;
+                }
+                else if (!this.fallbackEstimateModels.includes(pricedAtModel)) {
+                    this.fallbackEstimateModels.push(pricedAtModel);
+                }
                 this.cost_fallback_estimated_micro_usdc += estimate;
             }
             else {
@@ -2997,6 +3004,7 @@ function normalizeFinding(raw, stageId) {
         stringOr(obj['title']);
     if (message === null)
         return null;
+    const explicitFile = stringOr(obj['file']) ?? stringOr(obj['path']);
     const location = stringOr(obj['location']);
     let locationFile = '';
     let locationLine;
@@ -3010,13 +3018,17 @@ function normalizeFinding(raw, stageId) {
             locationLine = parsed.start_line;
         }
     }
-    const file = stringOr(obj['file']) ?? stringOr(obj['path']) ?? locationFile;
+    const file = explicitFile ?? locationFile;
+    // A differing file+location pair names different files; the location line
+    // belongs to the other file and must not anchor this one (#860).
+    const lineFromLocation = locationLine !== undefined &&
+        (explicitFile === null || explicitFile === locationFile);
     const lineRaw = obj['line'] ?? obj['line_number'] ?? obj['lineNumber'];
     let line;
     if (typeof lineRaw === 'number' && Number.isFinite(lineRaw) && lineRaw > 0) {
         line = Math.trunc(lineRaw);
     }
-    else if (locationLine !== undefined) {
+    else if (lineFromLocation) {
         line = locationLine;
     }
     const cweRaw = stringOr(obj['cwe']) ??
@@ -4053,11 +4065,11 @@ async function run(args) {
             wrapperPricedMicro > 0 ||
             wrapperEstimatedMicro > 0);
     // Wrapper totals are the whole figure. The runtime shares the same
-    // catalogue; for auto-retries and stage-named fallbacks the estimate also
-    // tries the stage's own model (what the runtime prices), so when an
-    // estimate is zero the runtime aggregate is zero for that stage too
-    // (#846, #847, #855). An unresolved call stays unpriceable and is reported
-    // in the notice.
+    // catalogue; automatic retries price the same stage lookup, so a zero
+    // estimate means the runtime aggregate is zero for that stage too. For a
+    // stage naming the fallback provider the estimate retries through the
+    // fallback provider's price view; if it is still zero the call stays
+    // unpriceable and is reported in the notice (#846, #847, #855, #859).
     const effectiveTotalMicroUsdc = !wrapperActive
         ? result.totalCostMicroUsdc
         : wrapperPricedMicro + wrapperEstimatedMicro;
@@ -4138,10 +4150,14 @@ async function run(args) {
             `(primary calls: ${fallback.callCount})${why}`);
         if (fallback.fallbackUnpricedCalls > 0) {
             const unresolved = fallback.fallbackUnresolvedEstimateCalls;
+            const quoted = `'${fallback.fallbackEstimateModels.join("', '")}'`;
+            const estimateNote = unresolved > 0
+                ? ` — ${unresolved} without any price estimate`
+                : fallback.fallbackEstimateModels.length === 1
+                    ? ` — cost estimated at the ${quoted} rate`
+                    : ` — cost estimated at the ${quoted} rates`;
             (0, streaming_js_1.notice)(`↻ provider fallback: ${fallback.fallbackUnpricedCalls} unpriced fallback call(s)` +
-                (unresolved > 0
-                    ? ` — ${unresolved} without any price estimate`
-                    : ' — cost estimated at the primary rate'));
+                estimateNote);
         }
     }
     // (The `context_mode` auto-suggestion that lived here is gone with the
@@ -4850,7 +4866,7 @@ exports.ACTION_VERSION = package_json_1.default.version;
 
 /***/ }),
 
-/***/ 407:
+/***/ 86:
 /***/ ((module, __unused_webpack_exports, __nccwpck_require__) => {
 
 "use strict";
@@ -72301,7 +72317,7 @@ async function loadShippedAdapters() {
         Promise.resolve(/* import() */).then(__nccwpck_require__.t.bind(__nccwpck_require__, 455, 19)),
         Promise.resolve(/* import() */).then(__nccwpck_require__.t.bind(__nccwpck_require__, 136, 19)),
     ]);
-    const dir = fileURLToPath(new URL(/* asset import */ __nccwpck_require__(407), __nccwpck_require__.b));
+    const dir = fileURLToPath(new URL(/* asset import */ __nccwpck_require__(86), __nccwpck_require__.b));
     let entries;
     try {
         entries = await readdir(dir);
@@ -72343,7 +72359,7 @@ async function loadShippedSkill(name) {
         Promise.resolve(/* import() */).then(__nccwpck_require__.t.bind(__nccwpck_require__, 455, 19)),
         Promise.resolve(/* import() */).then(__nccwpck_require__.t.bind(__nccwpck_require__, 136, 19)),
     ]);
-    const dir = fileURLToPath(new URL(/* asset import */ __nccwpck_require__(407), __nccwpck_require__.b));
+    const dir = fileURLToPath(new URL(/* asset import */ __nccwpck_require__(86), __nccwpck_require__.b));
     try {
         return await readFile(`${dir}/${name}/SKILL.md`, 'utf8');
     }
