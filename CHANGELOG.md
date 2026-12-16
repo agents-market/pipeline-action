@@ -1,5 +1,12 @@
 # Changelog — `@agentsmarket/pipeline-action`
 
+## [0.6.34](https://github.com/agents-market/main/compare/pipeline-action-v0.6.33...pipeline-action-v0.6.34) (2026-12-16)
+
+
+### Bug Fixes
+
+* **action:** normalize inline comment paths and report filter drops ([#792](https://github.com/agents-market/main/issues/792)) ([5c590dc](https://github.com/agents-market/main/commit/5c590dcb9fef565bbcf174026a75ef603d2c4263))
+
 ## [0.6.33](https://github.com/agents-market/main/compare/pipeline-action-v0.6.32...pipeline-action-v0.6.33) (2026-12-16)
 
 

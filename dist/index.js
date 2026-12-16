@@ -3398,7 +3398,14 @@ async function postReview(opts) {
         : findings.filter((f) => (0, output_formatter_js_1.severityRank)(f.severity) >= (0, output_formatter_js_1.severityRank)(severity_threshold));
     // One hallucinated or absolute path makes GitHub reject the entire review
     // with 422 and drop every inline thread; the body still lists all findings (#784).
-    const inlineComments = buildInlineComments(inlineFindings).filter((comment) => isRepoRelativePath(comment.path) && pathExists(comment.path));
+    const candidateComments = buildInlineComments(inlineFindings);
+    const inlineComments = [];
+    for (const comment of candidateComments) {
+        const path = normalizeRepoRelativePath(comment.path);
+        if (path === null || !pathExists(path))
+            continue;
+        inlineComments.push({ ...comment, path });
+    }
     const body = renderReviewBody({
         commitSha: commit_sha,
         findings,
@@ -3413,7 +3420,7 @@ async function postReview(opts) {
         body,
     };
     let created;
-    let inlineCommentsDropped = false;
+    let inlineCommentsDropped = inlineComments.length < candidateComments.length;
     try {
         created = await octokit.rest.pulls.createReview({
             ...reviewParams,
@@ -3516,12 +3523,15 @@ function parseEmbeddedFindings(body) {
         return [];
     }
 }
-function isRepoRelativePath(file) {
+function normalizeRepoRelativePath(file) {
     if (file.length === 0 || file.includes('\0') || file.includes('\\'))
-        return false;
+        return null;
     if (file.startsWith('/') || /^[A-Za-z]:/.test(file))
-        return false;
-    return file.split('/').every((segment) => segment.length > 0 && segment !== '.' && segment !== '..');
+        return null;
+    const segments = file.split('/').filter((segment) => segment.length > 0 && segment !== '.');
+    if (segments.length === 0 || segments.includes('..'))
+        return null;
+    return segments.join('/');
 }
 function defaultPathExists(file) {
     try {
@@ -4667,7 +4677,7 @@ exports.ACTION_VERSION = package_json_1.default.version;
 
 /***/ }),
 
-/***/ 407:
+/***/ 411:
 /***/ ((module, __unused_webpack_exports, __nccwpck_require__) => {
 
 "use strict";
@@ -72118,7 +72128,7 @@ async function loadShippedAdapters() {
         Promise.resolve(/* import() */).then(__nccwpck_require__.t.bind(__nccwpck_require__, 455, 19)),
         Promise.resolve(/* import() */).then(__nccwpck_require__.t.bind(__nccwpck_require__, 136, 19)),
     ]);
-    const dir = fileURLToPath(new URL(/* asset import */ __nccwpck_require__(407), __nccwpck_require__.b));
+    const dir = fileURLToPath(new URL(/* asset import */ __nccwpck_require__(411), __nccwpck_require__.b));
     let entries;
     try {
         entries = await readdir(dir);
@@ -72160,7 +72170,7 @@ async function loadShippedSkill(name) {
         Promise.resolve(/* import() */).then(__nccwpck_require__.t.bind(__nccwpck_require__, 455, 19)),
         Promise.resolve(/* import() */).then(__nccwpck_require__.t.bind(__nccwpck_require__, 136, 19)),
     ]);
-    const dir = fileURLToPath(new URL(/* asset import */ __nccwpck_require__(407), __nccwpck_require__.b));
+    const dir = fileURLToPath(new URL(/* asset import */ __nccwpck_require__(411), __nccwpck_require__.b));
     try {
         return await readFile(`${dir}/${name}/SKILL.md`, 'utf8');
     }
@@ -92267,7 +92277,7 @@ async function runPipeline(spec, inputs, opts) {
 /***/ ((module) => {
 
 "use strict";
-module.exports = /*#__PURE__*/JSON.parse('{"name":"@agentsmarket/pipeline-action","version":"0.6.33","description":"GitHub Action that runs an agentsmarket pipeline.yaml inside a step. Streams stage outputs as GH log groups, sets action outputs on success.","license":"MIT","main":"./dist/index.js","repository":{"type":"git","url":"git+https://github.com/agents-market/pipeline-action.git"},"homepage":"https://github.com/agents-market/pipeline-action#readme","files":["dist","src","action.yml","README.md","examples"],"scripts":{"build":"rm -rf dist && ncc build -t src/index.ts -o dist","build:check":"tsc --noEmit","test":"vitest run","lint":"tsc --noEmit","dev":"tsx src/run.ts","typecheck":"tsc --noEmit -p tsconfig.json"},"dependencies":{"@agentsmarket/pipeline-runtime":"workspace:^"},"devDependencies":{"@types/node":"^22.20.7","@vercel/ncc":"^0.45.0","tsx":"^4.23.15","typescript":"^5.6.0","vitest":"^4.1.12"},"engines":{"node":">=20"}}');
+module.exports = /*#__PURE__*/JSON.parse('{"name":"@agentsmarket/pipeline-action","version":"0.6.34","description":"GitHub Action that runs an agentsmarket pipeline.yaml inside a step. Streams stage outputs as GH log groups, sets action outputs on success.","license":"MIT","main":"./dist/index.js","repository":{"type":"git","url":"git+https://github.com/agents-market/pipeline-action.git"},"homepage":"https://github.com/agents-market/pipeline-action#readme","files":["dist","src","action.yml","README.md","examples"],"scripts":{"build":"rm -rf dist && ncc build -t src/index.ts -o dist","build:check":"tsc --noEmit","test":"vitest run","lint":"tsc --noEmit","dev":"tsx src/run.ts","typecheck":"tsc --noEmit -p tsconfig.json"},"dependencies":{"@agentsmarket/pipeline-runtime":"workspace:^"},"devDependencies":{"@types/node":"^22.20.7","@vercel/ncc":"^0.45.0","tsx":"^4.23.15","typescript":"^5.6.0","vitest":"^4.1.12"},"engines":{"node":">=20"}}');
 
 /***/ })
 

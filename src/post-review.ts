@@ -148,10 +148,11 @@ export interface PostReviewResult {
   /** SHA that ended up in the session marker (matches `commit_sha` on success). */
   marker_sha: string;
   /**
-   * True when no inline comments were posted with this review: either
-   * GitHub rejected them with 422 and the review was created with only its
-   * body, or the review was updated in place (updateReview accepts only a
-   * body) (#722, #727). The body still lists every finding.
+   * True when at least one inline comment the findings called for was not
+   * posted: the path filter dropped it (#784, #789), GitHub rejected them with
+   * 422 and the review was created body-only (#713, #722), or the review was
+   * updated in place (updateReview accepts only a body) (#727). The body still
+   * lists every finding.
    */
   inline_comments_dropped: boolean;
 }
@@ -450,9 +451,13 @@ export async function postReview(opts: PostReviewOpts): Promise<PostReviewResult
       : findings.filter((f) => severityRank(f.severity) >= severityRank(severity_threshold));
   // One hallucinated or absolute path makes GitHub reject the entire review
   // with 422 and drop every inline thread; the body still lists all findings (#784).
-  const inlineComments = buildInlineComments(inlineFindings).filter(
-    (comment) => isRepoRelativePath(comment.path) && pathExists(comment.path),
-  );
+  const candidateComments = buildInlineComments(inlineFindings);
+  const inlineComments: ReviewInlineComment[] = [];
+  for (const comment of candidateComments) {
+    const path = normalizeRepoRelativePath(comment.path);
+    if (path === null || !pathExists(path)) continue;
+    inlineComments.push({ ...comment, path });
+  }
   const body = renderReviewBody({
     commitSha: commit_sha,
     findings,
@@ -468,7 +473,7 @@ export async function postReview(opts: PostReviewOpts): Promise<PostReviewResult
     body,
   };
   let created: { data: { id: number } };
-  let inlineCommentsDropped = false;
+  let inlineCommentsDropped = inlineComments.length < candidateComments.length;
   try {
     created = await octokit.rest.pulls.createReview({
       ...reviewParams,
@@ -568,10 +573,12 @@ export function parseEmbeddedFindings(body: string | null | undefined): ReviewFi
   }
 }
 
-function isRepoRelativePath(file: string): boolean {
-  if (file.length === 0 || file.includes('\0') || file.includes('\\')) return false;
-  if (file.startsWith('/') || /^[A-Za-z]:/.test(file)) return false;
-  return file.split('/').every((segment) => segment.length > 0 && segment !== '.' && segment !== '..');
+function normalizeRepoRelativePath(file: string): string | null {
+  if (file.length === 0 || file.includes('\0') || file.includes('\\')) return null;
+  if (file.startsWith('/') || /^[A-Za-z]:/.test(file)) return null;
+  const segments = file.split('/').filter((segment) => segment.length > 0 && segment !== '.');
+  if (segments.length === 0 || segments.includes('..')) return null;
+  return segments.join('/');
 }
 
 function defaultPathExists(file: string): boolean {
