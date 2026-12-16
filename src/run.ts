@@ -375,9 +375,11 @@ export async function run(args: {
       wrapperPricedMicro > 0 ||
       wrapperEstimatedMicro > 0);
   // Wrapper totals are the whole figure. The runtime shares the same
-  // catalogue; for auto-retries it runs the same lookup, so when an estimate
-  // is zero the runtime aggregate is zero for that stage too (#846, #847).
-  // An unresolved call stays unpriceable and is reported in the notice.
+  // catalogue; for auto-retries and stage-named fallbacks the estimate also
+  // tries the stage's own model (what the runtime prices), so when an
+  // estimate is zero the runtime aggregate is zero for that stage too
+  // (#846, #847, #855). An unresolved call stays unpriceable and is reported
+  // in the notice.
   const effectiveTotalMicroUsdc = !wrapperActive
     ? result.totalCostMicroUsdc
     : wrapperPricedMicro + wrapperEstimatedMicro;

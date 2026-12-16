@@ -1,5 +1,12 @@
 # Changelog — `@agentsmarket/pipeline-action`
 
+## [0.6.44](https://github.com/agents-market/main/compare/pipeline-action-v0.6.43...pipeline-action-v0.6.44) (2026-12-16)
+
+
+### Bug Fixes
+
+* **pipeline-action:** encode SARIF URIs, keep location line, price named fallback stage ([#853](https://github.com/agents-market/main/issues/853), [#854](https://github.com/agents-market/main/issues/854), [#855](https://github.com/agents-market/main/issues/855)) ([#856](https://github.com/agents-market/main/issues/856)) ([7a4ba08](https://github.com/agents-market/main/commit/7a4ba08ee9c5887bdbb872667f42d7f9ad4d589d))
+
 ## [0.6.43](https://github.com/agents-market/main/compare/pipeline-action-v0.6.42...pipeline-action-v0.6.43) (2026-12-16)
 
 

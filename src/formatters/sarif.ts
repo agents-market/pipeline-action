@@ -126,12 +126,14 @@ export interface SarifResult {
   /** Stable hash for Code Scanning dedup across runs. */
   partialFingerprints?: Record<string, string>;
   /** Extension fields — surfaces severity + confidence + recommendation
-   *  so the Code Scanning alert carries the full review context. */
+   *  so the Code Scanning alert carries the full review context. The literal
+   *  file path (unencoded) is kept for consumers that need it (#853). */
   properties?: {
     severity: ReviewFinding['severity'];
     confidence: number;
     recommendation?: string;
     cwe?: string;
+    file?: string;
   };
 }
 
@@ -139,7 +141,7 @@ export interface SarifResult {
 export interface SarifLocation {
   physicalLocation: {
     artifactLocation: {
-      /** Repo-relative path. Empty string when unknown. */
+      /** Percent-encoded repo-relative URI reference. Empty when unknown. */
       uri: string;
     };
     /** Region inside the artifact (1-based line). */
@@ -360,7 +362,12 @@ function buildLocations(finding: ReviewFinding): SarifLocation[] {
   if (finding.file.length === 0) return [];
   const loc: SarifLocation = {
     physicalLocation: {
-      artifactLocation: { uri: finding.file },
+      // SARIF expects a URI reference; encode each path segment so spaces,
+      // '#', '?', '%' and non-ASCII paths stay valid and anchor to the real
+      // file (#853).
+      artifactLocation: {
+        uri: finding.file.split('/').map(encodeURIComponent).join('/'),
+      },
     },
   };
   if (finding.line !== undefined && finding.line > 0) {
@@ -376,6 +383,9 @@ function buildProperties(
     severity: finding.severity,
     confidence: finding.confidence,
   };
+  if (finding.file.length > 0) {
+    props.file = finding.file;
+  }
   if (finding.recommendation !== undefined && finding.recommendation.length > 0) {
     props.recommendation = finding.recommendation;
   }
