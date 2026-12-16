@@ -180,8 +180,8 @@ Each run appends a step-summary report (`$GITHUB_STEP_SUMMARY`) with pipeline na
 | `status` | (PR-review only) `'passed'` or `'failed'` — based on `computeStatus(findings, fail_on)`. Default fail-on = `critical`. |
 | `failed_count` | (PR-review only) integer — number of findings with severity at or above `fail_on`. |
 | `max_severity` | (PR-review only) highest severity seen (`'critical' \| 'high' \| 'medium' \| 'low'`) or empty string when no findings. |
-| `provider_used` | (v0.4.0+) `'primary' \| 'fallback'` — which provider actually served the last LLM call. Always `'primary'` when fallback is disabled (no API key configured for the fallback provider). |
-| `cost_primary_usdc` | (v0.4.0+) USDC attributable to primary-provider calls (sum across all stages). When fallback is disabled this equals `total_cost_usdc`. |
+| `provider_used` | (v0.4.0+) `'primary' \| 'fallback' \| 'marketplace'` — which provider actually served the last LLM call. `'marketplace'` in server mode (the marketplace ran and billed the pipeline; no local provider was called). Always `'primary'` on local runs when fallback is disabled (no API key configured for the fallback provider). |
+| `cost_primary_usdc` | (v0.4.0+) USDC attributable to primary-provider calls (sum across all stages), or the marketplace charge in server mode. When fallback is disabled or server mode this equals `total_cost_usdc`. |
 | `cost_fallback_usdc` | (v0.4.0+) USDC attributable to fallback-provider calls. Always `0.000000` when fallback never fired. |
 | `provider_primary_error` | (v0.4.0+) Message of the most recent primary-provider error that triggered a fallback attempt. Empty string when fallback never fired or fallback is disabled. |
 | `webhook_status` | (v0.3.4+) Outcome of the optional webhook notification: `sent` (2xx response), `skipped` (`webhook_url` empty — the default), or `failed` (non-2xx / timeout / network error). Non-fatal — pipeline exit code is unaffected. |

@@ -1,7 +1,7 @@
 #!/usr/bin/env node
-import { readInputs, resolveApiKeyForProvider, type ActionInputs } from './inputs.js';
+import { readInputs, type ActionInputs } from './inputs.js';
 import { resolvePipelineSource } from './pipeline-source.js';
-import { decideExecutionMode } from './execution-mode.js';
+import { resolveExecutionMode } from './execution-mode.js';
 import { buildExecutorDeps } from './executor-deps.js';
 import { run, ACTION_VERSION } from './run.js';
 import { error } from './streaming.js';
@@ -40,11 +40,7 @@ async function main(): Promise<void> {
     // credential the provider pick used to throw first and the catch below
     // reported a generic crash naming only provider keys, hiding the
     // marketplace route (#712).
-    const mode = decideExecutionMode({
-      marketplaceKey: inputs.agent_key,
-      providerKey: resolveApiKeyForProvider(inputs.api_key, inputs.primary_provider),
-      mock: inputs.mock,
-    });
+    const mode = resolveExecutionMode(inputs);
     if (mode.mode === null) {
       error(`✗ ${mode.error}`);
       process.exit(1);

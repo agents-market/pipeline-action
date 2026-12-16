@@ -119,9 +119,9 @@ outputs:
 
   # ---- v0.4.0 ADDITIVE: provider-fallback observability outputs ----
   provider_used:
-    description: "v0.4.0+ — Which provider served the last LLM call. `primary` when the primary succeeded, or when no call reached the fallback (fallback disabled — server and mock runs included). `fallback` when the fallback caught a retryable primary error."
+    description: "v0.4.0+ — Which executor/provider served the last LLM call: `primary` when the primary provider succeeded (or no call reached the fallback), `fallback` when the fallback caught a retryable primary error, or `marketplace` in server mode where the marketplace ran and billed the pipeline (no local provider was called)."
   cost_primary_usdc:
-    description: "v0.4.0+ — USDC attributable to primary-provider calls (sum across all stages). When fallback is disabled this equals `total_cost_usdc`; when fallback fired it reflects only the primary-attempted cost."
+    description: "v0.4.0+ — USDC attributable to primary-provider calls (sum across all stages), or the marketplace charge in server mode. When fallback is disabled or server mode this equals `total_cost_usdc`; when fallback fired it reflects only the primary-attempted cost."
   cost_fallback_usdc:
     description: "v0.4.0+ — USDC attributable to fallback-provider calls. Always `0.000000` when fallback never fired."
   provider_primary_error:

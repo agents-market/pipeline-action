@@ -18,6 +18,8 @@
  * same thing and would eventually disagree with the keys.
  */
 
+import { resolveApiKeyForProvider, type ActionInputs } from './inputs.js';
+
 /** Which executor the action will use. */
 export type ExecutionMode = 'server' | 'local';
 
@@ -80,6 +82,22 @@ export function decideExecutionMode(input: ExecutionModeInput): ExecutionModeDec
       'MINIMAX_API_KEY / OPENAI_API_KEY / ANTHROPIC_API_KEY / OPENROUTER_API_KEY / OPENCODE_API_KEY to run ' +
       'locally (you pay the model tokens yourself).',
   };
+}
+
+/**
+ * The one place the key-bearing inputs become an execution-mode decision.
+ * The entrypoint, `run()` and `buildExecutorDeps()` all call this, so the
+ * provider-key lookup cannot drift between who pays, who runs and which
+ * provider is wired (#797).
+ */
+export function resolveExecutionMode(
+  inputs: Pick<ActionInputs, 'agent_key' | 'api_key' | 'primary_provider' | 'mock'>,
+): ExecutionModeDecision {
+  return decideExecutionMode({
+    marketplaceKey: inputs.agent_key,
+    providerKey: resolveApiKeyForProvider(inputs.api_key, inputs.primary_provider),
+    mock: inputs.mock,
+  });
 }
 
 /**
