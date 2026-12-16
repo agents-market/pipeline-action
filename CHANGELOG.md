@@ -1,5 +1,12 @@
 # Changelog — `@agentsmarket/pipeline-action`
 
+## [0.6.35](https://github.com/agents-market/main/compare/pipeline-action-v0.6.34...pipeline-action-v0.6.35) (2026-12-16)
+
+
+### Bug Fixes
+
+* **action:** report rejected inline comments, label server runs marketplace, share execution mode ([#798](https://github.com/agents-market/main/issues/798)) ([c8330ff](https://github.com/agents-market/main/commit/c8330ff99a41ebb03826d7bd76ebe401ddf785bf))
+
 ## [0.6.34](https://github.com/agents-market/main/compare/pipeline-action-v0.6.33...pipeline-action-v0.6.34) (2026-12-16)
 
 

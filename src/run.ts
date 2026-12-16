@@ -46,7 +46,6 @@ import {
   writeActionSummary,
 } from './streaming.js';
 import type { ActionParams } from './action-params.js';
-import { resolveApiKeyForProvider } from './inputs.js';
 import {
   formatFindings,
   formatFindingsWithStats,
@@ -59,7 +58,12 @@ import {
   readFailOnFromEnv,
 } from './status-check.js';
 import { computeCostInUsdc } from './cost.js';
-import { decideExecutionMode, resolveServerSlug, checkShellConsent } from './execution-mode.js';
+import {
+  resolveExecutionMode,
+  resolveServerSlug,
+  checkShellConsent,
+  type ExecutionMode,
+} from './execution-mode.js';
 import { runOnMarketplace } from './server-run.js';
 import { Timings } from './timing.js';
 import { FallbackProvider } from './fallback.js';
@@ -106,7 +110,15 @@ interface RawPipelineSpec {
 export function describeRunCost(
   fallback: FallbackProvider | null,
   totalMicroUsdc: number,
+  mode: ExecutionMode = 'local',
 ): { providerUsed: string; primaryMicroUsdc: number; fallbackMicroUsdc: number } {
+  // Server mode has no local provider: the marketplace ran and charged the
+  // buyer, so labeling it `primary` attributed the spend to a model provider
+  // that never made a call (#796). The charge still lives in the primary
+  // bucket so `cost_primary_usdc + cost_fallback_usdc` stays the total.
+  if (mode === 'server') {
+    return { providerUsed: 'marketplace', primaryMicroUsdc: totalMicroUsdc, fallbackMicroUsdc: 0 };
+  }
   if (!fallback) {
     return { providerUsed: 'primary', primaryMicroUsdc: totalMicroUsdc, fallbackMicroUsdc: 0 };
   }
@@ -191,12 +203,7 @@ export async function run(args: {
   // which meant a workflow that installed a marketplace pipeline never called the
   // invoke route and the pipeline's author was paid nothing.
   const marketplaceKey = inputs.agent_key;
-  const providerKey = resolveApiKeyForProvider(inputs.api_key, inputs.primary_provider);
-  const mode = decideExecutionMode({
-    marketplaceKey,
-    providerKey,
-    mock: inputs.mock,
-  });
+  const mode = resolveExecutionMode(inputs);
 
   if (mode.mode === null) {
     timings.end('validate');
@@ -372,7 +379,7 @@ export async function run(args: {
     providerUsed,
     primaryMicroUsdc: costPrimaryMicroUsdc,
     fallbackMicroUsdc: costFallbackMicroUsdc,
-  } = describeRunCost(wrapperActive ? fallback : null, effectiveTotalMicroUsdc);
+  } = describeRunCost(wrapperActive ? fallback : null, effectiveTotalMicroUsdc, mode.mode);
   const primaryErrorMessage = fallback?.lastPrimaryError?.message ?? '';
 
   // The number is what the run spent — the runtime's own usage, no multiplier.
@@ -441,8 +448,8 @@ export async function run(args: {
   writeOutput('timing_json', timings.toJSONString());
 
   // v0.4.0 — provider-fallback observability. Always written so the consumer
-  // can read `provider_used='primary'` regardless of whether the fallback
-  // wrapper was active or skipped.
+  // can read `provider_used` ('primary' | 'fallback' | 'marketplace')
+  // regardless of whether the fallback wrapper was active or skipped.
   writeOutput('provider_used', providerUsed);
   writeOutput('cost_primary_usdc', (costPrimaryMicroUsdc / 1_000_000).toFixed(6));
   writeOutput('cost_fallback_usdc', (costFallbackMicroUsdc / 1_000_000).toFixed(6));
