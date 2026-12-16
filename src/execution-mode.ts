@@ -114,8 +114,8 @@ function noCredentialsError(
   }
   return (
     `No credentials for either execution path. Provider API key env vars are set ` +
-    `(${envVars.join(' / ')}), but none reached provider '${provider ?? 'the selected provider'}'. ` +
-    `Set the 'api_key' action input or ${provider ? PROVIDER_ENV_VARS[provider] : 'the provider env var'}, ${marketplace}`
+    `(${envVars.join(' / ')}), but no provider key was passed to decideExecutionMode. ` +
+    `Pass providerKey, ${marketplace}`
   );
 }
 
