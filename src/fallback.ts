@@ -165,10 +165,10 @@ export interface FallbackProviderOptions {
   fallbackOnError?: FallbackOnErrorMode;
   pricing: MicroUsdcPricer;
   /**
-   * The fallback provider's own price list. One resolver cannot price both
-   * roles: the primary's knows MiniMax, the fallback's knows OpenAI, and a
-   * single composite built from the primary priced every fallback call at
-   * zero (#625). Defaults to `pricing` so existing callers keep one pricer.
+   * The fallback provider's price view over the shared catalogue: the same
+   * composite as `pricing`, mapped with the fallback provider's model-id
+   * rules. Without it every fallback call priced at zero (#625, #821).
+   * Defaults to `pricing` so existing callers keep one pricer.
    */
   fallbackPricing?: MicroUsdcPricer;
   /**
@@ -238,6 +238,8 @@ export class FallbackProvider implements LLMProvider {
 
   callCount = 0;
   fallbackCallCount = 0;
+  /** Fallback calls whose own price list resolved zero (#822). */
+  fallbackUnpricedCalls = 0;
 
   lastPrimaryError: Error | undefined = undefined;
 
@@ -403,7 +405,18 @@ export class FallbackProvider implements LLMProvider {
     const model = this.modelForFallback(opts, fallback, primaryError === undefined);
     try {
       const result = await fallback.generateText(prompt, { ...opts, model });
-      const micro = await this.fallbackPricing.resolveCostMicroUsdc(model, result.usage);
+      let micro = await this.fallbackPricing.resolveCostMicroUsdc(model, result.usage);
+      if (micro === 0) {
+        // The fallback model is missing from its price list (or the catalogue
+        // fetch failed). Estimate its tokens at the primary model's rate so
+        // the spend is not dropped; run.ts keeps the runtime figure as a
+        // floor while any fallback call was unpriced (#822).
+        this.fallbackUnpricedCalls += 1;
+        micro = await this.pricing.resolveCostMicroUsdc(
+          this.primaryModel ?? this.modelForCost(opts),
+          result.usage,
+        );
+      }
       this.cost_fallback_micro_usdc += micro;
       this._lastResult = result;
       this._lastProviderUsed = 'fallback';

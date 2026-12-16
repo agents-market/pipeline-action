@@ -362,11 +362,9 @@ export async function buildExecutorDeps(params: ActionParams): Promise<StageExec
         fallbackOnError: params.inputs.fallback_on_error,
         pricing: asMicroPricer(runtimePricing, primaryProviderName),
         // The fallback's tokens are billed by the fallback's provider, so its
-        // calls get a resolver built for that provider's key (#625).
-        fallbackPricing: asMicroPricer(
-          buildRuntimePricing(fallbackName, fallbackKey),
-          fallbackName,
-        ),
+        // calls get that provider's model-id mapping. Both roles share the
+        // single resolver above so the price catalogues are fetched once (#821).
+        fallbackPricing: asMicroPricer(runtimePricing, fallbackName),
         // The validated model is what an automatic retry sends; the stage's
         // model is the primary's and can 404 on a gateway that claims every
         // id (#661, #669). A stage naming the fallback keeps its own model.
