@@ -374,17 +374,18 @@ export async function run(args: {
       fallback.fallbackCallCount > 0 ||
       wrapperPricedMicro > 0 ||
       wrapperEstimatedMicro > 0);
-  // If neither the fallback's own price nor the primary-rate estimate
-  // resolved, the runtime aggregate is the only figure left for that spend.
-  // Add only the gap above the wrapper's priced calls so a cheap priced
-  // fallback keeps its own count instead of dragging the run onto max()
-  // (#835).
+  // If a fallback call's primary-rate estimate also resolved zero, the
+  // runtime aggregate is the only figure left for that spend. Floor the
+  // wrapper's complete figure (priced + estimated) at the runtime total so
+  // estimated calls are not double-counted and a cheap priced fallback keeps
+  // its own count unless an estimate is actually unresolved (#835, #840).
   const estimateUnresolved =
-    fallback !== null &&
-    fallback.fallbackUnpricedCalls > 0 &&
-    wrapperEstimatedMicro === 0;
+    fallback !== null && fallback.fallbackUnresolvedEstimateCalls > 0;
   const runtimeUnpricedFloorMicro = estimateUnresolved
-    ? Math.max(0, result.totalCostMicroUsdc - wrapperPricedMicro)
+    ? Math.max(
+        0,
+        result.totalCostMicroUsdc - wrapperPricedMicro - wrapperEstimatedMicro,
+      )
     : 0;
   const effectiveTotalMicroUsdc = !wrapperActive
     ? result.totalCostMicroUsdc

@@ -1377,15 +1377,16 @@ async function buildExecutorDeps(params) {
  *     to `cost_primary_micro_usdc` or `cost_fallback_micro_usdc`. A fallback
  *     call whose own price list resolves zero increments
  *     `fallbackUnpricedCalls` and is estimated at the primary model's rate
- *     into the separate `cost_fallback_estimated_micro_usdc` accumulator, so
- *     `cost_fallback_micro_usdc` stays the real priced sum (#822, #829,
- *     #834). The runtime sees `deps.pricing` for its own `totalCostMicroUsdc`
- *     accounting, which may be inaccurate when fallback fires (it prices
- *     against the stage's declared model, not the fallback's actual model).
- *     `run.ts` therefore sums the wrapper's accumulators for the cost outputs
- *     (using the runtime aggregate only when the wrapper cannot estimate an
- *     unpriced fallback) so `cost_usdc == total_cost_usdc` regardless of the
- *     fallback path.
+ *     into the separate `cost_fallback_estimated_micro_usdc` accumulator
+ *     (incrementing `fallbackUnresolvedEstimateCalls` when that estimate is
+ *     also zero), so `cost_fallback_micro_usdc` stays the real priced sum
+ *     (#822, #829, #834, #839, #840). The runtime sees `deps.pricing` for its
+ *     own `totalCostMicroUsdc` accounting, which may be inaccurate when
+ *     fallback fires (it prices against the stage's declared model, not the
+ *     fallback's actual model). `run.ts` therefore sums the wrapper's
+ *     accumulators for the cost outputs (flooring at the runtime aggregate
+ *     only when an unpriced fallback estimate is unresolved) so
+ *     `cost_usdc == total_cost_usdc` regardless of the fallback path.
  *
  *   - When both providers fail, {@link BothProvidersFailedError} carries the
  *     primary error as `cause` and the fallback error as `fallbackCause` so
@@ -1525,9 +1526,16 @@ class FallbackProvider {
     fallbackCallCount = 0;
     /**
      * Fallback calls whose own price list resolved zero (#822, #834); `run.ts`
-     * reads it to detect an unresolved estimate and report the unpriced calls.
+     * reports the count in its notice. `fallbackUnresolvedEstimateCalls` is the
+     * subset whose primary-rate estimate also resolved zero.
      */
     fallbackUnpricedCalls = 0;
+    /**
+     * Unpriced fallback calls whose primary-rate estimate also resolved zero
+     * (#835, #839, #840); `run.ts` floors the wrapper total at the runtime
+     * aggregate while this is positive.
+     */
+    fallbackUnresolvedEstimateCalls = 0;
     lastPrimaryError = undefined;
     _lastResult = undefined;
     _lastProviderUsed = undefined;
@@ -1659,8 +1667,10 @@ class FallbackProvider {
                 // separate accumulator so the priced sum stays the real fallback cost
                 // and no whole-run max() compares two estimates (#822, #829).
                 this.fallbackUnpricedCalls += 1;
-                this.cost_fallback_estimated_micro_usdc +=
-                    await this.pricing.resolveCostMicroUsdc(this.primaryEstimateModel(opts, primaryError === undefined), result.usage);
+                const estimate = await this.pricing.resolveCostMicroUsdc(this.primaryEstimateModel(opts, primaryError === undefined), result.usage);
+                if (estimate === 0)
+                    this.fallbackUnresolvedEstimateCalls += 1;
+                this.cost_fallback_estimated_micro_usdc += estimate;
             }
             else {
                 this.cost_fallback_micro_usdc += micro;
@@ -4008,16 +4018,14 @@ async function run(args) {
             fallback.fallbackCallCount > 0 ||
             wrapperPricedMicro > 0 ||
             wrapperEstimatedMicro > 0);
-    // If neither the fallback's own price nor the primary-rate estimate
-    // resolved, the runtime aggregate is the only figure left for that spend.
-    // Add only the gap above the wrapper's priced calls so a cheap priced
-    // fallback keeps its own count instead of dragging the run onto max()
-    // (#835).
-    const estimateUnresolved = fallback !== null &&
-        fallback.fallbackUnpricedCalls > 0 &&
-        wrapperEstimatedMicro === 0;
+    // If a fallback call's primary-rate estimate also resolved zero, the
+    // runtime aggregate is the only figure left for that spend. Floor the
+    // wrapper's complete figure (priced + estimated) at the runtime total so
+    // estimated calls are not double-counted and a cheap priced fallback keeps
+    // its own count unless an estimate is actually unresolved (#835, #840).
+    const estimateUnresolved = fallback !== null && fallback.fallbackUnresolvedEstimateCalls > 0;
     const runtimeUnpricedFloorMicro = estimateUnresolved
-        ? Math.max(0, result.totalCostMicroUsdc - wrapperPricedMicro)
+        ? Math.max(0, result.totalCostMicroUsdc - wrapperPricedMicro - wrapperEstimatedMicro)
         : 0;
     const effectiveTotalMicroUsdc = !wrapperActive
         ? result.totalCostMicroUsdc
@@ -92408,7 +92416,7 @@ async function runPipeline(spec, inputs, opts) {
 /***/ ((module) => {
 
 "use strict";
-module.exports = /*#__PURE__*/JSON.parse('{"name":"@agentsmarket/pipeline-action","version":"0.6.41","description":"GitHub Action that runs an agentsmarket pipeline.yaml inside a step. Streams stage outputs as GH log groups, sets action outputs on success.","license":"MIT","main":"./dist/index.js","repository":{"type":"git","url":"git+https://github.com/agents-market/pipeline-action.git"},"homepage":"https://github.com/agents-market/pipeline-action#readme","files":["dist","src","action.yml","README.md","examples"],"scripts":{"build":"rm -rf dist && ncc build -t src/index.ts -o dist","build:check":"tsc --noEmit","test":"vitest run","lint":"tsc --noEmit","dev":"tsx src/run.ts","typecheck":"tsc --noEmit -p tsconfig.json"},"dependencies":{"@agentsmarket/pipeline-runtime":"workspace:^"},"devDependencies":{"@types/node":"^22.20.7","@vercel/ncc":"^0.45.0","tsx":"^4.23.15","typescript":"^5.6.0","vitest":"^4.1.12"},"engines":{"node":">=20"}}');
+module.exports = /*#__PURE__*/JSON.parse('{"name":"@agentsmarket/pipeline-action","version":"0.6.42","description":"GitHub Action that runs an agentsmarket pipeline.yaml inside a step. Streams stage outputs as GH log groups, sets action outputs on success.","license":"MIT","main":"./dist/index.js","repository":{"type":"git","url":"git+https://github.com/agents-market/pipeline-action.git"},"homepage":"https://github.com/agents-market/pipeline-action#readme","files":["dist","src","action.yml","README.md","examples"],"scripts":{"build":"rm -rf dist && ncc build -t src/index.ts -o dist","build:check":"tsc --noEmit","test":"vitest run","lint":"tsc --noEmit","dev":"tsx src/run.ts","typecheck":"tsc --noEmit -p tsconfig.json"},"dependencies":{"@agentsmarket/pipeline-runtime":"workspace:^"},"devDependencies":{"@types/node":"^22.20.7","@vercel/ncc":"^0.45.0","tsx":"^4.23.15","typescript":"^5.6.0","vitest":"^4.1.12"},"engines":{"node":">=20"}}');
 
 /***/ })
 
