@@ -1374,12 +1374,18 @@ async function buildExecutorDeps(params) {
  *
  *   - Cost is tracked per-call: each successful generate resolves the actual
  *     model + token usage via the supplied `MicroUsdcPricer` and accumulates
- *     to `cost_primary_micro_usdc` or `cost_fallback_micro_usdc`. The runtime
- *     sees `deps.pricing` for its own `totalCostMicroUsdc` accounting, which
- *     may be inaccurate when fallback fires (it prices against the stage's
- *     declared model, not the fallback's actual model). `run.ts` therefore
- *     uses the wrapper's per-provider totals for the cost outputs so
- *     `cost_usdc == total_cost_usdc` regardless of the fallback path.
+ *     to `cost_primary_micro_usdc` or `cost_fallback_micro_usdc`. A fallback
+ *     call whose own price list resolves zero increments
+ *     `fallbackUnpricedCalls` and is estimated at the primary model's rate
+ *     into the separate `cost_fallback_estimated_micro_usdc` accumulator, so
+ *     `cost_fallback_micro_usdc` stays the real priced sum (#822, #829,
+ *     #834). The runtime sees `deps.pricing` for its own `totalCostMicroUsdc`
+ *     accounting, which may be inaccurate when fallback fires (it prices
+ *     against the stage's declared model, not the fallback's actual model).
+ *     `run.ts` therefore sums the wrapper's accumulators for the cost outputs
+ *     (using the runtime aggregate only when the wrapper cannot estimate an
+ *     unpriced fallback) so `cost_usdc == total_cost_usdc` regardless of the
+ *     fallback path.
  *
  *   - When both providers fail, {@link BothProvidersFailedError} carries the
  *     primary error as `cause` and the fallback error as `fallbackCause` so
@@ -1506,16 +1512,21 @@ class FallbackProvider {
     fallbackPricing;
     fallbackModel;
     primaryModel;
+    /** Real primary spend priced through `pricing`. */
     cost_primary_micro_usdc = 0;
+    /** Real priced fallback spend; excludes the estimate accumulator (#834). */
     cost_fallback_micro_usdc = 0;
     /**
-     * Fallback spend whose own price list resolved zero, estimated at the
-     * primary model's rate (#822, #829).
+     * Estimated fallback spend whose own price list resolved zero, priced at
+     * the primary model's rate (#822, #829, #834).
      */
     cost_fallback_estimated_micro_usdc = 0;
     callCount = 0;
     fallbackCallCount = 0;
-    /** Fallback calls whose own price list resolved zero (#822). */
+    /**
+     * Fallback calls whose own price list resolved zero (#822, #834); `run.ts`
+     * reads it to detect an unresolved estimate and report the unpriced calls.
+     */
     fallbackUnpricedCalls = 0;
     lastPrimaryError = undefined;
     _lastResult = undefined;
@@ -3976,8 +3987,6 @@ async function run(args) {
     const totalMs = Date.now() - startedAt;
     // v0.4.0 — when fallback fires, the runtime prices against the stage's
     // declared model while actual tokens came from the fallback provider.
-    // Trust the wrapper's accumulators, except when the fallback's price is
-    // unknown (zero): then the runtime's own figure is the floor.
     // In server mode there is no local provider and no fallback: the marketplace
     // picked the model. Reading the local wrapper would report zeros.
     const fallback = mode.mode === 'server' || !(deps.provider instanceof fallback_js_1.FallbackProvider)
@@ -3999,9 +4008,20 @@ async function run(args) {
             fallback.fallbackCallCount > 0 ||
             wrapperPricedMicro > 0 ||
             wrapperEstimatedMicro > 0);
+    // If neither the fallback's own price nor the primary-rate estimate
+    // resolved, the runtime aggregate is the only figure left for that spend.
+    // Add only the gap above the wrapper's priced calls so a cheap priced
+    // fallback keeps its own count instead of dragging the run onto max()
+    // (#835).
+    const estimateUnresolved = fallback !== null &&
+        fallback.fallbackUnpricedCalls > 0 &&
+        wrapperEstimatedMicro === 0;
+    const runtimeUnpricedFloorMicro = estimateUnresolved
+        ? Math.max(0, result.totalCostMicroUsdc - wrapperPricedMicro)
+        : 0;
     const effectiveTotalMicroUsdc = !wrapperActive
         ? result.totalCostMicroUsdc
-        : wrapperPricedMicro + wrapperEstimatedMicro;
+        : wrapperPricedMicro + wrapperEstimatedMicro + runtimeUnpricedFloorMicro;
     const { providerUsed, primaryMicroUsdc: costPrimaryMicroUsdc, fallbackMicroUsdc: costFallbackMicroUsdc, } = describeRunCost(wrapperActive ? fallback : null, effectiveTotalMicroUsdc, mode.mode);
     const primaryErrorMessage = fallback?.lastPrimaryError?.message ?? '';
     // The number is what the run spent — the runtime's own usage, no multiplier.
@@ -4077,6 +4097,10 @@ async function run(args) {
             : ' — stage named the fallback provider';
         (0, streaming_js_1.notice)(`↻ provider fallback calls: ${fallback.fallbackCallCount} ` +
             `(primary calls: ${fallback.callCount})${why}`);
+        if (fallback.fallbackUnpricedCalls > 0) {
+            (0, streaming_js_1.notice)(`↻ provider fallback: ${fallback.fallbackUnpricedCalls} unpriced fallback call(s) ` +
+                '— cost estimated at the primary rate or from the runtime total');
+        }
     }
     // (The `context_mode` auto-suggestion that lived here is gone with the
     // multiplier: the mode does not change the run time either, so advising a
@@ -4784,7 +4808,7 @@ exports.ACTION_VERSION = package_json_1.default.version;
 
 /***/ }),
 
-/***/ 411:
+/***/ 86:
 /***/ ((module, __unused_webpack_exports, __nccwpck_require__) => {
 
 "use strict";
@@ -72235,7 +72259,7 @@ async function loadShippedAdapters() {
         Promise.resolve(/* import() */).then(__nccwpck_require__.t.bind(__nccwpck_require__, 455, 19)),
         Promise.resolve(/* import() */).then(__nccwpck_require__.t.bind(__nccwpck_require__, 136, 19)),
     ]);
-    const dir = fileURLToPath(new URL(/* asset import */ __nccwpck_require__(411), __nccwpck_require__.b));
+    const dir = fileURLToPath(new URL(/* asset import */ __nccwpck_require__(86), __nccwpck_require__.b));
     let entries;
     try {
         entries = await readdir(dir);
@@ -72277,7 +72301,7 @@ async function loadShippedSkill(name) {
         Promise.resolve(/* import() */).then(__nccwpck_require__.t.bind(__nccwpck_require__, 455, 19)),
         Promise.resolve(/* import() */).then(__nccwpck_require__.t.bind(__nccwpck_require__, 136, 19)),
     ]);
-    const dir = fileURLToPath(new URL(/* asset import */ __nccwpck_require__(411), __nccwpck_require__.b));
+    const dir = fileURLToPath(new URL(/* asset import */ __nccwpck_require__(86), __nccwpck_require__.b));
     try {
         return await readFile(`${dir}/${name}/SKILL.md`, 'utf8');
     }
