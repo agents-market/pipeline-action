@@ -1,5 +1,12 @@
 # Changelog — `@agentsmarket/pipeline-action`
 
+## [0.6.36](https://github.com/agents-market/main/compare/pipeline-action-v0.6.35...pipeline-action-v0.6.36) (2026-12-16)
+
+
+### Bug Fixes
+
+* **action:** use parsed provider key and narrow rejected comment report ([#802](https://github.com/agents-market/main/issues/802) [#803](https://github.com/agents-market/main/issues/803) [#804](https://github.com/agents-market/main/issues/804)) ([#805](https://github.com/agents-market/main/issues/805)) ([b93a296](https://github.com/agents-market/main/commit/b93a296c8fa2a4e7145ddfcfacd24d655f645630))
+
 ## [0.6.35](https://github.com/agents-market/main/compare/pipeline-action-v0.6.34...pipeline-action-v0.6.35) (2026-12-16)
 
 

@@ -18,7 +18,7 @@
  * same thing and would eventually disagree with the keys.
  */
 
-import { resolveApiKeyForProvider, type ActionInputs } from './inputs.js';
+import type { ActionInputs } from './inputs.js';
 
 /** Which executor the action will use. */
 export type ExecutionMode = 'server' | 'local';
@@ -88,14 +88,16 @@ export function decideExecutionMode(input: ExecutionModeInput): ExecutionModeDec
  * The one place the key-bearing inputs become an execution-mode decision.
  * The entrypoint, `run()` and `buildExecutorDeps()` all call this, so the
  * provider-key lookup cannot drift between who pays, who runs and which
- * provider is wired (#797).
+ * provider is wired (#797). `inputs.api_key` is already resolved by
+ * `readInputs(env)`; re-reading `process.env` here could disagree with the
+ * environment the inputs were parsed from (#802).
  */
 export function resolveExecutionMode(
-  inputs: Pick<ActionInputs, 'agent_key' | 'api_key' | 'primary_provider' | 'mock'>,
+  inputs: Pick<ActionInputs, 'agent_key' | 'api_key' | 'mock'>,
 ): ExecutionModeDecision {
   return decideExecutionMode({
     marketplaceKey: inputs.agent_key,
-    providerKey: resolveApiKeyForProvider(inputs.api_key, inputs.primary_provider),
+    providerKey: inputs.api_key,
     mock: inputs.mock,
   });
 }
