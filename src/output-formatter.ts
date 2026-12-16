@@ -22,6 +22,8 @@
  * `formatFindings(result.outputs)` call when Agent B picks it up.
  */
 
+import { parseLocation } from '@agentsmarket/pipeline-runtime';
+
 export type Severity = 'critical' | 'high' | 'medium' | 'low';
 
 /** User-facing severity levels — adds the `'all'` sentinel. */
@@ -341,16 +343,13 @@ export function normalizeFinding(raw: unknown, stageId: string): ReviewFinding |
   if (file === '') {
     const location = stringOr(obj['location']);
     if (location !== null) {
-      // LLM findings often spell the line inside location ("path:42"); keeping
-      // it in the path sends SARIF and inline comments to a nonexistent file (#777).
-      const match = location.match(/^(.*):(\d+)$/);
-      const literalPath = match?.[1]?.trim();
-      if (match !== null && literalPath) {
-        file = literalPath;
-        const parsed = Number.parseInt(match[2] ?? '', 10);
-        if (Number.isFinite(parsed) && parsed > 0) locationLine = parsed;
-      } else {
-        file = location;
+      // LLM findings often spell the line inside location ("path:42",
+      // "path:5-7 (note)"); keeping it in the path sends SARIF and inline
+      // comments to a nonexistent file (#777, #783).
+      const parsed = parseLocation(location);
+      file = parsed.path;
+      if (parsed.start_line !== null && parsed.start_line > 0) {
+        locationLine = parsed.start_line;
       }
     }
   }
