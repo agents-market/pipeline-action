@@ -1,5 +1,12 @@
 # Changelog — `@agentsmarket/pipeline-action`
 
+## [0.6.40](https://github.com/agents-market/main/compare/pipeline-action-v0.6.39...pipeline-action-v0.6.40) (2026-12-16)
+
+
+### Bug Fixes
+
+* **pipeline-action:** keep provider_used from last call and split fallback estimates ([#830](https://github.com/agents-market/main/issues/830)) ([115129d](https://github.com/agents-market/main/commit/115129da7746525905b613bb7c6b6517ef96a222))
+
 ## [0.6.39](https://github.com/agents-market/main/compare/pipeline-action-v0.6.38...pipeline-action-v0.6.39) (2026-12-16)
 
 

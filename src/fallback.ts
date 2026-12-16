@@ -235,6 +235,11 @@ export class FallbackProvider implements LLMProvider {
 
   cost_primary_micro_usdc = 0;
   cost_fallback_micro_usdc = 0;
+  /**
+   * Fallback spend whose own price list resolved zero, estimated at the
+   * primary model's rate (#822, #829).
+   */
+  cost_fallback_estimated_micro_usdc = 0;
 
   callCount = 0;
   fallbackCallCount = 0;
@@ -405,19 +410,21 @@ export class FallbackProvider implements LLMProvider {
     const model = this.modelForFallback(opts, fallback, primaryError === undefined);
     try {
       const result = await fallback.generateText(prompt, { ...opts, model });
-      let micro = await this.fallbackPricing.resolveCostMicroUsdc(model, result.usage);
+      const micro = await this.fallbackPricing.resolveCostMicroUsdc(model, result.usage);
       if (micro === 0) {
         // The fallback model is missing from its price list (or the catalogue
-        // fetch failed). Estimate its tokens at the primary model's rate so
-        // the spend is not dropped; run.ts keeps the runtime figure as a
-        // floor while any fallback call was unpriced (#822).
+        // fetch failed). Estimate its tokens at the primary model's rate in a
+        // separate accumulator so the priced sum stays the real fallback cost
+        // and no whole-run max() compares two estimates (#822, #829).
         this.fallbackUnpricedCalls += 1;
-        micro = await this.pricing.resolveCostMicroUsdc(
-          this.primaryModel ?? this.modelForCost(opts),
-          result.usage,
-        );
+        this.cost_fallback_estimated_micro_usdc +=
+          await this.pricing.resolveCostMicroUsdc(
+            this.primaryEstimateModel(opts, primaryError === undefined),
+            result.usage,
+          );
+      } else {
+        this.cost_fallback_micro_usdc += micro;
       }
-      this.cost_fallback_micro_usdc += micro;
       this._lastResult = result;
       this._lastProviderUsed = 'fallback';
       return { result, provider_used: 'fallback', ...(primaryError ? { primary_error: primaryError } : {}) };
@@ -441,6 +448,20 @@ export class FallbackProvider implements LLMProvider {
     if (typeof opts.model === 'string' && opts.model.length > 0) return opts.model;
     // The providers pick complexModel when no model is named and the stage is
     // complex; pricing simpleModel under-reported every skill call (#675).
+    return opts.complexity === 'complex' ? this.primary.complexModel : this.primary.simpleModel;
+  }
+
+  /**
+   * The model whose primary rate estimates an unpriced fallback call. An
+   * automatic retry ran the stage's primary model (`opts.model`); a stage
+   * that named the fallback provider has no primary model in `opts`, so use
+   * the configured agent default or the primary provider's own default.
+   */
+  private primaryEstimateModel(opts: GenerateOptions, stageNamedFallback: boolean): string {
+    if (!stageNamedFallback && typeof opts.model === 'string' && opts.model.length > 0) {
+      return opts.model;
+    }
+    if (this.primaryModel) return this.primaryModel;
     return opts.complexity === 'complex' ? this.primary.complexModel : this.primary.simpleModel;
   }
 
