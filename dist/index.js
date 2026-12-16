@@ -762,7 +762,7 @@ function computeCostInUsdc(usageMicroUsdc) {
 /***/ }),
 
 /***/ 2:
-/***/ ((__unused_webpack_module, exports) => {
+/***/ ((__unused_webpack_module, exports, __nccwpck_require__) => {
 
 "use strict";
 
@@ -787,8 +787,10 @@ function computeCostInUsdc(usageMicroUsdc) {
  */
 Object.defineProperty(exports, "__esModule", ({ value: true }));
 exports.decideExecutionMode = decideExecutionMode;
+exports.resolveExecutionMode = resolveExecutionMode;
 exports.checkShellConsent = checkShellConsent;
 exports.resolveServerSlug = resolveServerSlug;
+const inputs_js_1 = __nccwpck_require__(601);
 function decideExecutionMode(input) {
     const hasMarketplace = typeof input.marketplaceKey === 'string' && input.marketplaceKey.length > 0;
     const hasProvider = typeof input.providerKey === 'string' && input.providerKey.length > 0;
@@ -828,6 +830,19 @@ function decideExecutionMode(input) {
             'MINIMAX_API_KEY / OPENAI_API_KEY / ANTHROPIC_API_KEY / OPENROUTER_API_KEY / OPENCODE_API_KEY to run ' +
             'locally (you pay the model tokens yourself).',
     };
+}
+/**
+ * The one place the key-bearing inputs become an execution-mode decision.
+ * The entrypoint, `run()` and `buildExecutorDeps()` all call this, so the
+ * provider-key lookup cannot drift between who pays, who runs and which
+ * provider is wired (#797).
+ */
+function resolveExecutionMode(inputs) {
+    return decideExecutionMode({
+        marketplaceKey: inputs.agent_key,
+        providerKey: (0, inputs_js_1.resolveApiKeyForProvider)(inputs.api_key, inputs.primary_provider),
+        mock: inputs.mock,
+    });
 }
 /**
  * May this run execute the pipeline's `shell:` stages?
@@ -1177,17 +1192,13 @@ function marketplaceOnlyProvider(providerName, modelName) {
 /**
  * Where this run happens.
  *
- * The same `decideExecutionMode` the run loop uses, over the same keys, so the
- * deps can never claim "local" for a run the loop then executes on the
- * marketplace. `null` means undecidable — no local capability either.
+ * The same `resolveExecutionMode` the run loop and entrypoint use, over the
+ * same inputs, so the deps can never claim "local" for a run the loop then
+ * executes on the marketplace. `null` means undecidable — no local capability
+ * either.
  */
 function localRunSelected(params) {
-    const decision = (0, execution_mode_js_1.decideExecutionMode)({
-        marketplaceKey: params.inputs.agent_key,
-        providerKey: (0, inputs_js_1.resolveApiKeyForProvider)(params.inputs.api_key, params.inputs.primary_provider),
-        mock: params.inputs.mock,
-    });
-    return decision.mode === 'local';
+    return (0, execution_mode_js_1.resolveExecutionMode)(params.inputs).mode === 'local';
 }
 async function buildExecutorDeps(params) {
     const apiKey = params.inputs.api_key;
@@ -3376,6 +3387,7 @@ async function postReview(opts) {
             // updateReview can only change the body; no inline comments are posted
             // for this run and the old threads stay on the old commit (#727).
             inline_comments_dropped: true,
+            inline_comments_rejected: [],
         };
     }
     // A marker embedding a non-40/64-hex SHA can never be parsed back, so every
@@ -3421,6 +3433,7 @@ async function postReview(opts) {
     };
     let created;
     let inlineCommentsDropped = inlineComments.length < candidateComments.length;
+    let inlineCommentsRejected = [];
     try {
         created = await octokit.rest.pulls.createReview({
             ...reviewParams,
@@ -3432,11 +3445,13 @@ async function postReview(opts) {
         // the WHOLE review with 422 when one is off (the model reported a stale
         // or out-of-range line). The body carries the summary and every finding,
         // so fall back to it comment-less instead of publishing nothing (#713);
-        // the result flag tells the caller the inline threads were lost (#722).
+        // the result flag tells the caller the inline threads were lost (#722),
+        // and the list names the locations GitHub rejected (#795).
         const status = err?.status;
         if (status !== 422 || inlineComments.length === 0)
             throw err;
         inlineCommentsDropped = true;
+        inlineCommentsRejected = inlineComments.map(({ path, line }) => ({ path, line }));
         created = await octokit.rest.pulls.createReview(reviewParams);
     }
     return {
@@ -3444,6 +3459,7 @@ async function postReview(opts) {
         action: 'created',
         marker_sha: commit_sha,
         inline_comments_dropped: inlineCommentsDropped,
+        inline_comments_rejected: inlineCommentsRejected,
     };
 }
 // ---------------------------------------------------------------------------
@@ -3630,7 +3646,6 @@ exports.run = run;
 exports.buildPipelineExpansionEnv = buildPipelineExpansionEnv;
 const pipeline_runtime_1 = __nccwpck_require__(62);
 const streaming_js_1 = __nccwpck_require__(834);
-const inputs_js_1 = __nccwpck_require__(601);
 const output_formatter_js_1 = __nccwpck_require__(750);
 const status_check_js_1 = __nccwpck_require__(39);
 const cost_js_1 = __nccwpck_require__(609);
@@ -3649,7 +3664,14 @@ Object.defineProperty(exports, "ACTION_VERSION", ({ enumerable: true, get: funct
  * `total_cost_usdc` (it used to write 0 there, on every server and
  * no-fallback run).
  */
-function describeRunCost(fallback, totalMicroUsdc) {
+function describeRunCost(fallback, totalMicroUsdc, mode = 'local') {
+    // Server mode has no local provider: the marketplace ran and charged the
+    // buyer, so labeling it `primary` attributed the spend to a model provider
+    // that never made a call (#796). The charge still lives in the primary
+    // bucket so `cost_primary_usdc + cost_fallback_usdc` stays the total.
+    if (mode === 'server') {
+        return { providerUsed: 'marketplace', primaryMicroUsdc: totalMicroUsdc, fallbackMicroUsdc: 0 };
+    }
     if (!fallback) {
         return { providerUsed: 'primary', primaryMicroUsdc: totalMicroUsdc, fallbackMicroUsdc: 0 };
     }
@@ -3721,12 +3743,7 @@ async function run(args) {
     // which meant a workflow that installed a marketplace pipeline never called the
     // invoke route and the pipeline's author was paid nothing.
     const marketplaceKey = inputs.agent_key;
-    const providerKey = (0, inputs_js_1.resolveApiKeyForProvider)(inputs.api_key, inputs.primary_provider);
-    const mode = (0, execution_mode_js_1.decideExecutionMode)({
-        marketplaceKey,
-        providerKey,
-        mock: inputs.mock,
-    });
+    const mode = (0, execution_mode_js_1.resolveExecutionMode)(inputs);
     if (mode.mode === null) {
         timings.end('validate');
         (0, streaming_js_1.error)(`✗ ${mode.error}`);
@@ -3895,7 +3912,7 @@ async function run(args) {
         : fallbackUnpriced
             ? Math.max(fallbackActiveMicro, result.totalCostMicroUsdc)
             : fallbackActiveMicro;
-    const { providerUsed, primaryMicroUsdc: costPrimaryMicroUsdc, fallbackMicroUsdc: costFallbackMicroUsdc, } = describeRunCost(wrapperActive ? fallback : null, effectiveTotalMicroUsdc);
+    const { providerUsed, primaryMicroUsdc: costPrimaryMicroUsdc, fallbackMicroUsdc: costFallbackMicroUsdc, } = describeRunCost(wrapperActive ? fallback : null, effectiveTotalMicroUsdc, mode.mode);
     const primaryErrorMessage = fallback?.lastPrimaryError?.message ?? '';
     // The number is what the run spent — the runtime's own usage, no multiplier.
     // `context_mode` used to scale it 3/10/100x for context the runtime never
@@ -3955,8 +3972,8 @@ async function run(args) {
     timings.end('format_output');
     (0, streaming_js_1.writeOutput)('timing_json', timings.toJSONString());
     // v0.4.0 — provider-fallback observability. Always written so the consumer
-    // can read `provider_used='primary'` regardless of whether the fallback
-    // wrapper was active or skipped.
+    // can read `provider_used` ('primary' | 'fallback' | 'marketplace')
+    // regardless of whether the fallback wrapper was active or skipped.
     (0, streaming_js_1.writeOutput)('provider_used', providerUsed);
     (0, streaming_js_1.writeOutput)('cost_primary_usdc', (costPrimaryMicroUsdc / 1_000_000).toFixed(6));
     (0, streaming_js_1.writeOutput)('cost_fallback_usdc', (costFallbackMicroUsdc / 1_000_000).toFixed(6));
@@ -92277,7 +92294,7 @@ async function runPipeline(spec, inputs, opts) {
 /***/ ((module) => {
 
 "use strict";
-module.exports = /*#__PURE__*/JSON.parse('{"name":"@agentsmarket/pipeline-action","version":"0.6.34","description":"GitHub Action that runs an agentsmarket pipeline.yaml inside a step. Streams stage outputs as GH log groups, sets action outputs on success.","license":"MIT","main":"./dist/index.js","repository":{"type":"git","url":"git+https://github.com/agents-market/pipeline-action.git"},"homepage":"https://github.com/agents-market/pipeline-action#readme","files":["dist","src","action.yml","README.md","examples"],"scripts":{"build":"rm -rf dist && ncc build -t src/index.ts -o dist","build:check":"tsc --noEmit","test":"vitest run","lint":"tsc --noEmit","dev":"tsx src/run.ts","typecheck":"tsc --noEmit -p tsconfig.json"},"dependencies":{"@agentsmarket/pipeline-runtime":"workspace:^"},"devDependencies":{"@types/node":"^22.20.7","@vercel/ncc":"^0.45.0","tsx":"^4.23.15","typescript":"^5.6.0","vitest":"^4.1.12"},"engines":{"node":">=20"}}');
+module.exports = /*#__PURE__*/JSON.parse('{"name":"@agentsmarket/pipeline-action","version":"0.6.35","description":"GitHub Action that runs an agentsmarket pipeline.yaml inside a step. Streams stage outputs as GH log groups, sets action outputs on success.","license":"MIT","main":"./dist/index.js","repository":{"type":"git","url":"git+https://github.com/agents-market/pipeline-action.git"},"homepage":"https://github.com/agents-market/pipeline-action#readme","files":["dist","src","action.yml","README.md","examples"],"scripts":{"build":"rm -rf dist && ncc build -t src/index.ts -o dist","build:check":"tsc --noEmit","test":"vitest run","lint":"tsc --noEmit","dev":"tsx src/run.ts","typecheck":"tsc --noEmit -p tsconfig.json"},"dependencies":{"@agentsmarket/pipeline-runtime":"workspace:^"},"devDependencies":{"@types/node":"^22.20.7","@vercel/ncc":"^0.45.0","tsx":"^4.23.15","typescript":"^5.6.0","vitest":"^4.1.12"},"engines":{"node":">=20"}}');
 
 /***/ })
 
@@ -92499,11 +92516,7 @@ async function main() {
         // credential the provider pick used to throw first and the catch below
         // reported a generic crash naming only provider keys, hiding the
         // marketplace route (#712).
-        const mode = (0, execution_mode_js_1.decideExecutionMode)({
-            marketplaceKey: inputs.agent_key,
-            providerKey: (0, inputs_js_1.resolveApiKeyForProvider)(inputs.api_key, inputs.primary_provider),
-            mock: inputs.mock,
-        });
+        const mode = (0, execution_mode_js_1.resolveExecutionMode)(inputs);
         if (mode.mode === null) {
             (0, streaming_js_1.error)(`✗ ${mode.error}`);
             process.exit(1);

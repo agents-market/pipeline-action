@@ -155,6 +155,14 @@ export interface PostReviewResult {
    * lists every finding.
    */
   inline_comments_dropped: boolean;
+  /**
+   * Inline comments GitHub rejected wholesale with HTTP 422 on creation, so
+   * the review had to be posted body-only (#795). Each entry is a normalized
+   * path + line that was attempted, telling the caller where threads were
+   * lost. Empty when no 422 occurred, when no inline comment was attempted,
+   * or on the update path.
+   */
+  inline_comments_rejected: Array<{ path: string; line: number }>;
 }
 
 // ---------------------------------------------------------------------------
@@ -424,6 +432,7 @@ export async function postReview(opts: PostReviewOpts): Promise<PostReviewResult
       // updateReview can only change the body; no inline comments are posted
       // for this run and the old threads stay on the old commit (#727).
       inline_comments_dropped: true,
+      inline_comments_rejected: [],
     };
   }
 
@@ -474,6 +483,7 @@ export async function postReview(opts: PostReviewOpts): Promise<PostReviewResult
   };
   let created: { data: { id: number } };
   let inlineCommentsDropped = inlineComments.length < candidateComments.length;
+  let inlineCommentsRejected: Array<{ path: string; line: number }> = [];
   try {
     created = await octokit.rest.pulls.createReview({
       ...reviewParams,
@@ -484,10 +494,12 @@ export async function postReview(opts: PostReviewOpts): Promise<PostReviewResult
     // the WHOLE review with 422 when one is off (the model reported a stale
     // or out-of-range line). The body carries the summary and every finding,
     // so fall back to it comment-less instead of publishing nothing (#713);
-    // the result flag tells the caller the inline threads were lost (#722).
+    // the result flag tells the caller the inline threads were lost (#722),
+    // and the list names the locations GitHub rejected (#795).
     const status = (err as { status?: number } | null)?.status;
     if (status !== 422 || inlineComments.length === 0) throw err;
     inlineCommentsDropped = true;
+    inlineCommentsRejected = inlineComments.map(({ path, line }) => ({ path, line }));
     created = await octokit.rest.pulls.createReview(reviewParams);
   }
 
@@ -496,6 +508,7 @@ export async function postReview(opts: PostReviewOpts): Promise<PostReviewResult
     action: 'created',
     marker_sha: commit_sha,
     inline_comments_dropped: inlineCommentsDropped,
+    inline_comments_rejected: inlineCommentsRejected,
   };
 }
 

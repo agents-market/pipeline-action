@@ -62,12 +62,11 @@ import { randomUUID } from 'node:crypto';
 import type { ActionParams } from './action-params.js';
 import {
   PROVIDER_ENV_VARS,
-  resolveApiKeyForProvider,
   resolveProviderKey,
   type ProviderName,
   type ContextMode,
 } from './inputs.js';
-import { decideExecutionMode } from './execution-mode.js';
+import { resolveExecutionMode } from './execution-mode.js';
 import { warning } from './streaming.js';
 import {
   FallbackProvider,
@@ -314,17 +313,13 @@ function marketplaceOnlyProvider(providerName: string, modelName: string): LLMPr
 /**
  * Where this run happens.
  *
- * The same `decideExecutionMode` the run loop uses, over the same keys, so the
- * deps can never claim "local" for a run the loop then executes on the
- * marketplace. `null` means undecidable — no local capability either.
+ * The same `resolveExecutionMode` the run loop and entrypoint use, over the
+ * same inputs, so the deps can never claim "local" for a run the loop then
+ * executes on the marketplace. `null` means undecidable — no local capability
+ * either.
  */
 export function localRunSelected(params: ActionParams): boolean {
-  const decision = decideExecutionMode({
-    marketplaceKey: params.inputs.agent_key,
-    providerKey: resolveApiKeyForProvider(params.inputs.api_key, params.inputs.primary_provider),
-    mock: params.inputs.mock,
-  });
-  return decision.mode === 'local';
+  return resolveExecutionMode(params.inputs).mode === 'local';
 }
 
 export async function buildExecutorDeps(params: ActionParams): Promise<StageExecutorDeps> {
