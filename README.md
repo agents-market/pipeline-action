@@ -330,7 +330,7 @@ Where `{commit_sha}` is a 40-character lowercase hex SHA. Changing the format re
 
 - On **CREATE**: findings at or above `severity_threshold` with a `file + line` whose normalized path exists in the checkout become inline review comments (scoped to the review). Findings with other paths stay in the body and are not sent inline. If GitHub rejects the inline batch with HTTP 422, the review is re-posted body-only so the summary and every finding survive.
 - On **UPDATE**: the GitHub REST API does not allow replacing inline comments in bulk via `updateReview`. The new body carries the full diff so maintainers see the changes without scrolling inline threads. Inline comment editing via `updateReviewComment` is tracked as v0.3.4 follow-up work.
-- `postReview()` returns `inline_comments_dropped` (true when any candidate was filtered out, rejected with 422, or the review was updated in place) and `inline_comments_rejected` (every attempted `{ path, line }` location lost in a 422 fallback on creation — GitHub rejects the whole review and its 422 payload does not name the offending comment; covers only the 422 case, not path-filter drops or updates).
+- `postReview()` returns `inline_comments_dropped` (true when any candidate was filtered out, rejected with 422, or the review was updated in place), `inline_comments_rejected` (every attempted `{ path, line }` location lost in a 422 fallback on creation — GitHub rejects the whole review, so all attempted threads are gone even when the payload names one; covers only the 422 case, not path-filter drops or updates), and `inline_comments_rejected_named` (the subset of those locations the 422 payload named by `path` and `line`; usually empty because GitHub often returns a generic validation error).
 
 ### Integration example
 
@@ -347,6 +347,7 @@ const {
   action,
   inline_comments_dropped,
   inline_comments_rejected,
+  inline_comments_rejected_named,
 } = await postReview({
   octokit: github,
   owner, repo,
@@ -362,6 +363,9 @@ if (inline_comments_dropped) {
     'Inline review comments dropped' +
       (inline_comments_rejected.length > 0
         ? `: ${inline_comments_rejected.map((c) => `${c.path}:${c.line}`).join(', ')}`
+        : '') +
+      (inline_comments_rejected_named.length > 0
+        ? ` (GitHub named: ${inline_comments_rejected_named.map((c) => `${c.path}:${c.line}`).join(', ')})`
         : ''),
   );
 }
@@ -470,7 +474,7 @@ Where `{commit_sha}` is a 40-character lowercase hex SHA. Changing the format re
 
 - On **CREATE**: findings at or above `severity_threshold` with a `file + line` whose normalized path exists in the checkout become inline review comments (scoped to the review). Findings with other paths stay in the body and are not sent inline. If GitHub rejects the inline batch with HTTP 422, the review is re-posted body-only so the summary and every finding survive.
 - On **UPDATE**: the GitHub REST API does not allow replacing inline comments in bulk via `updateReview`. The new body carries the full diff so maintainers see the changes without scrolling inline threads. Inline comment editing via `updateReviewComment` is tracked as v0.3.4 follow-up work.
-- `postReview()` returns `inline_comments_dropped` (true when any candidate was filtered out, rejected with 422, or the review was updated in place) and `inline_comments_rejected` (every attempted `{ path, line }` location lost in a 422 fallback on creation — GitHub rejects the whole review and its 422 payload does not name the offending comment; covers only the 422 case, not path-filter drops or updates).
+- `postReview()` returns `inline_comments_dropped` (true when any candidate was filtered out, rejected with 422, or the review was updated in place), `inline_comments_rejected` (every attempted `{ path, line }` location lost in a 422 fallback on creation — GitHub rejects the whole review, so all attempted threads are gone even when the payload names one; covers only the 422 case, not path-filter drops or updates), and `inline_comments_rejected_named` (the subset of those locations the 422 payload named by `path` and `line`; usually empty because GitHub often returns a generic validation error).
 
 ### Integration example
 
@@ -487,6 +491,7 @@ const {
   action,
   inline_comments_dropped,
   inline_comments_rejected,
+  inline_comments_rejected_named,
 } = await postReview({
   octokit: github,
   owner, repo,
@@ -502,6 +507,9 @@ if (inline_comments_dropped) {
     'Inline review comments dropped' +
       (inline_comments_rejected.length > 0
         ? `: ${inline_comments_rejected.map((c) => `${c.path}:${c.line}`).join(', ')}`
+        : '') +
+      (inline_comments_rejected_named.length > 0
+        ? ` (GitHub named: ${inline_comments_rejected_named.map((c) => `${c.path}:${c.line}`).join(', ')})`
         : ''),
   );
 }

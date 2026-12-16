@@ -845,8 +845,8 @@ function noCredentialsError(provider, configuredProviders) {
             `(or add ${inputs_js_1.PROVIDER_ENV_VARS[provider]}), ${marketplace}`);
     }
     return (`No credentials for either execution path. Provider API key env vars are set ` +
-        `(${envVars.join(' / ')}), but none reached provider '${provider ?? 'the selected provider'}'. ` +
-        `Set the 'api_key' action input or ${provider ? inputs_js_1.PROVIDER_ENV_VARS[provider] : 'the provider env var'}, ${marketplace}`);
+        `(${envVars.join(' / ')}), but no provider key was passed to decideExecutionMode. ` +
+        `Pass providerKey, ${marketplace}`);
 }
 /**
  * The one place the key-bearing inputs become an execution-mode decision.
@@ -3412,6 +3412,7 @@ async function postReview(opts) {
             // for this run and the old threads stay on the old commit (#727).
             inline_comments_dropped: true,
             inline_comments_rejected: [],
+            inline_comments_rejected_named: [],
         };
     }
     // A marker embedding a non-40/64-hex SHA can never be parsed back, so every
@@ -3458,6 +3459,7 @@ async function postReview(opts) {
     let created;
     let inlineCommentsDropped = inlineComments.length < candidateComments.length;
     let inlineCommentsRejected = [];
+    let inlineCommentsRejectedNamed = [];
     try {
         created = await octokit.rest.pulls.createReview({
             ...reviewParams,
@@ -3470,12 +3472,14 @@ async function postReview(opts) {
         // or out-of-range line). The body carries the summary and every finding,
         // so fall back to it comment-less instead of publishing nothing (#713);
         // the result flag tells the caller the inline threads were lost (#722),
-        // and the list reports the whole attempted batch that was lost (#795, #809).
+        // the list reports the whole attempted batch that was lost (#795, #809),
+        // and the named subset keeps any location the payload pointed at (#815).
         const status = err?.status;
         if (status !== 422 || inlineComments.length === 0)
             throw err;
         inlineCommentsDropped = true;
         inlineCommentsRejected = inlineComments.map(({ path, line }) => ({ path, line }));
+        inlineCommentsRejectedNamed = namedRejectedInlineCommentLocations(err, inlineComments);
         created = await octokit.rest.pulls.createReview(reviewParams);
     }
     return {
@@ -3484,7 +3488,32 @@ async function postReview(opts) {
         marker_sha: commit_sha,
         inline_comments_dropped: inlineCommentsDropped,
         inline_comments_rejected: inlineCommentsRejected,
+        inline_comments_rejected_named: inlineCommentsRejectedNamed,
     };
+}
+/**
+ * The attempted inline locations a 422 error payload named by `path` and
+ * `line`, if any. GitHub usually returns `{resource, field, code, message}`
+ * with no location, so an empty result is normal and callers still get the
+ * complete lost batch from `inline_comments_rejected` (#815).
+ */
+function namedRejectedInlineCommentLocations(err, inlineComments) {
+    const data = err?.response?.data;
+    if (!Array.isArray(data?.errors))
+        return [];
+    const named = [];
+    for (const entry of data.errors) {
+        if (!entry || typeof entry !== 'object')
+            continue;
+        const { path, line } = entry;
+        if (typeof path !== 'string' || typeof line !== 'number')
+            continue;
+        const match = inlineComments.find((c) => c.path === path && c.line === line);
+        if (match && !named.some((c) => c.path === match.path && c.line === match.line)) {
+            named.push({ path: match.path, line: match.line });
+        }
+    }
+    return named;
 }
 // ---------------------------------------------------------------------------
 // Internal helpers (exported for tests; not part of the public API surface)
