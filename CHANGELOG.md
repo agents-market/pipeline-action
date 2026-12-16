@@ -1,5 +1,12 @@
 # Changelog — `@agentsmarket/pipeline-action`
 
+## [0.6.33](https://github.com/agents-market/main/compare/pipeline-action-v0.6.32...pipeline-action-v0.6.33) (2026-12-16)
+
+
+### Bug Fixes
+
+* **action:** parse location ranges/notes, filter missing inline paths, dedupe provenance ids ([#786](https://github.com/agents-market/main/issues/786)) ([25b5b36](https://github.com/agents-market/main/commit/25b5b36226a68d4eb923c509a25ef18e8c7fae6a))
+
 ## [0.6.32](https://github.com/agents-market/main/compare/pipeline-action-v0.6.31...pipeline-action-v0.6.32) (2026-12-15)
 
 

@@ -43,6 +43,8 @@
  * module-level pure functions + one async I/O function (`postReview`).
  */
 
+import { statSync } from 'node:fs';
+import { resolve } from 'node:path';
 import type {
   ReviewFinding,
   SeverityLevel,
@@ -132,6 +134,12 @@ export interface PostReviewOpts {
    * (passed / failed) so the PR author sees the gate without scrolling.
    */
   fail_on: SeverityLevel;
+  /**
+   * Whether a repo-relative finding path exists in the checkout. Inline
+   * comments are only sent for paths it accepts; the body lists every finding.
+   * Defaults to checking `process.cwd()` (#784).
+   */
+  pathExists?: (path: string) => boolean;
 }
 
 export interface PostReviewResult {
@@ -362,6 +370,7 @@ export async function postReview(opts: PostReviewOpts): Promise<PostReviewResult
     findings,
     severity_threshold,
     fail_on,
+    pathExists = defaultPathExists,
   } = opts;
 
   // 1. List existing reviews on the PR. First page only — covers >99% of
@@ -439,7 +448,11 @@ export async function postReview(opts: PostReviewOpts): Promise<PostReviewResult
     severity_threshold === 'all' || !isSeverity(severity_threshold)
       ? [...findings]
       : findings.filter((f) => severityRank(f.severity) >= severityRank(severity_threshold));
-  const inlineComments = buildInlineComments(inlineFindings);
+  // One hallucinated or absolute path makes GitHub reject the entire review
+  // with 422 and drop every inline thread; the body still lists all findings (#784).
+  const inlineComments = buildInlineComments(inlineFindings).filter(
+    (comment) => isRepoRelativePath(comment.path) && pathExists(comment.path),
+  );
   const body = renderReviewBody({
     commitSha: commit_sha,
     findings,
@@ -552,6 +565,20 @@ export function parseEmbeddedFindings(body: string | null | undefined): ReviewFi
     return out;
   } catch {
     return [];
+  }
+}
+
+function isRepoRelativePath(file: string): boolean {
+  if (file.length === 0 || file.includes('\0') || file.includes('\\')) return false;
+  if (file.startsWith('/') || /^[A-Za-z]:/.test(file)) return false;
+  return file.split('/').every((segment) => segment.length > 0 && segment !== '.' && segment !== '..');
+}
+
+function defaultPathExists(file: string): boolean {
+  try {
+    return statSync(resolve(process.cwd(), file)).isFile();
+  } catch {
+    return false;
   }
 }
 
