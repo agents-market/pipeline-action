@@ -352,8 +352,6 @@ export async function run(args: {
 
   // v0.4.0 — when fallback fires, the runtime prices against the stage's
   // declared model while actual tokens came from the fallback provider.
-  // Trust the wrapper's accumulators, except when the fallback's price is
-  // unknown (zero): then the runtime's own figure is the floor.
   // In server mode there is no local provider and no fallback: the marketplace
   // picked the model. Reading the local wrapper would report zeros.
   const fallback = mode.mode === 'server' || !(deps.provider instanceof FallbackProvider)
@@ -376,9 +374,21 @@ export async function run(args: {
       fallback.fallbackCallCount > 0 ||
       wrapperPricedMicro > 0 ||
       wrapperEstimatedMicro > 0);
+  // If neither the fallback's own price nor the primary-rate estimate
+  // resolved, the runtime aggregate is the only figure left for that spend.
+  // Add only the gap above the wrapper's priced calls so a cheap priced
+  // fallback keeps its own count instead of dragging the run onto max()
+  // (#835).
+  const estimateUnresolved =
+    fallback !== null &&
+    fallback.fallbackUnpricedCalls > 0 &&
+    wrapperEstimatedMicro === 0;
+  const runtimeUnpricedFloorMicro = estimateUnresolved
+    ? Math.max(0, result.totalCostMicroUsdc - wrapperPricedMicro)
+    : 0;
   const effectiveTotalMicroUsdc = !wrapperActive
     ? result.totalCostMicroUsdc
-    : wrapperPricedMicro + wrapperEstimatedMicro;
+    : wrapperPricedMicro + wrapperEstimatedMicro + runtimeUnpricedFloorMicro;
   const {
     providerUsed,
     primaryMicroUsdc: costPrimaryMicroUsdc,
@@ -469,6 +479,12 @@ export async function run(args: {
       `↻ provider fallback calls: ${fallback.fallbackCallCount} ` +
         `(primary calls: ${fallback.callCount})${why}`,
     );
+    if (fallback.fallbackUnpricedCalls > 0) {
+      notice(
+        `↻ provider fallback: ${fallback.fallbackUnpricedCalls} unpriced fallback call(s) ` +
+          '— cost estimated at the primary rate or from the runtime total',
+      );
+    }
   }
   // (The `context_mode` auto-suggestion that lived here is gone with the
   // multiplier: the mode does not change the run time either, so advising a
