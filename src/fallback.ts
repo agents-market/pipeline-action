@@ -31,12 +31,18 @@
  *
  *   - Cost is tracked per-call: each successful generate resolves the actual
  *     model + token usage via the supplied `MicroUsdcPricer` and accumulates
- *     to `cost_primary_micro_usdc` or `cost_fallback_micro_usdc`. The runtime
- *     sees `deps.pricing` for its own `totalCostMicroUsdc` accounting, which
- *     may be inaccurate when fallback fires (it prices against the stage's
- *     declared model, not the fallback's actual model). `run.ts` therefore
- *     uses the wrapper's per-provider totals for the cost outputs so
- *     `cost_usdc == total_cost_usdc` regardless of the fallback path.
+ *     to `cost_primary_micro_usdc` or `cost_fallback_micro_usdc`. A fallback
+ *     call whose own price list resolves zero increments
+ *     `fallbackUnpricedCalls` and is estimated at the primary model's rate
+ *     into the separate `cost_fallback_estimated_micro_usdc` accumulator, so
+ *     `cost_fallback_micro_usdc` stays the real priced sum (#822, #829,
+ *     #834). The runtime sees `deps.pricing` for its own `totalCostMicroUsdc`
+ *     accounting, which may be inaccurate when fallback fires (it prices
+ *     against the stage's declared model, not the fallback's actual model).
+ *     `run.ts` therefore sums the wrapper's accumulators for the cost outputs
+ *     (using the runtime aggregate only when the wrapper cannot estimate an
+ *     unpriced fallback) so `cost_usdc == total_cost_usdc` regardless of the
+ *     fallback path.
  *
  *   - When both providers fail, {@link BothProvidersFailedError} carries the
  *     primary error as `cause` and the fallback error as `fallbackCause` so
@@ -233,17 +239,22 @@ export class FallbackProvider implements LLMProvider {
   private readonly fallbackModel: string | undefined;
   private readonly primaryModel: string | undefined;
 
+  /** Real primary spend priced through `pricing`. */
   cost_primary_micro_usdc = 0;
+  /** Real priced fallback spend; excludes the estimate accumulator (#834). */
   cost_fallback_micro_usdc = 0;
   /**
-   * Fallback spend whose own price list resolved zero, estimated at the
-   * primary model's rate (#822, #829).
+   * Estimated fallback spend whose own price list resolved zero, priced at
+   * the primary model's rate (#822, #829, #834).
    */
   cost_fallback_estimated_micro_usdc = 0;
 
   callCount = 0;
   fallbackCallCount = 0;
-  /** Fallback calls whose own price list resolved zero (#822). */
+  /**
+   * Fallback calls whose own price list resolved zero (#822, #834); `run.ts`
+   * reads it to detect an unresolved estimate and report the unpriced calls.
+   */
   fallbackUnpricedCalls = 0;
 
   lastPrimaryError: Error | undefined = undefined;
