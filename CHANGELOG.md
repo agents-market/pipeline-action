@@ -1,5 +1,12 @@
 # Changelog — `@agentsmarket/pipeline-action`
 
+## [0.6.46](https://github.com/agents-market/main/compare/pipeline-action-v0.6.45...pipeline-action-v0.6.46) (2026-12-17)
+
+
+### Bug Fixes
+
+* **pipeline-action:** price billed fallback model first, normalize location path, report both notice parts ([#865](https://github.com/agents-market/main/issues/865), [#866](https://github.com/agents-market/main/issues/866), [#867](https://github.com/agents-market/main/issues/867)) ([#868](https://github.com/agents-market/main/issues/868)) ([7792912](https://github.com/agents-market/main/commit/7792912c144a7fe8f468bc7e59291f9d1304d57a))
+
 ## [0.6.45](https://github.com/agents-market/main/compare/pipeline-action-v0.6.44...pipeline-action-v0.6.45) (2026-12-17)
 
 

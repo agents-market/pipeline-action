@@ -475,13 +475,16 @@ export async function run(args: {
     );
     if (fallback.fallbackUnpricedCalls > 0) {
       const unresolved = fallback.fallbackUnresolvedEstimateCalls;
-      const quoted = `'${fallback.fallbackEstimateModels.join("', '")}'`;
+      const resolved = fallback.fallbackUnpricedCalls - unresolved;
+      const models = fallback.fallbackEstimateModels;
+      const quoted = `'${models.join("', '")}'`;
+      const rateWord = models.length === 1 ? 'rate' : 'rates';
       const estimateNote =
-        unresolved > 0
-          ? ` — ${unresolved} without any price estimate`
-          : fallback.fallbackEstimateModels.length === 1
-            ? ` — cost estimated at the ${quoted} rate`
-            : ` — cost estimated at the ${quoted} rates`;
+        resolved === fallback.fallbackUnpricedCalls
+          ? ` — cost estimated at the ${quoted} ${rateWord}`
+          : models.length === 0
+            ? ` — ${unresolved} without any price estimate`
+            : ` — ${resolved} estimated at the ${quoted} ${rateWord}, ${unresolved} without any price estimate`;
       notice(
         `↻ provider fallback: ${fallback.fallbackUnpricedCalls} unpriced fallback call(s)` +
           estimateNote,

@@ -354,10 +354,12 @@ export function normalizeFinding(raw: unknown, stageId: string): ReviewFinding |
   }
   const file = explicitFile ?? locationFile;
   // A differing file+location pair names different files; the location line
-  // belongs to the other file and must not anchor this one (#860).
+  // belongs to the other file and must not anchor this one (#860). Paths
+  // written independently can differ in spelling (./, //, case) or the
+  // location can name only a line; compare normalized paths (#866).
   const lineFromLocation =
     locationLine !== undefined &&
-    (explicitFile === null || explicitFile === locationFile);
+    (explicitFile === null || pathsMatchForLocation(explicitFile, locationFile));
 
   const lineRaw = obj['line'] ?? obj['line_number'] ?? obj['lineNumber'];
   let line: number | undefined;
@@ -401,6 +403,22 @@ export function normalizeFinding(raw: unknown, stageId: string): ReviewFinding |
       : {}),
   };
   return finding;
+}
+
+/** Normalize a repo-relative path for identity checks; null if not one. */
+export function normalizeRepoRelativePath(file: string): string | null {
+  if (file.length === 0 || file.includes('\0') || file.includes('\\')) return null;
+  if (file.startsWith('/') || /^[A-Za-z]:/.test(file)) return null;
+  const segments = file.split('/').filter((segment) => segment.length > 0 && segment !== '.');
+  if (segments.length === 0 || segments.includes('..')) return null;
+  return segments.join('/');
+}
+
+function pathsMatchForLocation(explicitFile: string, locationFile: string): boolean {
+  if (locationFile.length === 0) return true;
+  const left = normalizeRepoRelativePath(explicitFile) ?? explicitFile;
+  const right = normalizeRepoRelativePath(locationFile) ?? locationFile;
+  return left.toLowerCase() === right.toLowerCase();
 }
 
 function stringOr(value: unknown): string | null {
