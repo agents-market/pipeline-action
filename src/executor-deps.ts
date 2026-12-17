@@ -220,15 +220,18 @@ function pickProvider(providerName: ProviderName, modelName: string, apiKey: str
   return provider;
 }
 
-function buildRuntimePricing(provider: ProviderName, apiKey: string | null): PricingResolver {
+function buildRuntimePricing(
+  provider: ProviderName,
+  apiKey: string | null,
+  openrouterApiKey: string | null,
+): PricingResolver {
   // Only an OpenRouter key may reach openrouter.ai. The composite used to get
   // the primary provider's key, so a MiniMax or Anthropic secret was sent as a
   // Bearer token to an unrelated third party whenever the MiniMax table missed
-  // the model. Without an OpenRouter key the price list is read anonymously —
-  // the endpoint is public.
-  const openRouterKey = provider === 'openrouter'
-    ? apiKey
-    : (process.env.OPENROUTER_API_KEY ?? null);
+  // the model. The price-list key comes from the inputs parsed out of the same
+  // environment (#871), never from a fresh process.env read. Without an
+  // OpenRouter key the price list is read anonymously — the endpoint is public.
+  const openRouterKey = provider === 'openrouter' ? apiKey : openrouterApiKey;
   if (!apiKey && !openRouterKey) return zeroPricing;
   return new CompositePricingResolver([
     new MiniMaxPricingResolver(),
@@ -332,7 +335,11 @@ export async function buildExecutorDeps(params: ActionParams): Promise<StageExec
   // One catalogue instance for the whole run: the wrappers' resolver caches
   // in instance fields, so rebuilding it for the wrapper and deps.pricing
   // fetched the OpenRouter/OpenCode price lists twice (#721).
-  const runtimePricing = buildRuntimePricing(primaryProviderName, apiKey);
+  const runtimePricing = buildRuntimePricing(
+    primaryProviderName,
+    apiKey,
+    params.inputs.openrouter_api_key ?? null,
+  );
 
   let effectiveProvider: LLMProvider = primary;
   let fallbackProvider: LLMProvider | null = null;

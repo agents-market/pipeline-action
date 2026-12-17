@@ -54,7 +54,7 @@ inputs:
     description: 'v0.3.4 — Slack / Discord / Teams incoming-webhook URL. When set, posts the run summary + findings to the webhook after each successful run (Slack Block Kit, Discord embeds, or Teams MessageCard depending on the URL host or `webhook_format`). Leave empty to disable. The URL embeds the signing secret — no extra auth header is sent.'
     required: false
   webhook_format:
-    description: 'v0.3.4 — Force a specific payload format: `slack` (Block Kit), `discord` (embeds), `teams` (MessageCard), or `auto` (default — sniff from `webhook_url` hostname). Use `auto` unless the webhook lives behind a custom domain that proxies to one of the supported providers.'
+    description: 'v0.3.4 — Force a specific payload format: `slack` (Block Kit), `discord` (embeds), `teams` (MessageCard), `custom` (plain JSON envelope), or `auto` (default — sniff from `webhook_url` hostname; unknown hosts use `custom`). Use explicit value only when the webhook lives behind a custom domain that proxies to one of the supported providers or expects the plain JSON envelope.'
     required: false
     default: 'auto'
 
