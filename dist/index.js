@@ -1386,13 +1386,15 @@ async function buildExecutorDeps(params) {
  *     fallback's actual model). For an automatic retry the wrapper's estimate
  *     uses the same shared catalogue, stage model and usage as the runtime,
  *     so it copies the runtime's stage price — and can be zero for the same
- *     reason (#846, #847). A stage naming the fallback estimates at the
- *     configured primary model, then at the stage's declared model through
- *     the fallback provider's own price view — the provider that billed the
- *     call (#855, #859). `run.ts` therefore sums the wrapper's accumulators
- *     for the cost outputs instead of comparing them with the runtime
- *     aggregate, so the estimate is counted once and `cost_usdc ==
- *     total_cost_usdc` regardless of the fallback path.
+ *     reason (#846, #847). The fallback prices the model it actually ran
+ *     through its own price view first; only when that fallback model is
+ *     unpriceable does a stage-named fallback estimate retry the stage's
+ *     declared model through the fallback provider's view, and only when it
+ *     differs from the billed model (#855, #859, #865). `run.ts` therefore
+ *     sums the wrapper's accumulators for the cost outputs instead of
+ *     comparing them with the runtime aggregate, so the estimate is counted
+ *     once and `cost_usdc == total_cost_usdc` regardless of the fallback
+ *     path.
  *
  *   - When both providers fail, {@link BothProvidersFailedError} carries the
  *     primary error as `cause` and the fallback error as `fallbackCause` so
@@ -1680,11 +1682,13 @@ class FallbackProvider {
                 // price (shared catalogue, stage model and usage), so it is a copy of
                 // that figure, not extra spend: run.ts uses wrapper totals instead of
                 // the runtime aggregate and never adds one on top of the other (#846).
-                // A stage that named the fallback provider has no primary model in
-                // opts; estimate at the configured primary rate first. If that model
-                // is unpriceable, try the stage's declared model through the fallback
-                // provider's price view — the provider that actually billed the call
-                // — so a billed stage does not read as $0 (#855, #859).
+                // `model` — what the fallback actually ran — was just priced through
+                // `fallbackPricing` and resolved zero, so it is unpriceable. A stage
+                // that named the fallback provider has no primary model in opts;
+                // estimate at the configured primary rate next. If that is also
+                // unpriceable, retry the stage's declared model through the fallback
+                // provider's price view — only when it differs from the billed model
+                // — so a billed stage does not read as $0 (#855, #859, #865).
                 this.fallbackUnpricedCalls += 1;
                 const stageNamedFallback = primaryError === undefined;
                 const estimateModel = this.primaryEstimateModel(opts, stageNamedFallback);
@@ -1693,7 +1697,10 @@ class FallbackProvider {
                 const stageModel = typeof opts.model === 'string' && opts.model.length > 0
                     ? opts.model
                     : undefined;
-                if (estimate === 0 && stageNamedFallback && stageModel !== undefined) {
+                if (estimate === 0 &&
+                    stageNamedFallback &&
+                    stageModel !== undefined &&
+                    stageModel !== model) {
                     estimate = await this.fallbackPricing.resolveCostMicroUsdc(stageModel, result.usage);
                     if (estimate > 0)
                         pricedAtModel = stageModel;
@@ -2757,6 +2764,7 @@ exports.readSeverityThresholdFromEnv = readSeverityThresholdFromEnv;
 exports.formatFindings = formatFindings;
 exports.formatFindingsWithStats = formatFindingsWithStats;
 exports.normalizeFinding = normalizeFinding;
+exports.normalizeRepoRelativePath = normalizeRepoRelativePath;
 exports.dedupeFindings = dedupeFindings;
 exports.filterBySeverity = filterBySeverity;
 exports.countFindings = countFindings;
@@ -3020,9 +3028,11 @@ function normalizeFinding(raw, stageId) {
     }
     const file = explicitFile ?? locationFile;
     // A differing file+location pair names different files; the location line
-    // belongs to the other file and must not anchor this one (#860).
+    // belongs to the other file and must not anchor this one (#860). Paths
+    // written independently can differ in spelling (./, //, case) or the
+    // location can name only a line; compare normalized paths (#866).
     const lineFromLocation = locationLine !== undefined &&
-        (explicitFile === null || explicitFile === locationFile);
+        (explicitFile === null || pathsMatchForLocation(explicitFile, locationFile));
     const lineRaw = obj['line'] ?? obj['line_number'] ?? obj['lineNumber'];
     let line;
     if (typeof lineRaw === 'number' && Number.isFinite(lineRaw) && lineRaw > 0) {
@@ -3061,6 +3071,24 @@ function normalizeFinding(raw, stageId) {
             : {}),
     };
     return finding;
+}
+/** Normalize a repo-relative path for identity checks; null if not one. */
+function normalizeRepoRelativePath(file) {
+    if (file.length === 0 || file.includes('\0') || file.includes('\\'))
+        return null;
+    if (file.startsWith('/') || /^[A-Za-z]:/.test(file))
+        return null;
+    const segments = file.split('/').filter((segment) => segment.length > 0 && segment !== '.');
+    if (segments.length === 0 || segments.includes('..'))
+        return null;
+    return segments.join('/');
+}
+function pathsMatchForLocation(explicitFile, locationFile) {
+    if (locationFile.length === 0)
+        return true;
+    const left = normalizeRepoRelativePath(explicitFile) ?? explicitFile;
+    const right = normalizeRepoRelativePath(locationFile) ?? locationFile;
+    return left.toLowerCase() === right.toLowerCase();
 }
 function stringOr(value) {
     if (typeof value !== 'string')
@@ -3538,7 +3566,7 @@ async function postReview(opts) {
     const candidateComments = buildInlineComments(inlineFindings);
     const inlineComments = [];
     for (const comment of candidateComments) {
-        const path = normalizeRepoRelativePath(comment.path);
+        const path = (0, output_formatter_js_1.normalizeRepoRelativePath)(comment.path);
         if (path === null || !pathExists(path))
             continue;
         inlineComments.push({ ...comment, path });
@@ -3691,16 +3719,6 @@ function parseEmbeddedFindings(body) {
     catch {
         return [];
     }
-}
-function normalizeRepoRelativePath(file) {
-    if (file.length === 0 || file.includes('\0') || file.includes('\\'))
-        return null;
-    if (file.startsWith('/') || /^[A-Za-z]:/.test(file))
-        return null;
-    const segments = file.split('/').filter((segment) => segment.length > 0 && segment !== '.');
-    if (segments.length === 0 || segments.includes('..'))
-        return null;
-    return segments.join('/');
 }
 function defaultPathExists(file) {
     try {
@@ -4150,12 +4168,15 @@ async function run(args) {
             `(primary calls: ${fallback.callCount})${why}`);
         if (fallback.fallbackUnpricedCalls > 0) {
             const unresolved = fallback.fallbackUnresolvedEstimateCalls;
-            const quoted = `'${fallback.fallbackEstimateModels.join("', '")}'`;
-            const estimateNote = unresolved > 0
-                ? ` — ${unresolved} without any price estimate`
-                : fallback.fallbackEstimateModels.length === 1
-                    ? ` — cost estimated at the ${quoted} rate`
-                    : ` — cost estimated at the ${quoted} rates`;
+            const resolved = fallback.fallbackUnpricedCalls - unresolved;
+            const models = fallback.fallbackEstimateModels;
+            const quoted = `'${models.join("', '")}'`;
+            const rateWord = models.length === 1 ? 'rate' : 'rates';
+            const estimateNote = resolved === fallback.fallbackUnpricedCalls
+                ? ` — cost estimated at the ${quoted} ${rateWord}`
+                : models.length === 0
+                    ? ` — ${unresolved} without any price estimate`
+                    : ` — ${resolved} estimated at the ${quoted} ${rateWord}, ${unresolved} without any price estimate`;
             (0, streaming_js_1.notice)(`↻ provider fallback: ${fallback.fallbackUnpricedCalls} unpriced fallback call(s)` +
                 estimateNote);
         }

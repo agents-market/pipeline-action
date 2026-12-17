@@ -53,6 +53,7 @@ import { ACTION_VERSION } from './version.js';
 import { computeStatus } from './status-check.js';
 import {
   isSeverity,
+  normalizeRepoRelativePath,
   severityRank,
 } from './output-formatter.js';
 
@@ -624,14 +625,6 @@ export function parseEmbeddedFindings(body: string | null | undefined): ReviewFi
   } catch {
     return [];
   }
-}
-
-function normalizeRepoRelativePath(file: string): string | null {
-  if (file.length === 0 || file.includes('\0') || file.includes('\\')) return null;
-  if (file.startsWith('/') || /^[A-Za-z]:/.test(file)) return null;
-  const segments = file.split('/').filter((segment) => segment.length > 0 && segment !== '.');
-  if (segments.length === 0 || segments.includes('..')) return null;
-  return segments.join('/');
 }
 
 function defaultPathExists(file: string): boolean {
