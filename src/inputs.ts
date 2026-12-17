@@ -322,11 +322,13 @@ export function resolveFallback(
   provider: ProviderName | null;
   model: string;
   fallback_on_error: FallbackOnErrorMode;
+  /** The key the gate resolved for the fallback, for the wiring (#889). */
+  key: string | null;
 } {
   const fallbackOnErrorResolved = normalizeFallbackOnError(fallbackOnError);
   const providerRaw = (rawProvider ?? '').trim();
   if (providerRaw === '') {
-    return { provider: null, model: '', fallback_on_error: fallbackOnErrorResolved };
+    return { provider: null, model: '', fallback_on_error: fallbackOnErrorResolved, key: null };
   }
   let normalized: ProviderName;
   try {
@@ -354,16 +356,17 @@ export function resolveFallback(
   const requested = (rawModel ?? '').trim();
   const model = requested.length > 0 ? requested : DEFAULT_FALLBACK_MODELS[normalized];
   if (normalized === primaryProvider && model === primaryModel.trim()) {
-    return { provider: null, model: '', fallback_on_error: fallbackOnErrorResolved };
+    return { provider: null, model: '', fallback_on_error: fallbackOnErrorResolved, key: null };
   }
   const key = resolveProviderKey(explicitKey, normalized, primaryProvider, env);
   if (!key) {
-    return { provider: null, model: '', fallback_on_error: fallbackOnErrorResolved };
+    return { provider: null, model: '', fallback_on_error: fallbackOnErrorResolved, key: null };
   }
   return {
     provider: normalized,
     model,
     fallback_on_error: fallbackOnErrorResolved,
+    key,
   };
 }
 
@@ -451,9 +454,7 @@ export function readInputs(env: NodeJS.ProcessEnv = process.env): ActionInputs {
     primary_model: primaryModel,
     configured_provider_keys: configuredProviderKeys(env),
     openrouter_api_key: resolveProviderKey(explicitKey, 'openrouter', primaryProvider, env),
-    fallback_api_key: fallbackResolved.provider
-      ? resolveProviderKey(explicitKey, fallbackResolved.provider, primaryProvider, env)
-      : null,
+    fallback_api_key: fallbackResolved.key,
     fallback_provider: fallbackResolved.provider,
     fallback_model: fallbackResolved.model,
     fallback_on_error: fallbackResolved.fallback_on_error,

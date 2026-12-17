@@ -1,5 +1,12 @@
 # Changelog — `@agentsmarket/pipeline-action`
 
+## [0.6.50](https://github.com/agents-market/main/compare/pipeline-action-v0.6.49...pipeline-action-v0.6.50) (2026-12-17)
+
+
+### Bug Fixes
+
+* **pipeline-action:** gate shell-backed tool skills and read gates from parsed env ([#888](https://github.com/agents-market/main/issues/888)-[#890](https://github.com/agents-market/main/issues/890)) ([#892](https://github.com/agents-market/main/issues/892)) ([26bf272](https://github.com/agents-market/main/commit/26bf272a26102b128b199b404ac1039785dcdc5c))
+
 ## [0.6.49](https://github.com/agents-market/main/compare/pipeline-action-v0.6.48...pipeline-action-v0.6.49) (2026-12-17)
 
 
