@@ -165,9 +165,10 @@ export async function run(args: {
   timings.start('validate');
   let loaded: unknown;
   try {
-    // One expansion pass against the filtered env. A second pass defaulted to
-    // process.env and let a `$$`-escaped secret through (#750, #751).
-    loaded = loadPipelineYaml(rawSpec, buildPipelineExpansionEnv(inputs));
+    // One expansion pass against the filtered env passed with the inputs. A
+    // second pass defaulted to process.env and let a `$$`-escaped secret
+    // through (#750, #751); the first pass must use the parsed env too (#884).
+    loaded = loadPipelineYaml(rawSpec, buildPipelineExpansionEnv(inputs, params.env));
   } catch (e) {
     timings.end('validate');
     error(
