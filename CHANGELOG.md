@@ -1,5 +1,12 @@
 # Changelog — `@agentsmarket/pipeline-action`
 
+## [0.6.48](https://github.com/agents-market/main/compare/pipeline-action-v0.6.47...pipeline-action-v0.6.48) (2026-12-17)
+
+
+### Bug Fixes
+
+* **pipeline-action:** default primary model per provider and guard structured locations ([#876](https://github.com/agents-market/main/issues/876)-[#878](https://github.com/agents-market/main/issues/878)) ([#880](https://github.com/agents-market/main/issues/880)) ([692db19](https://github.com/agents-market/main/commit/692db191141ca4172463464fdf35e3e78d9d2b5e))
+
 ## [0.6.47](https://github.com/agents-market/main/compare/pipeline-action-v0.6.46...pipeline-action-v0.6.47) (2026-12-17)
 
 

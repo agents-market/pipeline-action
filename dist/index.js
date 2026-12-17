@@ -2167,10 +2167,10 @@ exports.SUPPORTED_FALLBACK_ON_ERROR = [
 ];
 exports.DEFAULT_FALLBACK_ON_ERROR_MODE = 'any';
 /**
- * The fallback model per provider, used when the consumer names no
- * `fallback_model`. One global default was the bug (#652): `action.yml` used
- * to fill `gpt-4o-mini` for every provider, so an anthropic fallback was
- * rejected by its own allowlist and silently dropped.
+ * The per-provider default model: `fallback_model` when unset, and the
+ * primary model when only `primary_provider`/`provider` is chosen (#876).
+ * One global default was the bug (#652): an openai fallback was rejected by
+ * its own allowlist and silently dropped.
  */
 exports.DEFAULT_FALLBACK_MODELS = {
     minimax: 'MiniMax-M3',
@@ -2354,9 +2354,13 @@ function readInputs(env = process.env) {
         ? normalizeProvider(rawPrimaryProvider, rawPrimaryModel ?? model)
         : provider;
     const trimmedPrimaryModel = rawPrimaryModel?.trim();
+    const trimmedModel = model.trim();
     const primaryModel = trimmedPrimaryModel && trimmedPrimaryModel.length > 0
         ? trimmedPrimaryModel
-        : model.trim();
+        : primaryProvider !== exports.DEFAULT_PROVIDER &&
+            (trimmedModel.length === 0 || trimmedModel === DEFAULT_MODEL)
+            ? exports.DEFAULT_FALLBACK_MODELS[primaryProvider]
+            : trimmedModel;
     const rawFallbackProvider = readEnvString('INPUT_FALLBACK_PROVIDER', null, env);
     const rawFallbackModel = readEnvString('INPUT_FALLBACK_MODEL', null, env);
     const explicitKey = readEnvString('INPUT_API_KEY', null, env);
@@ -2939,6 +2943,10 @@ function parseStringStageOutput(raw, stageId) {
     // 2) Regex fallback — best-effort, documented as lossy.
     return extractFromText(trimmed);
 }
+/** True for a token that looks like a repo path: a slash or a file extension. */
+function isPathLike(candidate) {
+    return candidate.includes('/') || /\.[A-Za-z0-9][A-Za-z0-9._-]*$/.test(candidate);
+}
 /**
  * Regex fallback for plain-text outputs (rare in our wedges, but the
  * the `code-review-security-audit` wedge and the `gh api` error
@@ -2969,11 +2977,8 @@ function extractFromText(text) {
         // Prose after 'in'/'at' ("race condition in the counter") is not a path;
         // only accept a token that contains a slash or a file extension, so the
         // empty-file handling counts it instead of feeding SARIF/inline comments
-        // a bogus path (#726).
-        const file = candidate !== undefined &&
-            (candidate.includes('/') || /\.[A-Za-z0-9][A-Za-z0-9._-]*$/.test(candidate))
-            ? candidate
-            : '';
+        // a bogus path (#726, #877).
+        const file = candidate !== undefined && isPathLike(candidate) ? candidate : '';
         const lineNumRaw = locMatch?.[2];
         const lineNum = lineNumRaw !== undefined ? Number.parseInt(lineNumRaw, 10) : NaN;
         const cweMatch = line.match(cweRe);
@@ -3021,11 +3026,16 @@ function normalizeFinding(raw, stageId) {
     if (location !== null) {
         // LLM findings often spell the line inside location ("path:42",
         // "path:5-7 (note)"); it also arrives alongside `file`, where ignoring it
-        // dropped the line (#777, #783, #854).
+        // dropped the line (#777, #783, #854). A path-shaped token only — the
+        // regex path applies the same guard so regex and structured outputs
+        // agree on prose and bare-number answers (#877, #878). A bare line
+        // (":42") has an empty path and still belongs to the finding's file.
         const parsed = (0, pipeline_runtime_1.parseLocation)(location);
-        locationFile = parsed.path;
-        if (parsed.start_line !== null && parsed.start_line > 0) {
-            locationLine = parsed.start_line;
+        if (parsed.path === '' || isPathLike(parsed.path)) {
+            locationFile = parsed.path;
+            if (parsed.start_line !== null && parsed.start_line > 0) {
+                locationLine = parsed.start_line;
+            }
         }
     }
     const file = explicitFile ?? locationFile;
@@ -4889,7 +4899,7 @@ exports.ACTION_VERSION = package_json_1.default.version;
 
 /***/ }),
 
-/***/ 86:
+/***/ 411:
 /***/ ((module, __unused_webpack_exports, __nccwpck_require__) => {
 
 "use strict";
@@ -72340,7 +72350,7 @@ async function loadShippedAdapters() {
         Promise.resolve(/* import() */).then(__nccwpck_require__.t.bind(__nccwpck_require__, 455, 19)),
         Promise.resolve(/* import() */).then(__nccwpck_require__.t.bind(__nccwpck_require__, 136, 19)),
     ]);
-    const dir = fileURLToPath(new URL(/* asset import */ __nccwpck_require__(86), __nccwpck_require__.b));
+    const dir = fileURLToPath(new URL(/* asset import */ __nccwpck_require__(411), __nccwpck_require__.b));
     let entries;
     try {
         entries = await readdir(dir);
@@ -72382,7 +72392,7 @@ async function loadShippedSkill(name) {
         Promise.resolve(/* import() */).then(__nccwpck_require__.t.bind(__nccwpck_require__, 455, 19)),
         Promise.resolve(/* import() */).then(__nccwpck_require__.t.bind(__nccwpck_require__, 136, 19)),
     ]);
-    const dir = fileURLToPath(new URL(/* asset import */ __nccwpck_require__(86), __nccwpck_require__.b));
+    const dir = fileURLToPath(new URL(/* asset import */ __nccwpck_require__(411), __nccwpck_require__.b));
     try {
         return await readFile(`${dir}/${name}/SKILL.md`, 'utf8');
     }
@@ -92489,7 +92499,7 @@ async function runPipeline(spec, inputs, opts) {
 /***/ ((module) => {
 
 "use strict";
-module.exports = /*#__PURE__*/JSON.parse('{"name":"@agentsmarket/pipeline-action","version":"0.6.47","description":"GitHub Action that runs an agentsmarket pipeline.yaml inside a step. Streams stage outputs as GH log groups, sets action outputs on success.","license":"MIT","main":"./dist/index.js","repository":{"type":"git","url":"git+https://github.com/agents-market/pipeline-action.git"},"homepage":"https://github.com/agents-market/pipeline-action#readme","files":["dist","src","action.yml","README.md","examples"],"scripts":{"build":"rm -rf dist && ncc build -t src/index.ts -o dist","build:check":"tsc --noEmit","test":"vitest run","lint":"tsc --noEmit","dev":"tsx src/run.ts","typecheck":"tsc --noEmit -p tsconfig.json"},"dependencies":{"@agentsmarket/pipeline-runtime":"workspace:^"},"devDependencies":{"@types/node":"^22.20.7","@vercel/ncc":"^0.45.0","tsx":"^4.23.15","typescript":"^5.6.0","vitest":"^4.1.12"},"engines":{"node":">=20"}}');
+module.exports = /*#__PURE__*/JSON.parse('{"name":"@agentsmarket/pipeline-action","version":"0.6.48","description":"GitHub Action that runs an agentsmarket pipeline.yaml inside a step. Streams stage outputs as GH log groups, sets action outputs on success.","license":"MIT","main":"./dist/index.js","repository":{"type":"git","url":"git+https://github.com/agents-market/pipeline-action.git"},"homepage":"https://github.com/agents-market/pipeline-action#readme","files":["dist","src","action.yml","README.md","examples"],"scripts":{"build":"rm -rf dist && ncc build -t src/index.ts -o dist","build:check":"tsc --noEmit","test":"vitest run","lint":"tsc --noEmit","dev":"tsx src/run.ts","typecheck":"tsc --noEmit -p tsconfig.json"},"dependencies":{"@agentsmarket/pipeline-runtime":"workspace:^"},"devDependencies":{"@types/node":"^22.20.7","@vercel/ncc":"^0.45.0","tsx":"^4.23.15","typescript":"^5.6.0","vitest":"^4.1.12"},"engines":{"node":">=20"}}');
 
 /***/ })
 
