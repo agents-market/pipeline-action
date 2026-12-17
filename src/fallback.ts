@@ -44,8 +44,9 @@
  *     uses the same shared catalogue, stage model and usage as the runtime,
  *     so it copies the runtime's stage price — and can be zero for the same
  *     reason (#846, #847). A stage naming the fallback estimates at the
- *     configured primary model, then at the stage's declared model if that
- *     is unpriced (#855). `run.ts` therefore sums the wrapper's accumulators
+ *     configured primary model, then at the stage's declared model through
+ *     the fallback provider's own price view — the provider that billed the
+ *     call (#855, #859). `run.ts` therefore sums the wrapper's accumulators
  *     for the cost outputs instead of comparing them with the runtime
  *     aggregate, so the estimate is counted once and `cost_usdc ==
  *     total_cost_usdc` regardless of the fallback path.
@@ -251,10 +252,10 @@ export class FallbackProvider implements LLMProvider {
   cost_fallback_micro_usdc = 0;
   /**
    * Estimated fallback spend whose own price list resolved zero, priced at
-   * the primary model's rate (#822, #829, #834). An automatic retry's
-   * estimate equals the runtime's own stage price (same catalogue lookup);
-   * it is a wrapper-total component, never added on top of the runtime
-   * aggregate (#846).
+   * the primary model's rate or the stage model's rate (#822, #829, #834,
+   * #855, #859). An automatic retry's estimate equals the runtime's own stage
+   * price (same catalogue lookup); it is a wrapper-total component, never
+   * added on top of the runtime aggregate (#846).
    */
   cost_fallback_estimated_micro_usdc = 0;
 
@@ -263,15 +264,16 @@ export class FallbackProvider implements LLMProvider {
   /**
    * Fallback calls whose own price list resolved zero (#822, #834); `run.ts`
    * reports the count in its notice. `fallbackUnresolvedEstimateCalls` is the
-   * subset whose primary-rate estimate also resolved zero.
+   * subset whose estimate also resolved zero.
    */
   fallbackUnpricedCalls = 0;
   /**
-   * Unpriced fallback calls whose primary-rate estimate also resolved zero
-   * (#835, #839, #840); `run.ts` reports them as unpriceable in its notice
-   * (#847).
+   * Unpriced fallback calls whose estimate also resolved zero (#835, #839,
+   * #840); `run.ts` reports them as unpriceable in its notice (#847).
    */
   fallbackUnresolvedEstimateCalls = 0;
+  /** Models whose rates produced fallback estimates (#861). */
+  fallbackEstimateModels: string[] = [];
 
   lastPrimaryError: Error | undefined = undefined;
 
@@ -449,8 +451,9 @@ export class FallbackProvider implements LLMProvider {
         // the runtime aggregate and never adds one on top of the other (#846).
         // A stage that named the fallback provider has no primary model in
         // opts; estimate at the configured primary rate first. If that model
-        // is unpriceable, try the stage's declared model — the id the runtime
-        // prices for the stage — so a billed stage does not read as $0 (#855).
+        // is unpriceable, try the stage's declared model through the fallback
+        // provider's price view — the provider that actually billed the call
+        // — so a billed stage does not read as $0 (#855, #859).
         this.fallbackUnpricedCalls += 1;
         const stageNamedFallback = primaryError === undefined;
         const estimateModel = this.primaryEstimateModel(opts, stageNamedFallback);
@@ -458,18 +461,19 @@ export class FallbackProvider implements LLMProvider {
           estimateModel,
           result.usage,
         );
+        let pricedAtModel = estimateModel;
         const stageModel = typeof opts.model === 'string' && opts.model.length > 0
           ? opts.model
           : undefined;
-        if (
-          estimate === 0 &&
-          stageNamedFallback &&
-          stageModel !== undefined &&
-          stageModel !== estimateModel
-        ) {
-          estimate = await this.pricing.resolveCostMicroUsdc(stageModel, result.usage);
+        if (estimate === 0 && stageNamedFallback && stageModel !== undefined) {
+          estimate = await this.fallbackPricing.resolveCostMicroUsdc(stageModel, result.usage);
+          if (estimate > 0) pricedAtModel = stageModel;
         }
-        if (estimate === 0) this.fallbackUnresolvedEstimateCalls += 1;
+        if (estimate === 0) {
+          this.fallbackUnresolvedEstimateCalls += 1;
+        } else if (!this.fallbackEstimateModels.includes(pricedAtModel)) {
+          this.fallbackEstimateModels.push(pricedAtModel);
+        }
         this.cost_fallback_estimated_micro_usdc += estimate;
       } else {
         this.cost_fallback_micro_usdc += micro;

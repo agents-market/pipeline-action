@@ -1,5 +1,12 @@
 # Changelog — `@agentsmarket/pipeline-action`
 
+## [0.6.45](https://github.com/agents-market/main/compare/pipeline-action-v0.6.44...pipeline-action-v0.6.45) (2026-12-17)
+
+
+### Bug Fixes
+
+* **pipeline-action:** price stage estimate via fallback view, name estimate rate, scope location line ([#859](https://github.com/agents-market/main/issues/859), [#860](https://github.com/agents-market/main/issues/860), [#861](https://github.com/agents-market/main/issues/861)) ([#862](https://github.com/agents-market/main/issues/862)) ([6b19ca5](https://github.com/agents-market/main/commit/6b19ca5d07f2c500a5d7eac3a3ceb82742075787))
+
 ## [0.6.44](https://github.com/agents-market/main/compare/pipeline-action-v0.6.43...pipeline-action-v0.6.44) (2026-12-16)
 
 
