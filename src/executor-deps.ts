@@ -62,7 +62,6 @@ import { randomUUID } from 'node:crypto';
 import type { ActionParams } from './action-params.js';
 import {
   PROVIDER_ENV_VARS,
-  configuredProviderKeys,
   type ProviderName,
   type ContextMode,
 } from './inputs.js';
@@ -150,9 +149,12 @@ const zeroPricing: PricingResolver = {
   },
 };
 
-function missingKeyError(provider: ProviderName, model: string): Error {
+function missingKeyError(
+  provider: ProviderName,
+  model: string,
+  configured: ReadonlyArray<ProviderName>,
+): Error {
   const envVar = PROVIDER_ENV_VARS[provider];
-  const configured = configuredProviderKeys();
   const hint =
     configured.length > 0
       ? ` Note: API keys are currently set for: ${configured
@@ -176,9 +178,14 @@ function suggestProviderForModel(model: string): string | null {
   return null;
 }
 
-function pickProvider(providerName: ProviderName, modelName: string, apiKey: string | null): LLMProvider {
+function pickProvider(
+  providerName: ProviderName,
+  modelName: string,
+  apiKey: string | null,
+  configuredProviders: ReadonlyArray<ProviderName>,
+): LLMProvider {
   if (!apiKey) {
-    throw missingKeyError(providerName, modelName);
+    throw missingKeyError(providerName, modelName, configuredProviders);
   }
   let provider: LLMProvider;
   switch (providerName) {
@@ -321,15 +328,16 @@ export async function buildExecutorDeps(params: ActionParams): Promise<StageExec
   const apiKey = params.inputs.api_key;
   const primaryProviderName = params.inputs.primary_provider;
   const primaryModel = params.inputs.primary_model;
+  const configuredProviders = params.inputs.configured_provider_keys ?? [];
   const isLocal = localRunSelected(params);
 
   const primary: LLMProvider = params.inputs.mock
     ? new MockProvider()
     : apiKey
-      ? pickProvider(primaryProviderName, primaryModel, apiKey)
+      ? pickProvider(primaryProviderName, primaryModel, apiKey, configuredProviders)
       : params.inputs.agent_key
         ? marketplaceOnlyProvider(primaryProviderName, primaryModel)
-        : pickProvider(primaryProviderName, primaryModel, apiKey);
+        : pickProvider(primaryProviderName, primaryModel, apiKey, configuredProviders);
 
   // One catalogue instance for the whole run: the wrappers' resolver caches
   // in instance fields, so rebuilding it for the wrapper and deps.pricing
@@ -350,7 +358,7 @@ export async function buildExecutorDeps(params: ActionParams): Promise<StageExec
     const fallbackKey = params.inputs.fallback_api_key ?? null;
     if (fallbackKey) {
       try {
-        fallbackProvider = pickProvider(fallbackName, fallbackModel, fallbackKey);
+        fallbackProvider = pickProvider(fallbackName, fallbackModel, fallbackKey, configuredProviders);
       } catch (err) {
         // A fallback that does not exist must SAY so. The error used to be
         // swallowed into `fallback = null`, so the run had no fallback and no
