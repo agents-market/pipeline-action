@@ -91,10 +91,10 @@ export const SUPPORTED_FALLBACK_ON_ERROR: readonly FallbackOnErrorMode[] = [
 export const DEFAULT_FALLBACK_ON_ERROR_MODE: FallbackOnErrorMode = 'any';
 
 /**
- * The fallback model per provider, used when the consumer names no
- * `fallback_model`. One global default was the bug (#652): `action.yml` used
- * to fill `gpt-4o-mini` for every provider, so an anthropic fallback was
- * rejected by its own allowlist and silently dropped.
+ * The per-provider default model: `fallback_model` when unset, and the
+ * primary model when only `primary_provider`/`provider` is chosen (#876).
+ * One global default was the bug (#652): an openai fallback was rejected by
+ * its own allowlist and silently dropped.
  */
 export const DEFAULT_FALLBACK_MODELS: Record<ProviderName, string> = {
   minimax: 'MiniMax-M3',
@@ -394,9 +394,14 @@ export function readInputs(env: NodeJS.ProcessEnv = process.env): ActionInputs {
     ? normalizeProvider(rawPrimaryProvider, rawPrimaryModel ?? model)
     : provider;
   const trimmedPrimaryModel = rawPrimaryModel?.trim();
-  const primaryModel = trimmedPrimaryModel && trimmedPrimaryModel.length > 0
-    ? trimmedPrimaryModel
-    : model.trim();
+  const trimmedModel = model.trim();
+  const primaryModel =
+    trimmedPrimaryModel && trimmedPrimaryModel.length > 0
+      ? trimmedPrimaryModel
+      : primaryProvider !== DEFAULT_PROVIDER &&
+          (trimmedModel.length === 0 || trimmedModel === DEFAULT_MODEL)
+        ? DEFAULT_FALLBACK_MODELS[primaryProvider]
+        : trimmedModel;
 
   const rawFallbackProvider = readEnvString('INPUT_FALLBACK_PROVIDER', null, env);
   const rawFallbackModel = readEnvString('INPUT_FALLBACK_MODEL', null, env);
