@@ -24,8 +24,9 @@
  */
 
 import type { ReviewFinding, FindingsCount } from './output-formatter.js';
+import type { WebhookFormat } from './inputs.js';
 
-export type WebhookFormat = 'slack' | 'discord' | 'teams' | 'auto' | 'custom';
+export type { WebhookFormat };
 
 /** Aggregate run summary posted alongside the findings list. */
 export interface RunSummary {

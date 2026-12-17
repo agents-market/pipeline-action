@@ -207,7 +207,7 @@ After all v0.3.1 / v0.3.2 outputs have been written, the action calls `notify()`
 | Name | Required | Default | Description |
 |------|----------|---------|-------------|
 | `webhook_url` | no | *(empty)* | Incoming-webhook URL. Empty disables the feature. The URL embeds the signing secret — no extra auth header is sent. |
-| `webhook_format` | no | `auto` | Force a payload format (`slack` / `discord` / `teams`) or sniff from the URL hostname (`auto`). |
+| `webhook_format` | no | `auto` | Force a payload format (`slack` / `discord` / `teams` / `custom`) or sniff from the URL hostname (`auto`). |
 
 ### Auth model
 

@@ -106,13 +106,14 @@ export const DEFAULT_FALLBACK_MODELS: Record<ProviderName, string> = {
 
 export const DEFAULT_FALLBACK_MODEL = DEFAULT_FALLBACK_MODELS.openai;
 
-export type WebhookFormat = 'slack' | 'discord' | 'teams' | 'auto';
+export type WebhookFormat = 'slack' | 'discord' | 'teams' | 'auto' | 'custom';
 
 export const SUPPORTED_WEBHOOK_FORMATS: readonly WebhookFormat[] = [
   'slack',
   'discord',
   'teams',
   'auto',
+  'custom',
 ];
 
 export const DEFAULT_WEBHOOK_FORMAT: WebhookFormat = 'auto';
@@ -177,6 +178,11 @@ export interface ActionInputs {
    * selected primary provider's key is missing (#810).
    */
   configured_provider_keys?: ProviderName[];
+  /**
+   * OpenRouter price-list key resolved from the same environment `readInputs`
+   * parsed (#871). Null when none was configured.
+   */
+  openrouter_api_key?: string | null;
   fallback_provider: ProviderName | null;
   fallback_model: string;
   fallback_on_error: FallbackOnErrorMode;
@@ -394,18 +400,19 @@ export function readInputs(env: NodeJS.ProcessEnv = process.env): ActionInputs {
 
   const rawFallbackProvider = readEnvString('INPUT_FALLBACK_PROVIDER', null, env);
   const rawFallbackModel = readEnvString('INPUT_FALLBACK_MODEL', null, env);
+  const explicitKey = readEnvString('INPUT_API_KEY', null, env);
   const fallbackResolved = resolveFallback(
     rawFallbackProvider,
     rawFallbackModel,
     env.INPUT_FALLBACK_ON_ERROR,
-    readEnvString('INPUT_API_KEY', null, env),
+    explicitKey,
     primaryProvider,
     primaryModel,
     env,
   );
 
   const apiKey = resolveApiKeyForProvider(
-    readEnvString('INPUT_API_KEY', null, env),
+    explicitKey,
     primaryProvider,
     env,
   );
@@ -432,6 +439,7 @@ export function readInputs(env: NodeJS.ProcessEnv = process.env): ActionInputs {
     primary_provider: primaryProvider,
     primary_model: primaryModel,
     configured_provider_keys: configuredProviderKeys(env),
+    openrouter_api_key: resolveProviderKey(explicitKey, 'openrouter', primaryProvider, env),
     fallback_provider: fallbackResolved.provider,
     fallback_model: fallbackResolved.model,
     fallback_on_error: fallbackResolved.fallback_on_error,

@@ -1127,15 +1127,14 @@ function pickProvider(providerName, modelName, apiKey) {
     }
     return provider;
 }
-function buildRuntimePricing(provider, apiKey) {
+function buildRuntimePricing(provider, apiKey, openrouterApiKey) {
     // Only an OpenRouter key may reach openrouter.ai. The composite used to get
     // the primary provider's key, so a MiniMax or Anthropic secret was sent as a
     // Bearer token to an unrelated third party whenever the MiniMax table missed
-    // the model. Without an OpenRouter key the price list is read anonymously —
-    // the endpoint is public.
-    const openRouterKey = provider === 'openrouter'
-        ? apiKey
-        : (process.env.OPENROUTER_API_KEY ?? null);
+    // the model. The price-list key comes from the inputs parsed out of the same
+    // environment (#871), never from a fresh process.env read. Without an
+    // OpenRouter key the price list is read anonymously — the endpoint is public.
+    const openRouterKey = provider === 'openrouter' ? apiKey : openrouterApiKey;
     if (!apiKey && !openRouterKey)
         return zeroPricing;
     return new pipeline_runtime_1.CompositePricingResolver([
@@ -1229,7 +1228,7 @@ async function buildExecutorDeps(params) {
     // One catalogue instance for the whole run: the wrappers' resolver caches
     // in instance fields, so rebuilding it for the wrapper and deps.pricing
     // fetched the OpenRouter/OpenCode price lists twice (#721).
-    const runtimePricing = buildRuntimePricing(primaryProviderName, apiKey);
+    const runtimePricing = buildRuntimePricing(primaryProviderName, apiKey, params.inputs.openrouter_api_key ?? null);
     let effectiveProvider = primary;
     let fallbackProvider = null;
     if (!params.inputs.mock && params.inputs.fallback_provider) {
@@ -2186,6 +2185,7 @@ exports.SUPPORTED_WEBHOOK_FORMATS = [
     'discord',
     'teams',
     'auto',
+    'custom',
 ];
 exports.DEFAULT_WEBHOOK_FORMAT = 'auto';
 function normalizeWebhookFormat(raw) {
@@ -2359,8 +2359,9 @@ function readInputs(env = process.env) {
         : model.trim();
     const rawFallbackProvider = readEnvString('INPUT_FALLBACK_PROVIDER', null, env);
     const rawFallbackModel = readEnvString('INPUT_FALLBACK_MODEL', null, env);
-    const fallbackResolved = resolveFallback(rawFallbackProvider, rawFallbackModel, env.INPUT_FALLBACK_ON_ERROR, readEnvString('INPUT_API_KEY', null, env), primaryProvider, primaryModel, env);
-    const apiKey = resolveApiKeyForProvider(readEnvString('INPUT_API_KEY', null, env), primaryProvider, env);
+    const explicitKey = readEnvString('INPUT_API_KEY', null, env);
+    const fallbackResolved = resolveFallback(rawFallbackProvider, rawFallbackModel, env.INPUT_FALLBACK_ON_ERROR, explicitKey, primaryProvider, primaryModel, env);
+    const apiKey = resolveApiKeyForProvider(explicitKey, primaryProvider, env);
     return {
         api_key: apiKey,
         // `provider`/`model` are the v0.3.x names of `primary_provider`/
@@ -2382,6 +2383,7 @@ function readInputs(env = process.env) {
         primary_provider: primaryProvider,
         primary_model: primaryModel,
         configured_provider_keys: configuredProviderKeys(env),
+        openrouter_api_key: resolveProviderKey(explicitKey, 'openrouter', primaryProvider, env),
         fallback_provider: fallbackResolved.provider,
         fallback_model: fallbackResolved.model,
         fallback_on_error: fallbackResolved.fallback_on_error,
