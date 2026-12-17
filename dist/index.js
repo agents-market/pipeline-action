@@ -791,6 +791,7 @@ exports.resolveExecutionMode = resolveExecutionMode;
 exports.checkShellConsent = checkShellConsent;
 exports.resolveServerSlug = resolveServerSlug;
 const inputs_js_1 = __nccwpck_require__(601);
+const pipeline_runtime_1 = __nccwpck_require__(62);
 function decideExecutionMode(input) {
     const hasMarketplace = typeof input.marketplaceKey === 'string' && input.marketplaceKey.length > 0;
     const hasProvider = typeof input.providerKey === 'string' && input.providerKey.length > 0;
@@ -866,27 +867,37 @@ function resolveExecutionMode(inputs) {
     });
 }
 /**
- * May this run execute the pipeline's `shell:` stages?
- *
- * A `shell:` stage runs a command the pipeline author chose, on this runner,
- * with this runner's tokens, secrets and network. The author is a stranger
- * until the buyer reads the YAML, so the buyer — not the author, not the
- * action, not `allow_shell` being quietly true — has to consent.
- *
- *   - server mode: never. The server is not a command runner, and letting a
- *     marketplace flag reach it would turn hosting into arbitrary execution.
- *   - local mode: only with `allow_shell: true`.
- *
- * Returns the reason when the run may not proceed. Silently skipping the
- * stage instead would leave the pipeline reporting success on work it never
- * did, so both refusals are hard errors naming the stage and the command.
+ * Tool skills that drive the local shell executor. Keep in sync with the
+ * runtime's tools that read `ctx.shell` (`audit_issues`, `agent_cli`).
  */
+const SHELL_BACKED_TOOL_SKILLS = new Set(['agent_cli', 'audit_issues']);
+function shellToolSkill(stage) {
+    const uses = typeof stage.uses === 'string'
+        ? [stage.uses]
+        : Array.isArray(stage.uses)
+            ? stage.uses
+            : [];
+    for (const entry of uses) {
+        if (typeof entry !== 'string')
+            continue;
+        const { id } = (0, pipeline_runtime_1.parseUsesEntry)(entry);
+        if (SHELL_BACKED_TOOL_SKILLS.has(id))
+            return id;
+    }
+    return null;
+}
 function checkShellConsent(input) {
     const collectShellStages = (stages) => {
         const shellStages = [];
         for (const stage of stages) {
-            if (stage.shell !== undefined && stage.shell !== null)
-                shellStages.push(stage);
+            if (stage.shell !== undefined && stage.shell !== null) {
+                shellStages.push({ id: stage.id, shell: stage.shell });
+            }
+            else {
+                const toolSkill = shellToolSkill(stage);
+                if (toolSkill !== null)
+                    shellStages.push({ id: stage.id, toolSkill });
+            }
             const body = stage.loop?.body;
             if (Array.isArray(body)) {
                 shellStages.push(...collectShellStages(body.filter((entry) => typeof entry === 'object' && entry !== null)));
@@ -898,6 +909,24 @@ function checkShellConsent(input) {
     if (!first)
         return { ok: true };
     const stageId = first.id ?? '<no-id>';
+    if (first.toolSkill !== undefined) {
+        const skill = `\`tool:${first.toolSkill}\``;
+        if (input.mode === 'server') {
+            return {
+                error: `pipeline "${input.pipelineName}" asks to use tool skill ${skill} (stage "${stageId}"), ` +
+                    'which drives the shell, but the server does not run commands. Run it locally instead: drop ' +
+                    'AGENTSMARKET_PRIVATE_KEY so the pipeline executes on your own runner.',
+            };
+        }
+        if (!input.allowShell) {
+            return {
+                error: `pipeline "${input.pipelineName}" asks to use tool skill ${skill} (stage "${stageId}"), ` +
+                    'which runs commands on this runner. Set allow_shell: true if you trust the author — ' +
+                    'the command runs on this runner with its tokens, secrets and network.',
+            };
+        }
+        return { ok: true };
+    }
     const spec = input.normalizeShell(first.shell);
     const command = spec
         ? [spec.cmd, ...(spec.args ?? [])].join(' ')
@@ -2290,7 +2319,7 @@ function resolveFallback(rawProvider, rawModel, fallbackOnError, explicitKey, pr
     const fallbackOnErrorResolved = normalizeFallbackOnError(fallbackOnError);
     const providerRaw = (rawProvider ?? '').trim();
     if (providerRaw === '') {
-        return { provider: null, model: '', fallback_on_error: fallbackOnErrorResolved };
+        return { provider: null, model: '', fallback_on_error: fallbackOnErrorResolved, key: null };
     }
     let normalized;
     try {
@@ -2316,16 +2345,17 @@ function resolveFallback(rawProvider, rawModel, fallbackOnError, explicitKey, pr
     const requested = (rawModel ?? '').trim();
     const model = requested.length > 0 ? requested : exports.DEFAULT_FALLBACK_MODELS[normalized];
     if (normalized === primaryProvider && model === primaryModel.trim()) {
-        return { provider: null, model: '', fallback_on_error: fallbackOnErrorResolved };
+        return { provider: null, model: '', fallback_on_error: fallbackOnErrorResolved, key: null };
     }
     const key = resolveProviderKey(explicitKey, normalized, primaryProvider, env);
     if (!key) {
-        return { provider: null, model: '', fallback_on_error: fallbackOnErrorResolved };
+        return { provider: null, model: '', fallback_on_error: fallbackOnErrorResolved, key: null };
     }
     return {
         provider: normalized,
         model,
         fallback_on_error: fallbackOnErrorResolved,
+        key,
     };
 }
 /**
@@ -2387,9 +2417,7 @@ function readInputs(env = process.env) {
         primary_model: primaryModel,
         configured_provider_keys: configuredProviderKeys(env),
         openrouter_api_key: resolveProviderKey(explicitKey, 'openrouter', primaryProvider, env),
-        fallback_api_key: fallbackResolved.provider
-            ? resolveProviderKey(explicitKey, fallbackResolved.provider, primaryProvider, env)
-            : null,
+        fallback_api_key: fallbackResolved.key,
         fallback_provider: fallbackResolved.provider,
         fallback_model: fallbackResolved.model,
         fallback_on_error: fallbackResolved.fallback_on_error,
@@ -4117,10 +4145,10 @@ async function run(args) {
     // ---- Stage 4/4: format_output ----
     timings.start('format_output');
     const { findings, stats: formatStats } = (0, output_formatter_js_1.formatFindingsWithStats)(result.outputs);
-    const severityThreshold = (0, output_formatter_js_1.readSeverityThresholdFromEnv)();
+    const severityThreshold = (0, output_formatter_js_1.readSeverityThresholdFromEnv)(params.env);
     const filteredFindings = (0, output_formatter_js_1.filterBySeverity)(findings, severityThreshold);
     const findingsCount = (0, output_formatter_js_1.countFindings)(findings);
-    const failOn = (0, status_check_js_1.readFailOnFromEnv)();
+    const failOn = (0, status_check_js_1.readFailOnFromEnv)(params.env);
     const statusResult = (0, status_check_js_1.computeStatus)(findings, failOn);
     (0, streaming_js_1.writeOutput)('findings_json', JSON.stringify(findings));
     (0, streaming_js_1.writeOutput)('summary_only_findings_json', JSON.stringify(filteredFindings));
@@ -4903,7 +4931,7 @@ exports.ACTION_VERSION = package_json_1.default.version;
 
 /***/ }),
 
-/***/ 411:
+/***/ 86:
 /***/ ((module, __unused_webpack_exports, __nccwpck_require__) => {
 
 "use strict";
@@ -72354,7 +72382,7 @@ async function loadShippedAdapters() {
         Promise.resolve(/* import() */).then(__nccwpck_require__.t.bind(__nccwpck_require__, 455, 19)),
         Promise.resolve(/* import() */).then(__nccwpck_require__.t.bind(__nccwpck_require__, 136, 19)),
     ]);
-    const dir = fileURLToPath(new URL(/* asset import */ __nccwpck_require__(411), __nccwpck_require__.b));
+    const dir = fileURLToPath(new URL(/* asset import */ __nccwpck_require__(86), __nccwpck_require__.b));
     let entries;
     try {
         entries = await readdir(dir);
@@ -72396,7 +72424,7 @@ async function loadShippedSkill(name) {
         Promise.resolve(/* import() */).then(__nccwpck_require__.t.bind(__nccwpck_require__, 455, 19)),
         Promise.resolve(/* import() */).then(__nccwpck_require__.t.bind(__nccwpck_require__, 136, 19)),
     ]);
-    const dir = fileURLToPath(new URL(/* asset import */ __nccwpck_require__(411), __nccwpck_require__.b));
+    const dir = fileURLToPath(new URL(/* asset import */ __nccwpck_require__(86), __nccwpck_require__.b));
     try {
         return await readFile(`${dir}/${name}/SKILL.md`, 'utf8');
     }
@@ -92503,7 +92531,7 @@ async function runPipeline(spec, inputs, opts) {
 /***/ ((module) => {
 
 "use strict";
-module.exports = /*#__PURE__*/JSON.parse('{"name":"@agentsmarket/pipeline-action","version":"0.6.49","description":"GitHub Action that runs an agentsmarket pipeline.yaml inside a step. Streams stage outputs as GH log groups, sets action outputs on success.","license":"MIT","main":"./dist/index.js","repository":{"type":"git","url":"git+https://github.com/agents-market/pipeline-action.git"},"homepage":"https://github.com/agents-market/pipeline-action#readme","files":["dist","src","action.yml","README.md","examples"],"scripts":{"build":"rm -rf dist && ncc build -t src/index.ts -o dist","build:check":"tsc --noEmit","test":"vitest run","lint":"tsc --noEmit","dev":"tsx src/run.ts","typecheck":"tsc --noEmit -p tsconfig.json"},"dependencies":{"@agentsmarket/pipeline-runtime":"workspace:^"},"devDependencies":{"@types/node":"^22.20.7","@vercel/ncc":"^0.45.0","tsx":"^4.23.15","typescript":"^5.6.0","vitest":"^4.1.12"},"engines":{"node":">=20"}}');
+module.exports = /*#__PURE__*/JSON.parse('{"name":"@agentsmarket/pipeline-action","version":"0.6.50","description":"GitHub Action that runs an agentsmarket pipeline.yaml inside a step. Streams stage outputs as GH log groups, sets action outputs on success.","license":"MIT","main":"./dist/index.js","repository":{"type":"git","url":"git+https://github.com/agents-market/pipeline-action.git"},"homepage":"https://github.com/agents-market/pipeline-action#readme","files":["dist","src","action.yml","README.md","examples"],"scripts":{"build":"rm -rf dist && ncc build -t src/index.ts -o dist","build:check":"tsc --noEmit","test":"vitest run","lint":"tsc --noEmit","dev":"tsx src/run.ts","typecheck":"tsc --noEmit -p tsconfig.json"},"dependencies":{"@agentsmarket/pipeline-runtime":"workspace:^"},"devDependencies":{"@types/node":"^22.20.7","@vercel/ncc":"^0.45.0","tsx":"^4.23.15","typescript":"^5.6.0","vitest":"^4.1.12"},"engines":{"node":">=20"}}');
 
 /***/ })
 

@@ -46,7 +46,7 @@ inputs:
     required: false
     default: 'diff'
   allow_shell:
-    description: "Allow a `shell:` stage in the pipeline to run a command on this runner. Default `false`: a shell stage executes an author-chosen command with this runner's tokens, secrets and network, so the pipeline author gets no say — only you do. Read the `shell:` lines of pipeline.yaml, then set this to `true` if you trust them. Never has an effect in server mode (marketplace key set): the server does not run commands and always refuses such a pipeline."
+    description: "Allow a `shell:` stage — or a tool skill that drives the runner's shell (`tool:audit_issues`, `tool:agent_cli`) — to run a command on this runner. Default `false`: the stage executes an author-chosen command with this runner's tokens, secrets and network, so the pipeline author gets no say — only you do. Read the `shell:` lines and shell-backed `uses:` tool stages of pipeline.yaml, then set this to `true` if you trust them. Never has an effect in server mode (marketplace key set): the server does not run commands and always refuses such a pipeline."
     required: false
     default: 'false'
   webhook_url:
