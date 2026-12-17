@@ -1,5 +1,12 @@
 # Changelog — `@agentsmarket/pipeline-action`
 
+## [0.6.51](https://github.com/agents-market/main/compare/pipeline-action-v0.6.50...pipeline-action-v0.6.51) (2026-12-17)
+
+
+### Bug Fixes
+
+* **pipeline-action:** filter *_CRED secrets and carry parsed env into gates and hints ([#894](https://github.com/agents-market/main/issues/894)-[#896](https://github.com/agents-market/main/issues/896)) ([#898](https://github.com/agents-market/main/issues/898)) ([dd2c8c9](https://github.com/agents-market/main/commit/dd2c8c9a65bf2a557a111729237f7a54afcd6b8a))
+
 ## [0.6.50](https://github.com/agents-market/main/compare/pipeline-action-v0.6.49...pipeline-action-v0.6.50) (2026-12-17)
 
 

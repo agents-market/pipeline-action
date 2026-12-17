@@ -426,7 +426,7 @@ export async function run(args: {
   // consumers see no change unless they opt in. SARIF is built from the
   // same `findings` array as `findings_json` to guarantee consistency.
   if (inputs.output_format === 'sarif') {
-    const sarifContext = buildSarifContext();
+    const sarifContext = buildSarifContext(params.env);
     const sarifLog = formatFindingsAsSarif(findings, sarifContext);
     writeOutput('findings_sarif', JSON.stringify(sarifLog));
   }
@@ -499,7 +499,7 @@ export async function run(args: {
   // v0.3.4 — webhook notification (Slack / Discord / Teams). Failures are
   // non-fatal: the pipeline result is unaffected, `webhook_status` output
   // captures the outcome (`sent` / `skipped` / `failed`).
-  const prContext = readPullRequestContextFromEnv();
+  const prContext = readPullRequestContextFromEnv(params.env);
   const webhookResult = await notify({
     url: inputs.webhook_url ?? '',
     format: inputs.webhook_format,
@@ -568,7 +568,7 @@ function stageOutputKey(stageId: string): string {
  * Discord URL as its only auth. Specs read AGENTSMARKET_* instead.
  */
 const SECRET_ENV_NAME =
-  /(^|_)(KEY|TOKEN|SECRET|PASSWORD|PASSWD|CREDENTIALS?|URL|CERT|WEBHOOK|HOOK|PAT|AUTH|SESSION)($|_)/i;
+  /(^|_)(KEY|TOKEN|SECRET|PASSWORD|PASSWD|CRED|CREDENTIALS?|URL|CERT|WEBHOOK|HOOK|PAT|AUTH|SESSION)($|_)/i;
 
 export function buildPipelineExpansionEnv(
   inputs: import('./inputs.js').ActionInputs,
@@ -637,10 +637,12 @@ function readPullRequestContextFromEnv(
  * `formatFindingsAsSarif` skips the provenance block — Code Scanning still
  * accepts SARIF without provenance, but anchors to a commit when present.
  */
-function buildSarifContext(): import('./formatters/sarif.js').SarifContext {
-  const repo = process.env['GITHUB_REPOSITORY'] ?? '';
-  const commitSha = process.env['GITHUB_SHA'] ?? process.env['COMMIT_SHA'] ?? '';
-  const ref = process.env['GITHUB_REF'] ?? '';
+function buildSarifContext(
+  env: NodeJS.ProcessEnv = process.env,
+): import('./formatters/sarif.js').SarifContext {
+  const repo = env['GITHUB_REPOSITORY'] ?? '';
+  const commitSha = env['GITHUB_SHA'] ?? env['COMMIT_SHA'] ?? '';
+  const ref = env['GITHUB_REF'] ?? '';
   const branch = ref.startsWith('refs/heads/') ? ref.slice('refs/heads/'.length) : '';
   return { repo, commit_sha: commitSha, ...(branch.length > 0 ? { branch } : {}) };
 }

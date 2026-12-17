@@ -1090,9 +1090,8 @@ const zeroPricing = {
         return 0;
     },
 };
-function missingKeyError(provider, model) {
+function missingKeyError(provider, model, configured) {
     const envVar = inputs_js_1.PROVIDER_ENV_VARS[provider];
-    const configured = (0, inputs_js_1.configuredProviderKeys)();
     const hint = configured.length > 0
         ? ` Note: API keys are currently set for: ${configured
             .map((name) => `${name} (${inputs_js_1.PROVIDER_ENV_VARS[name]})`)
@@ -1116,9 +1115,9 @@ function suggestProviderForModel(model) {
         return 'openrouter';
     return null;
 }
-function pickProvider(providerName, modelName, apiKey) {
+function pickProvider(providerName, modelName, apiKey, configuredProviders) {
     if (!apiKey) {
-        throw missingKeyError(providerName, modelName);
+        throw missingKeyError(providerName, modelName, configuredProviders);
     }
     let provider;
     switch (providerName) {
@@ -1246,14 +1245,15 @@ async function buildExecutorDeps(params) {
     const apiKey = params.inputs.api_key;
     const primaryProviderName = params.inputs.primary_provider;
     const primaryModel = params.inputs.primary_model;
+    const configuredProviders = params.inputs.configured_provider_keys ?? [];
     const isLocal = localRunSelected(params);
     const primary = params.inputs.mock
         ? new MockProvider()
         : apiKey
-            ? pickProvider(primaryProviderName, primaryModel, apiKey)
+            ? pickProvider(primaryProviderName, primaryModel, apiKey, configuredProviders)
             : params.inputs.agent_key
                 ? marketplaceOnlyProvider(primaryProviderName, primaryModel)
-                : pickProvider(primaryProviderName, primaryModel, apiKey);
+                : pickProvider(primaryProviderName, primaryModel, apiKey, configuredProviders);
     // One catalogue instance for the whole run: the wrappers' resolver caches
     // in instance fields, so rebuilding it for the wrapper and deps.pricing
     // fetched the OpenRouter/OpenCode price lists twice (#721).
@@ -1268,7 +1268,7 @@ async function buildExecutorDeps(params) {
         const fallbackKey = params.inputs.fallback_api_key ?? null;
         if (fallbackKey) {
             try {
-                fallbackProvider = pickProvider(fallbackName, fallbackModel, fallbackKey);
+                fallbackProvider = pickProvider(fallbackName, fallbackModel, fallbackKey, configuredProviders);
             }
             catch (err) {
                 // A fallback that does not exist must SAY so. The error used to be
@@ -4168,7 +4168,7 @@ async function run(args) {
     // consumers see no change unless they opt in. SARIF is built from the
     // same `findings` array as `findings_json` to guarantee consistency.
     if (inputs.output_format === 'sarif') {
-        const sarifContext = buildSarifContext();
+        const sarifContext = buildSarifContext(params.env);
         const sarifLog = (0, sarif_js_1.formatFindingsAsSarif)(findings, sarifContext);
         (0, streaming_js_1.writeOutput)('findings_sarif', JSON.stringify(sarifLog));
     }
@@ -4231,7 +4231,7 @@ async function run(args) {
     // v0.3.4 — webhook notification (Slack / Discord / Teams). Failures are
     // non-fatal: the pipeline result is unaffected, `webhook_status` output
     // captures the outcome (`sent` / `skipped` / `failed`).
-    const prContext = readPullRequestContextFromEnv();
+    const prContext = readPullRequestContextFromEnv(params.env);
     const webhookResult = await (0, notifier_js_1.notify)({
         url: inputs.webhook_url ?? '',
         format: inputs.webhook_format,
@@ -4294,7 +4294,7 @@ function stageOutputKey(stageId) {
  * matches no keyword in SECRET_ENV_NAME — notifier.ts documents the Slack /
  * Discord URL as its only auth. Specs read AGENTSMARKET_* instead.
  */
-const SECRET_ENV_NAME = /(^|_)(KEY|TOKEN|SECRET|PASSWORD|PASSWD|CREDENTIALS?|URL|CERT|WEBHOOK|HOOK|PAT|AUTH|SESSION)($|_)/i;
+const SECRET_ENV_NAME = /(^|_)(KEY|TOKEN|SECRET|PASSWORD|PASSWD|CRED|CREDENTIALS?|URL|CERT|WEBHOOK|HOOK|PAT|AUTH|SESSION)($|_)/i;
 function buildPipelineExpansionEnv(inputs, baseEnv = process.env) {
     const env = {};
     for (const [name, value] of Object.entries(baseEnv)) {
@@ -4357,10 +4357,10 @@ function readPullRequestContextFromEnv(env = process.env) {
  * `formatFindingsAsSarif` skips the provenance block — Code Scanning still
  * accepts SARIF without provenance, but anchors to a commit when present.
  */
-function buildSarifContext() {
-    const repo = process.env['GITHUB_REPOSITORY'] ?? '';
-    const commitSha = process.env['GITHUB_SHA'] ?? process.env['COMMIT_SHA'] ?? '';
-    const ref = process.env['GITHUB_REF'] ?? '';
+function buildSarifContext(env = process.env) {
+    const repo = env['GITHUB_REPOSITORY'] ?? '';
+    const commitSha = env['GITHUB_SHA'] ?? env['COMMIT_SHA'] ?? '';
+    const ref = env['GITHUB_REF'] ?? '';
     const branch = ref.startsWith('refs/heads/') ? ref.slice('refs/heads/'.length) : '';
     return { repo, commit_sha: commitSha, ...(branch.length > 0 ? { branch } : {}) };
 }
@@ -92531,7 +92531,7 @@ async function runPipeline(spec, inputs, opts) {
 /***/ ((module) => {
 
 "use strict";
-module.exports = /*#__PURE__*/JSON.parse('{"name":"@agentsmarket/pipeline-action","version":"0.6.50","description":"GitHub Action that runs an agentsmarket pipeline.yaml inside a step. Streams stage outputs as GH log groups, sets action outputs on success.","license":"MIT","main":"./dist/index.js","repository":{"type":"git","url":"git+https://github.com/agents-market/pipeline-action.git"},"homepage":"https://github.com/agents-market/pipeline-action#readme","files":["dist","src","action.yml","README.md","examples"],"scripts":{"build":"rm -rf dist && ncc build -t src/index.ts -o dist","build:check":"tsc --noEmit","test":"vitest run","lint":"tsc --noEmit","dev":"tsx src/run.ts","typecheck":"tsc --noEmit -p tsconfig.json"},"dependencies":{"@agentsmarket/pipeline-runtime":"workspace:^"},"devDependencies":{"@types/node":"^22.20.7","@vercel/ncc":"^0.45.0","tsx":"^4.23.15","typescript":"^5.6.0","vitest":"^4.1.12"},"engines":{"node":">=20"}}');
+module.exports = /*#__PURE__*/JSON.parse('{"name":"@agentsmarket/pipeline-action","version":"0.6.51","description":"GitHub Action that runs an agentsmarket pipeline.yaml inside a step. Streams stage outputs as GH log groups, sets action outputs on success.","license":"MIT","main":"./dist/index.js","repository":{"type":"git","url":"git+https://github.com/agents-market/pipeline-action.git"},"homepage":"https://github.com/agents-market/pipeline-action#readme","files":["dist","src","action.yml","README.md","examples"],"scripts":{"build":"rm -rf dist && ncc build -t src/index.ts -o dist","build:check":"tsc --noEmit","test":"vitest run","lint":"tsc --noEmit","dev":"tsx src/run.ts","typecheck":"tsc --noEmit -p tsconfig.json"},"dependencies":{"@agentsmarket/pipeline-runtime":"workspace:^"},"devDependencies":{"@types/node":"^22.20.7","@vercel/ncc":"^0.45.0","tsx":"^4.23.15","typescript":"^5.6.0","vitest":"^4.1.12"},"engines":{"node":">=20"}}');
 
 /***/ })
 
