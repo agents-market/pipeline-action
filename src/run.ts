@@ -399,10 +399,10 @@ export async function run(args: {
   // ---- Stage 4/4: format_output ----
   timings.start('format_output');
   const { findings, stats: formatStats } = formatFindingsWithStats(result.outputs);
-  const severityThreshold = readSeverityThresholdFromEnv();
+  const severityThreshold = readSeverityThresholdFromEnv(params.env);
   const filteredFindings = filterBySeverity(findings, severityThreshold);
   const findingsCount = countFindings(findings);
-  const failOn = readFailOnFromEnv();
+  const failOn = readFailOnFromEnv(params.env);
   const statusResult = computeStatus(findings, failOn);
 
   writeOutput('findings_json', JSON.stringify(findings));

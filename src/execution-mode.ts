@@ -23,6 +23,7 @@ import {
   type ActionInputs,
   type ProviderName,
 } from './inputs.js';
+import { parseUsesEntry } from '@agentsmarket/pipeline-runtime';
 
 /** Which executor the action will use. */
 export type ExecutionMode = 'server' | 'local';
@@ -158,26 +159,53 @@ export function resolveExecutionMode(
  * stage instead would leave the pipeline reporting success on work it never
  * did, so both refusals are hard errors naming the stage and the command.
  */
+type ConsentStage = { id?: string; shell?: unknown; uses?: unknown; loop?: { body?: unknown } };
+type ShellRequirement = { id?: string; shell?: unknown; toolSkill?: string };
+
+/**
+ * Tool skills that drive the local shell executor. Keep in sync with the
+ * runtime's tools that read `ctx.shell` (`audit_issues`, `agent_cli`).
+ */
+const SHELL_BACKED_TOOL_SKILLS: ReadonlySet<string> = new Set(['agent_cli', 'audit_issues']);
+
+function shellToolSkill(stage: { uses?: unknown }): string | null {
+  const uses =
+    typeof stage.uses === 'string'
+      ? [stage.uses]
+      : Array.isArray(stage.uses)
+        ? stage.uses
+        : [];
+  for (const entry of uses) {
+    if (typeof entry !== 'string') continue;
+    const { id } = parseUsesEntry(entry);
+    if (SHELL_BACKED_TOOL_SKILLS.has(id)) return id;
+  }
+  return null;
+}
+
 export function checkShellConsent(input: {
   mode: ExecutionMode;
   pipelineName: string;
   allowShell: boolean;
-  stages: Array<{ id?: string; shell?: unknown; loop?: { body?: unknown } }>;
+  stages: ConsentStage[];
   /** Used to render the command; the runtime owns the parsing rules. */
   normalizeShell: (raw: unknown) => { cmd: string; args?: string[] } | null;
 }): { ok: true } | { error: string } {
-  const collectShellStages = (
-    stages: Array<{ id?: string; shell?: unknown; loop?: { body?: unknown } }>,
-  ): Array<{ id?: string; shell?: unknown }> => {
-    const shellStages: Array<{ id?: string; shell?: unknown }> = [];
+  const collectShellStages = (stages: ConsentStage[]): ShellRequirement[] => {
+    const shellStages: ShellRequirement[] = [];
     for (const stage of stages) {
-      if (stage.shell !== undefined && stage.shell !== null) shellStages.push(stage);
+      if (stage.shell !== undefined && stage.shell !== null) {
+        shellStages.push({ id: stage.id, shell: stage.shell });
+      } else {
+        const toolSkill = shellToolSkill(stage);
+        if (toolSkill !== null) shellStages.push({ id: stage.id, toolSkill });
+      }
       const body = stage.loop?.body;
       if (Array.isArray(body)) {
         shellStages.push(
           ...collectShellStages(
             body.filter(
-              (entry): entry is { id?: string; shell?: unknown; loop?: { body?: unknown } } =>
+              (entry): entry is ConsentStage =>
                 typeof entry === 'object' && entry !== null,
             ),
           ),
@@ -191,6 +219,26 @@ export function checkShellConsent(input: {
   if (!first) return { ok: true };
 
   const stageId = first.id ?? '<no-id>';
+  if (first.toolSkill !== undefined) {
+    const skill = `\`tool:${first.toolSkill}\``;
+    if (input.mode === 'server') {
+      return {
+        error:
+          `pipeline "${input.pipelineName}" asks to use tool skill ${skill} (stage "${stageId}"), ` +
+          'which drives the shell, but the server does not run commands. Run it locally instead: drop ' +
+          'AGENTSMARKET_PRIVATE_KEY so the pipeline executes on your own runner.',
+      };
+    }
+    if (!input.allowShell) {
+      return {
+        error:
+          `pipeline "${input.pipelineName}" asks to use tool skill ${skill} (stage "${stageId}"), ` +
+          'which runs commands on this runner. Set allow_shell: true if you trust the author — ' +
+          'the command runs on this runner with its tokens, secrets and network.',
+      };
+    }
+    return { ok: true };
+  }
   const spec = input.normalizeShell(first.shell);
   const command = spec
     ? [spec.cmd, ...(spec.args ?? [])].join(' ')
