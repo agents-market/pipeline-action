@@ -43,13 +43,15 @@
  *     fallback's actual model). For an automatic retry the wrapper's estimate
  *     uses the same shared catalogue, stage model and usage as the runtime,
  *     so it copies the runtime's stage price — and can be zero for the same
- *     reason (#846, #847). A stage naming the fallback estimates at the
- *     configured primary model, then at the stage's declared model through
- *     the fallback provider's own price view — the provider that billed the
- *     call (#855, #859). `run.ts` therefore sums the wrapper's accumulators
- *     for the cost outputs instead of comparing them with the runtime
- *     aggregate, so the estimate is counted once and `cost_usdc ==
- *     total_cost_usdc` regardless of the fallback path.
+ *     reason (#846, #847). The fallback prices the model it actually ran
+ *     through its own price view first; only when that fallback model is
+ *     unpriceable does a stage-named fallback estimate retry the stage's
+ *     declared model through the fallback provider's view, and only when it
+ *     differs from the billed model (#855, #859, #865). `run.ts` therefore
+ *     sums the wrapper's accumulators for the cost outputs instead of
+ *     comparing them with the runtime aggregate, so the estimate is counted
+ *     once and `cost_usdc == total_cost_usdc` regardless of the fallback
+ *     path.
  *
  *   - When both providers fail, {@link BothProvidersFailedError} carries the
  *     primary error as `cause` and the fallback error as `fallbackCause` so
@@ -449,11 +451,13 @@ export class FallbackProvider implements LLMProvider {
         // price (shared catalogue, stage model and usage), so it is a copy of
         // that figure, not extra spend: run.ts uses wrapper totals instead of
         // the runtime aggregate and never adds one on top of the other (#846).
-        // A stage that named the fallback provider has no primary model in
-        // opts; estimate at the configured primary rate first. If that model
-        // is unpriceable, try the stage's declared model through the fallback
-        // provider's price view — the provider that actually billed the call
-        // — so a billed stage does not read as $0 (#855, #859).
+        // `model` — what the fallback actually ran — was just priced through
+        // `fallbackPricing` and resolved zero, so it is unpriceable. A stage
+        // that named the fallback provider has no primary model in opts;
+        // estimate at the configured primary rate next. If that is also
+        // unpriceable, retry the stage's declared model through the fallback
+        // provider's price view — only when it differs from the billed model
+        // — so a billed stage does not read as $0 (#855, #859, #865).
         this.fallbackUnpricedCalls += 1;
         const stageNamedFallback = primaryError === undefined;
         const estimateModel = this.primaryEstimateModel(opts, stageNamedFallback);
@@ -465,7 +469,12 @@ export class FallbackProvider implements LLMProvider {
         const stageModel = typeof opts.model === 'string' && opts.model.length > 0
           ? opts.model
           : undefined;
-        if (estimate === 0 && stageNamedFallback && stageModel !== undefined) {
+        if (
+          estimate === 0 &&
+          stageNamedFallback &&
+          stageModel !== undefined &&
+          stageModel !== model
+        ) {
           estimate = await this.fallbackPricing.resolveCostMicroUsdc(stageModel, result.usage);
           if (estimate > 0) pricedAtModel = stageModel;
         }
