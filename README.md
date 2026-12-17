@@ -65,12 +65,12 @@ jobs:
 | `pipeline_yaml` | no | — | Inline YAML body. Mutually exclusive with `pipeline_file` |
 | `pipeline` | no | spec `name:` | Marketplace pipeline for server execution: `name` or `name@version`. Bare name runs the newest published version. |
 | `agent_key` | no | `$AGENTSMARKET_PRIVATE_KEY` | Buyer identity for server execution. Setting it (with no provider `*_API_KEY`) is what selects server execution. |
-| `model` | no | `MiniMax-M3` | Default model identifier (must be supported by `provider`) |
+| `model` | no | provider's default | Default model identifier (must be supported by `provider`). When unset, defaults per provider: `MiniMax-M3` (minimax), `gpt-4o-mini` (openai), `claude-3-5-haiku-20241022` (anthropic), `openai/gpt-4o-mini` (openrouter), `deepseek-v4.1-flash` (opencode). |
 | `inputs_json` | no | `{}` | JSON object passed to pipeline `inputs` |
 | `mock` | no | `false` | Use deterministic mock provider (no real API) |
 | `context_mode` | no | `diff` | How much code context the LLM sees beyond the PR diff: `diff`, `imports`, `related`, `full`. The runtime does not fetch the extra context yet, and the action does not price it — `cost_usdc` reports the tokens actually spent. The input is carried to the pipeline deps so a runtime that learns to fetch that context can price it from real tokens. |
 | `primary_provider` | no | `minimax` | v0.4.0+ — explicit primary provider override. Defaults to the `provider` input when unset. |
-| `primary_model` | no | `MiniMax-M3` | v0.4.0+ — explicit primary model override. Defaults to the `model` input when unset. |
+| `primary_model` | no | `model` input | v0.4.0+ — explicit primary model override. Defaults to the `model` input when unset. |
 | `fallback_provider` | no | `openai` | v0.4.0+ — secondary provider that catches transient primary failures (HTTP 429, 408/timeout, 5xx). One of `minimax \| openai \| anthropic`. **Silently disabled** when the matching API key (`OPENAI_API_KEY`, etc.) is unset — v0.3.x consumers see zero change. A fallback on the primary's own provider is ignored unless `fallback_model` names a different model (same key, same 429 quota). |
 | `fallback_model` | no | provider's own model | v0.4.0+ — model on the fallback provider. Defaults per provider: `gpt-4o-mini` (openai), `claude-3-5-haiku-20241022` (anthropic), `MiniMax-M3` (minimax), `openai/gpt-4o-mini` (openrouter), `deepseek-v4.1-flash` (opencode). Ignored when fallback is disabled. |
 | `fallback_on_error` | no | `any` | v0.4.0+ — which primary error classes trigger the fallback attempt. One of `rate_limit \| timeout \| server_error \| any`. |

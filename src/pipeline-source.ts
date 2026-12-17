@@ -13,7 +13,10 @@ export class PipelineSourceError extends Error {}
 const SOURCE_ERROR =
   'Exactly one of `pipeline_file` or `pipeline_yaml` must be provided (got both or neither).';
 
-export async function resolvePipelineSource(inputs: ActionInputs): Promise<ActionParams> {
+export async function resolvePipelineSource(
+  inputs: ActionInputs,
+  env: NodeJS.ProcessEnv = process.env,
+): Promise<ActionParams> {
   const hasFile = !!inputs.pipeline_file;
   const hasInline = !!inputs.pipeline_yaml;
   if (hasFile && hasInline) {
@@ -54,6 +57,7 @@ export async function resolvePipelineSource(inputs: ActionInputs): Promise<Actio
     pipeline_spec,
     pipeline_inputs,
     resolved_from,
+    env,
   };
 }
 

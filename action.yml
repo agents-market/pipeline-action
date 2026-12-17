@@ -23,9 +23,8 @@ inputs:
     description: 'Buyer identity for server execution. Defaults to $AGENTSMARKET_PRIVATE_KEY. Setting it (and no provider *_API_KEY) is what selects server execution — that is what pays the pipeline author.'
     required: false
   model:
-    description: 'Default model identifier. Used as the primary model unless `primary_model` is explicitly set.'
+    description: 'Default model identifier. Used as the primary model unless `primary_model` is explicitly set. When unset, defaults per provider (`MiniMax-M3` for minimax, `gpt-4o-mini` for openai, `claude-3-5-haiku-20241022` for anthropic, `openai/gpt-4o-mini` for openrouter, `deepseek-v4.1-flash` for opencode).'
     required: false
-    default: 'MiniMax-M3'
   inputs_json:
     description: 'JSON object of pipeline inputs (passed to spec.inputs).'
     required: false

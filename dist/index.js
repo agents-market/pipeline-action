@@ -1234,10 +1234,9 @@ async function buildExecutorDeps(params) {
     if (!params.inputs.mock && params.inputs.fallback_provider) {
         const fallbackName = params.inputs.fallback_provider;
         const fallbackModel = params.inputs.fallback_model;
-        // The same rule `readInputs` used to decide the fallback exists (#509):
-        // the explicit key belongs to the primary, so a fallback with its own
-        // provider reads its own env var.
-        const fallbackKey = (0, inputs_js_1.resolveProviderKey)(apiKey, fallbackName, primaryProviderName);
+        // The key was resolved by `readInputs` against the same environment its
+        // gate used, so wiring and gate cannot disagree (#509, #882).
+        const fallbackKey = params.inputs.fallback_api_key ?? null;
         if (fallbackKey) {
             try {
                 fallbackProvider = pickProvider(fallbackName, fallbackModel, fallbackKey);
@@ -2346,21 +2345,21 @@ function resolveMarketplaceKey(explicit, env = process.env) {
     return null;
 }
 function readInputs(env = process.env) {
-    const model = readEnvString('INPUT_MODEL', DEFAULT_MODEL, env) ?? DEFAULT_MODEL;
-    const provider = normalizeProvider(readEnvString('INPUT_PROVIDER', exports.DEFAULT_PROVIDER, env) ?? exports.DEFAULT_PROVIDER, model);
+    const rawModel = readEnvString('INPUT_MODEL', null, env);
+    const provider = normalizeProvider(readEnvString('INPUT_PROVIDER', exports.DEFAULT_PROVIDER, env) ?? exports.DEFAULT_PROVIDER, rawModel ?? DEFAULT_MODEL);
+    const trimmedModel = rawModel?.trim() ?? '';
+    const model = trimmedModel.length > 0 ? trimmedModel : exports.DEFAULT_FALLBACK_MODELS[provider];
     const rawPrimaryProvider = readEnvString('INPUT_PRIMARY_PROVIDER', null, env);
     const rawPrimaryModel = readEnvString('INPUT_PRIMARY_MODEL', null, env);
     const primaryProvider = rawPrimaryProvider
         ? normalizeProvider(rawPrimaryProvider, rawPrimaryModel ?? model)
         : provider;
     const trimmedPrimaryModel = rawPrimaryModel?.trim();
-    const trimmedModel = model.trim();
     const primaryModel = trimmedPrimaryModel && trimmedPrimaryModel.length > 0
         ? trimmedPrimaryModel
-        : primaryProvider !== exports.DEFAULT_PROVIDER &&
-            (trimmedModel.length === 0 || trimmedModel === DEFAULT_MODEL)
-            ? exports.DEFAULT_FALLBACK_MODELS[primaryProvider]
-            : trimmedModel;
+        : trimmedModel.length > 0
+            ? trimmedModel
+            : exports.DEFAULT_FALLBACK_MODELS[primaryProvider];
     const rawFallbackProvider = readEnvString('INPUT_FALLBACK_PROVIDER', null, env);
     const rawFallbackModel = readEnvString('INPUT_FALLBACK_MODEL', null, env);
     const explicitKey = readEnvString('INPUT_API_KEY', null, env);
@@ -2388,6 +2387,9 @@ function readInputs(env = process.env) {
         primary_model: primaryModel,
         configured_provider_keys: configuredProviderKeys(env),
         openrouter_api_key: resolveProviderKey(explicitKey, 'openrouter', primaryProvider, env),
+        fallback_api_key: fallbackResolved.provider
+            ? resolveProviderKey(explicitKey, fallbackResolved.provider, primaryProvider, env)
+            : null,
         fallback_provider: fallbackResolved.provider,
         fallback_model: fallbackResolved.model,
         fallback_on_error: fallbackResolved.fallback_on_error,
@@ -3211,7 +3213,7 @@ class PipelineSourceError extends Error {
 }
 exports.PipelineSourceError = PipelineSourceError;
 const SOURCE_ERROR = 'Exactly one of `pipeline_file` or `pipeline_yaml` must be provided (got both or neither).';
-async function resolvePipelineSource(inputs) {
+async function resolvePipelineSource(inputs, env = process.env) {
     const hasFile = !!inputs.pipeline_file;
     const hasInline = !!inputs.pipeline_yaml;
     if (hasFile && hasInline) {
@@ -3250,6 +3252,7 @@ async function resolvePipelineSource(inputs) {
         pipeline_spec,
         pipeline_inputs,
         resolved_from,
+        env,
     };
 }
 function parseInlineInputs(raw) {
@@ -3893,9 +3896,10 @@ async function run(args) {
     timings.start('validate');
     let loaded;
     try {
-        // One expansion pass against the filtered env. A second pass defaulted to
-        // process.env and let a `$$`-escaped secret through (#750, #751).
-        loaded = (0, pipeline_runtime_1.loadPipelineYaml)(rawSpec, buildPipelineExpansionEnv(inputs));
+        // One expansion pass against the filtered env passed with the inputs. A
+        // second pass defaulted to process.env and let a `$$`-escaped secret
+        // through (#750, #751); the first pass must use the parsed env too (#884).
+        loaded = (0, pipeline_runtime_1.loadPipelineYaml)(rawSpec, buildPipelineExpansionEnv(inputs, params.env));
     }
     catch (e) {
         timings.end('validate');
@@ -92714,8 +92718,9 @@ exports.actionName = 'pipeline-action';
 async function main() {
     let inputs = null;
     try {
-        inputs = (0, inputs_js_1.readInputs)();
-        const params = await (0, pipeline_source_js_1.resolvePipelineSource)(inputs);
+        const env = process.env;
+        inputs = (0, inputs_js_1.readInputs)(env);
+        const params = await (0, pipeline_source_js_1.resolvePipelineSource)(inputs, env);
         params.inputs = inputs;
         // Decide who pays before buildExecutorDeps picks a provider: with neither
         // credential the provider pick used to throw first and the catch below

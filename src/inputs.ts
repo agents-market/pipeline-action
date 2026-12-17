@@ -183,6 +183,11 @@ export interface ActionInputs {
    * parsed (#871). Null when none was configured.
    */
   openrouter_api_key?: string | null;
+  /**
+   * Key the fallback provider resolved to in the environment `readInputs`
+   * parsed (#882). Null when fallback is disabled or its key was absent.
+   */
+  fallback_api_key?: string | null;
   fallback_provider: ProviderName | null;
   fallback_model: string;
   fallback_on_error: FallbackOnErrorMode;
@@ -382,11 +387,14 @@ export function resolveMarketplaceKey(
 }
 
 export function readInputs(env: NodeJS.ProcessEnv = process.env): ActionInputs {
-  const model = readEnvString('INPUT_MODEL', DEFAULT_MODEL, env) ?? DEFAULT_MODEL;
+  const rawModel = readEnvString('INPUT_MODEL', null, env);
   const provider = normalizeProvider(
     readEnvString('INPUT_PROVIDER', DEFAULT_PROVIDER, env) ?? DEFAULT_PROVIDER,
-    model,
+    rawModel ?? DEFAULT_MODEL,
   );
+  const trimmedModel = rawModel?.trim() ?? '';
+  const model =
+    trimmedModel.length > 0 ? trimmedModel : DEFAULT_FALLBACK_MODELS[provider];
 
   const rawPrimaryProvider = readEnvString('INPUT_PRIMARY_PROVIDER', null, env);
   const rawPrimaryModel = readEnvString('INPUT_PRIMARY_MODEL', null, env);
@@ -394,14 +402,12 @@ export function readInputs(env: NodeJS.ProcessEnv = process.env): ActionInputs {
     ? normalizeProvider(rawPrimaryProvider, rawPrimaryModel ?? model)
     : provider;
   const trimmedPrimaryModel = rawPrimaryModel?.trim();
-  const trimmedModel = model.trim();
   const primaryModel =
     trimmedPrimaryModel && trimmedPrimaryModel.length > 0
       ? trimmedPrimaryModel
-      : primaryProvider !== DEFAULT_PROVIDER &&
-          (trimmedModel.length === 0 || trimmedModel === DEFAULT_MODEL)
-        ? DEFAULT_FALLBACK_MODELS[primaryProvider]
-        : trimmedModel;
+      : trimmedModel.length > 0
+        ? trimmedModel
+        : DEFAULT_FALLBACK_MODELS[primaryProvider];
 
   const rawFallbackProvider = readEnvString('INPUT_FALLBACK_PROVIDER', null, env);
   const rawFallbackModel = readEnvString('INPUT_FALLBACK_MODEL', null, env);
@@ -445,6 +451,9 @@ export function readInputs(env: NodeJS.ProcessEnv = process.env): ActionInputs {
     primary_model: primaryModel,
     configured_provider_keys: configuredProviderKeys(env),
     openrouter_api_key: resolveProviderKey(explicitKey, 'openrouter', primaryProvider, env),
+    fallback_api_key: fallbackResolved.provider
+      ? resolveProviderKey(explicitKey, fallbackResolved.provider, primaryProvider, env)
+      : null,
     fallback_provider: fallbackResolved.provider,
     fallback_model: fallbackResolved.model,
     fallback_on_error: fallbackResolved.fallback_on_error,
