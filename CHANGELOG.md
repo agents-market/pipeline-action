@@ -1,5 +1,12 @@
 # Changelog — `@agentsmarket/pipeline-action`
 
+## [0.6.47](https://github.com/agents-market/main/compare/pipeline-action-v0.6.46...pipeline-action-v0.6.47) (2026-12-17)
+
+
+### Bug Fixes
+
+* **pipeline-action:** take OpenRouter key from parsed inputs, accept custom webhook format ([#871](https://github.com/agents-market/main/issues/871)–[#873](https://github.com/agents-market/main/issues/873)) ([#874](https://github.com/agents-market/main/issues/874)) ([7a4ad0b](https://github.com/agents-market/main/commit/7a4ad0bd578dd56a9bcc36983b75bf98ad7da5a7))
+
 ## [0.6.46](https://github.com/agents-market/main/compare/pipeline-action-v0.6.45...pipeline-action-v0.6.46) (2026-12-17)
 
 
