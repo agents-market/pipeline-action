@@ -1,5 +1,12 @@
 # Changelog — `@agentsmarket/pipeline-action`
 
+## [0.6.49](https://github.com/agents-market/main/compare/pipeline-action-v0.6.48...pipeline-action-v0.6.49) (2026-12-17)
+
+
+### Bug Fixes
+
+* **pipeline-action:** carry fallback key and parsed env through inputs and params ([#882](https://github.com/agents-market/main/issues/882)-[#884](https://github.com/agents-market/main/issues/884)) ([#886](https://github.com/agents-market/main/issues/886)) ([908268d](https://github.com/agents-market/main/commit/908268d21d3b44af502b489cbb0c7865f74542e9))
+
 ## [0.6.48](https://github.com/agents-market/main/compare/pipeline-action-v0.6.47...pipeline-action-v0.6.48) (2026-12-17)
 
 

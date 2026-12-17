@@ -63,7 +63,6 @@ import type { ActionParams } from './action-params.js';
 import {
   PROVIDER_ENV_VARS,
   configuredProviderKeys,
-  resolveProviderKey,
   type ProviderName,
   type ContextMode,
 } from './inputs.js';
@@ -346,10 +345,9 @@ export async function buildExecutorDeps(params: ActionParams): Promise<StageExec
   if (!params.inputs.mock && params.inputs.fallback_provider) {
     const fallbackName = params.inputs.fallback_provider;
     const fallbackModel = params.inputs.fallback_model;
-    // The same rule `readInputs` used to decide the fallback exists (#509):
-    // the explicit key belongs to the primary, so a fallback with its own
-    // provider reads its own env var.
-    const fallbackKey = resolveProviderKey(apiKey, fallbackName, primaryProviderName);
+    // The key was resolved by `readInputs` against the same environment its
+    // gate used, so wiring and gate cannot disagree (#509, #882).
+    const fallbackKey = params.inputs.fallback_api_key ?? null;
     if (fallbackKey) {
       try {
         fallbackProvider = pickProvider(fallbackName, fallbackModel, fallbackKey);

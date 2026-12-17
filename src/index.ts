@@ -33,8 +33,9 @@ export const actionName = 'pipeline-action';
 async function main(): Promise<void> {
   let inputs: ActionInputs | null = null;
   try {
-    inputs = readInputs();
-    const params = await resolvePipelineSource(inputs);
+    const env = process.env;
+    inputs = readInputs(env);
+    const params = await resolvePipelineSource(inputs, env);
     params.inputs = inputs;
     // Decide who pays before buildExecutorDeps picks a provider: with neither
     // credential the provider pick used to throw first and the catch below
