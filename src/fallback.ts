@@ -378,7 +378,9 @@ export class FallbackProvider implements LLMProvider {
       ? null
       : {
           name: fallback.name,
-          models: fallback.models,
+          // The same union `supports` accepts, so mismatch errors and
+          // models-based lookups see every id this view can resolve (#913).
+          models: [...new Set([...fallback.models, ...this.primary.models])],
           simpleModel: fallback.simpleModel,
           complexModel: fallback.complexModel,
           // A stage that names the fallback without `model:` inherits the
