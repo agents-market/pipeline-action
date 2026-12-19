@@ -1478,10 +1478,11 @@ function classifyError(e) {
     if (message.includes('timeout') || message.includes('timed out') || message.includes('etimedout')) {
         return 'timeout';
     }
-    if (message.includes('500') ||
-        message.includes('502') ||
-        message.includes('503') ||
-        message.includes('504') ||
+    // Bare 5xx digits only mean an HTTP status when they stand alone and the
+    // message has status context; "<= 500" tokens or "gpt-500" are not 5xx (#902).
+    const hasServerStatus = /(?:^|[^\w-])(?:500|502|503|504)(?![\w-])/.test(message) &&
+        /\b(?:http|upstream|status|server|gateway|response|got|back)\b/.test(message);
+    if (hasServerStatus ||
         message.includes('server error') ||
         message.includes('bad gateway') ||
         message.includes('service unavailable') ||
@@ -3237,6 +3238,7 @@ Object.defineProperty(exports, "__esModule", ({ value: true }));
 exports.PipelineSourceError = void 0;
 exports.resolvePipelineSource = resolvePipelineSource;
 const fs = __importStar(__nccwpck_require__(455));
+const node_path_1 = __nccwpck_require__(760);
 class PipelineSourceError extends Error {
 }
 exports.PipelineSourceError = PipelineSourceError;
@@ -3261,7 +3263,10 @@ async function resolvePipelineSource(inputs, env = process.env) {
     let pipeline_spec;
     let resolved_from;
     if (hasFile) {
-        const filePath = inputs.pipeline_file;
+        const rawPath = inputs.pipeline_file;
+        // action.yml promises relative paths resolve against $GITHUB_WORKSPACE,
+        // not whatever cwd a step's working-directory set (#903).
+        const filePath = (0, node_path_1.resolve)(env.GITHUB_WORKSPACE ?? process.cwd(), rawPath);
         try {
             pipeline_spec = await fs.readFile(filePath, 'utf8');
         }
@@ -3985,6 +3990,23 @@ async function run(args) {
         return 1;
     }
     // ---- Stage 3/4: run_pipeline ----
+    // The declared defaults of the spec's inputs, for the inputs the consumer
+    // did not pass. Without this merge a stage reading `provider: ${input.provider}`
+    // got the LITERAL text and died with "Provider '${input.provider}' is not
+    // registered" — the rollback that killed the review of every consumer with
+    // one secret. The CLI and the server merge the same way (one helper, in
+    // pipeline-runtime), and the marketplace path is left alone: there the
+    // server merges and validates.
+    let pipelineInputs = params.pipeline_inputs;
+    if (mode.mode !== 'server') {
+        pipelineInputs = (0, pipeline_runtime_1.applyInputDefaults)(params.pipeline_inputs, spec.inputs);
+        const inputErrors = (0, pipeline_runtime_1.validateInputs)(spec.inputs, pipelineInputs);
+        if (inputErrors.length > 0) {
+            (0, streaming_js_1.error)(`✗ Pipeline '${pipelineName}' requires inputs that were not provided:\n` +
+                (0, pipeline_runtime_1.formatInputErrors)(inputErrors, spec.inputs));
+            return 1;
+        }
+    }
     timings.start('run_pipeline');
     if (mode.mode === 'server') {
         const target = (0, execution_mode_js_1.resolveServerSlug)(inputs.pipeline, spec.name);
@@ -4053,14 +4075,6 @@ async function run(args) {
         timings.end('run_pipeline');
     }
     else {
-        // The declared defaults of the spec's inputs, for the inputs the consumer
-        // did not pass. Without this merge a stage reading `provider: ${input.provider}`
-        // got the LITERAL text and died with "Provider '${input.provider}' is not
-        // registered" — the rollback that killed the review of every consumer with
-        // one secret. The CLI and the server merge the same way (one helper, in
-        // pipeline-runtime), and the marketplace path is left alone: there the
-        // server merges.
-        const pipelineInputs = (0, pipeline_runtime_1.applyInputDefaults)(params.pipeline_inputs, spec.inputs);
         // The spec's ceilings (§7) are the runtime's job; dropping them made a
         // local run laxer than the paid one, which the server enforces.
         const limits = (0, pipeline_runtime_1.normalizePipelineLimits)(spec.limits);
@@ -92531,7 +92545,7 @@ async function runPipeline(spec, inputs, opts) {
 /***/ ((module) => {
 
 "use strict";
-module.exports = /*#__PURE__*/JSON.parse('{"name":"@agentsmarket/pipeline-action","version":"0.6.51","description":"GitHub Action that runs an agentsmarket pipeline.yaml inside a step. Streams stage outputs as GH log groups, sets action outputs on success.","license":"MIT","main":"./dist/index.js","repository":{"type":"git","url":"git+https://github.com/agents-market/pipeline-action.git"},"homepage":"https://github.com/agents-market/pipeline-action#readme","files":["dist","src","action.yml","README.md","examples"],"scripts":{"build":"rm -rf dist && ncc build -t src/index.ts -o dist","build:check":"tsc --noEmit","test":"vitest run","lint":"tsc --noEmit","dev":"tsx src/run.ts","typecheck":"tsc --noEmit -p tsconfig.json"},"dependencies":{"@agentsmarket/pipeline-runtime":"workspace:^"},"devDependencies":{"@types/node":"^22.20.7","@vercel/ncc":"^0.45.0","tsx":"^4.23.15","typescript":"^5.6.0","vitest":"^4.1.12"},"engines":{"node":">=20"}}');
+module.exports = /*#__PURE__*/JSON.parse('{"name":"@agentsmarket/pipeline-action","version":"0.6.52","description":"GitHub Action that runs an agentsmarket pipeline.yaml inside a step. Streams stage outputs as GH log groups, sets action outputs on success.","license":"MIT","main":"./dist/index.js","repository":{"type":"git","url":"git+https://github.com/agents-market/pipeline-action.git"},"homepage":"https://github.com/agents-market/pipeline-action#readme","files":["dist","src","action.yml","README.md","examples"],"scripts":{"build":"rm -rf dist && ncc build -t src/index.ts -o dist","build:check":"tsc --noEmit","test":"vitest run","lint":"tsc --noEmit","dev":"tsx src/run.ts","typecheck":"tsc --noEmit -p tsconfig.json"},"dependencies":{"@agentsmarket/pipeline-runtime":"workspace:^"},"devDependencies":{"@types/node":"^22.20.7","@vercel/ncc":"^0.45.0","tsx":"^4.23.15","typescript":"^5.6.0","vitest":"^4.1.12"},"engines":{"node":">=20"}}');
 
 /***/ })
 

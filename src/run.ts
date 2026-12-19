@@ -31,6 +31,8 @@ import {
   normalizeShellStage,
   normalizePipelineLimits,
   applyInputDefaults,
+  validateInputs,
+  formatInputErrors,
   type InputSpec,
   type PipelineStageLike,
   type StageExecutorDeps,
@@ -235,6 +237,25 @@ export async function run(args: {
   }
 
   // ---- Stage 3/4: run_pipeline ----
+  // The declared defaults of the spec's inputs, for the inputs the consumer
+  // did not pass. Without this merge a stage reading `provider: ${input.provider}`
+  // got the LITERAL text and died with "Provider '${input.provider}' is not
+  // registered" — the rollback that killed the review of every consumer with
+  // one secret. The CLI and the server merge the same way (one helper, in
+  // pipeline-runtime), and the marketplace path is left alone: there the
+  // server merges and validates.
+  let pipelineInputs: Record<string, unknown> = params.pipeline_inputs;
+  if (mode.mode !== 'server') {
+    pipelineInputs = applyInputDefaults(params.pipeline_inputs, spec.inputs);
+    const inputErrors = validateInputs(spec.inputs, pipelineInputs);
+    if (inputErrors.length > 0) {
+      error(
+        `✗ Pipeline '${pipelineName}' requires inputs that were not provided:\n` +
+          formatInputErrors(inputErrors, spec.inputs),
+      );
+      return 1;
+    }
+  }
   timings.start('run_pipeline');
   if (mode.mode === 'server') {
     const target = resolveServerSlug(inputs.pipeline, spec.name);
@@ -300,14 +321,6 @@ export async function run(args: {
     }
     timings.end('run_pipeline');
   } else {
-  // The declared defaults of the spec's inputs, for the inputs the consumer
-  // did not pass. Without this merge a stage reading `provider: ${input.provider}`
-  // got the LITERAL text and died with "Provider '${input.provider}' is not
-  // registered" — the rollback that killed the review of every consumer with
-  // one secret. The CLI and the server merge the same way (one helper, in
-  // pipeline-runtime), and the marketplace path is left alone: there the
-  // server merges.
-  const pipelineInputs = applyInputDefaults(params.pipeline_inputs, spec.inputs);
   // The spec's ceilings (§7) are the runtime's job; dropping them made a
   // local run laxer than the paid one, which the server enforces.
   const limits = normalizePipelineLimits(spec.limits);

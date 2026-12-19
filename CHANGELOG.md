@@ -1,5 +1,12 @@
 # Changelog — `@agentsmarket/pipeline-action`
 
+## [0.6.52](https://github.com/agents-market/main/compare/pipeline-action-v0.6.51...pipeline-action-v0.6.52) (2026-12-19)
+
+
+### Bug Fixes
+
+* **pipeline-action:** validate inputs, resolve workspace paths and tighten 5xx classification ([#902](https://github.com/agents-market/main/issues/902)-[#904](https://github.com/agents-market/main/issues/904)) ([#905](https://github.com/agents-market/main/issues/905)) ([eeec7ce](https://github.com/agents-market/main/commit/eeec7ce32791ac276a7c63af7794ca35973d704e))
+
 ## [0.6.51](https://github.com/agents-market/main/compare/pipeline-action-v0.6.50...pipeline-action-v0.6.51) (2026-12-17)
 
 
