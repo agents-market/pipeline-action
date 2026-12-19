@@ -629,7 +629,8 @@ export function parseEmbeddedFindings(body: string | null | undefined): ReviewFi
 
 function defaultPathExists(file: string): boolean {
   try {
-    return statSync(resolve(process.cwd(), file)).isFile();
+    // Relative finding paths belong to the checkout, not the step's cwd (#909).
+    return statSync(resolve(process.env.GITHUB_WORKSPACE ?? process.cwd(), file)).isFile();
   } catch {
     return false;
   }
