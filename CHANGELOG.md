@@ -1,5 +1,12 @@
 # Changelog — `@agentsmarket/pipeline-action`
 
+## [0.6.54](https://github.com/agents-market/main/compare/pipeline-action-v0.6.53...pipeline-action-v0.6.54) (2026-12-19)
+
+
+### Bug Fixes
+
+* **pipeline-action:** include primary models in fallback view model list ([#913](https://github.com/agents-market/main/issues/913)) ([#915](https://github.com/agents-market/main/issues/915)) ([499ac99](https://github.com/agents-market/main/commit/499ac9914c81b28c01bc0df45d3be627444237eb))
+
 ## [0.6.53](https://github.com/agents-market/main/compare/pipeline-action-v0.6.52...pipeline-action-v0.6.53) (2026-12-19)
 
 
