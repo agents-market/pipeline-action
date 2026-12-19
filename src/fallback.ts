@@ -131,11 +131,13 @@ export function classifyError(e: unknown): ErrorClass {
   if (message.includes('timeout') || message.includes('timed out') || message.includes('etimedout')) {
     return 'timeout';
   }
+  // Bare 5xx digits only mean an HTTP status when they stand alone and the
+  // message has status context; "<= 500" tokens or "gpt-500" are not 5xx (#902).
+  const hasServerStatus =
+    /(?:^|[^\w-])(?:500|502|503|504)(?![\w-])/.test(message) &&
+    /\b(?:http|upstream|status|server|gateway|response|got|back)\b/.test(message);
   if (
-    message.includes('500') ||
-    message.includes('502') ||
-    message.includes('503') ||
-    message.includes('504') ||
+    hasServerStatus ||
     message.includes('server error') ||
     message.includes('bad gateway') ||
     message.includes('service unavailable') ||

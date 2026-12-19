@@ -4,6 +4,7 @@
  */
 
 import * as fs from 'node:fs/promises';
+import { resolve } from 'node:path';
 
 import type { ActionInputs } from './inputs.js';
 import type { ActionParams } from './action-params.js';
@@ -39,7 +40,10 @@ export async function resolvePipelineSource(
   let pipeline_spec: string;
   let resolved_from: 'file' | 'inline';
   if (hasFile) {
-    const filePath = inputs.pipeline_file!;
+    const rawPath = inputs.pipeline_file!;
+    // action.yml promises relative paths resolve against $GITHUB_WORKSPACE,
+    // not whatever cwd a step's working-directory set (#903).
+    const filePath = resolve(env.GITHUB_WORKSPACE ?? process.cwd(), rawPath);
     try {
       pipeline_spec = await fs.readFile(filePath, 'utf8');
     } catch (e) {
