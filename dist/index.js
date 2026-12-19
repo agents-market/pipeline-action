@@ -1658,7 +1658,10 @@ class FallbackProvider {
                 models: fallback.models,
                 simpleModel: fallback.simpleModel,
                 complexModel: fallback.complexModel,
-                supports: (model) => fallback.supports(model),
+                // A stage that names the fallback without `model:` inherits the
+                // primary's agent default; modelForFallback maps that id to the
+                // configured fallback model, so the registry must accept it (#907).
+                supports: (model) => fallback.supports(model) || this.primary.supports(model),
                 generateText: async (prompt, opts = {}) => (await this.useFallback(fallback, prompt, opts)).result,
                 generateJson: async (prompt, schema, opts = {}) => {
                     const shaped = shapeJson(prompt, opts);
@@ -3770,7 +3773,8 @@ function parseEmbeddedFindings(body) {
 }
 function defaultPathExists(file) {
     try {
-        return (0, node_fs_1.statSync)((0, node_path_1.resolve)(process.cwd(), file)).isFile();
+        // Relative finding paths belong to the checkout, not the step's cwd (#909).
+        return (0, node_fs_1.statSync)((0, node_path_1.resolve)(process.env.GITHUB_WORKSPACE ?? process.cwd(), file)).isFile();
     }
     catch {
         return false;
@@ -4945,7 +4949,7 @@ exports.ACTION_VERSION = package_json_1.default.version;
 
 /***/ }),
 
-/***/ 86:
+/***/ 407:
 /***/ ((module, __unused_webpack_exports, __nccwpck_require__) => {
 
 "use strict";
@@ -72396,7 +72400,7 @@ async function loadShippedAdapters() {
         Promise.resolve(/* import() */).then(__nccwpck_require__.t.bind(__nccwpck_require__, 455, 19)),
         Promise.resolve(/* import() */).then(__nccwpck_require__.t.bind(__nccwpck_require__, 136, 19)),
     ]);
-    const dir = fileURLToPath(new URL(/* asset import */ __nccwpck_require__(86), __nccwpck_require__.b));
+    const dir = fileURLToPath(new URL(/* asset import */ __nccwpck_require__(407), __nccwpck_require__.b));
     let entries;
     try {
         entries = await readdir(dir);
@@ -72438,7 +72442,7 @@ async function loadShippedSkill(name) {
         Promise.resolve(/* import() */).then(__nccwpck_require__.t.bind(__nccwpck_require__, 455, 19)),
         Promise.resolve(/* import() */).then(__nccwpck_require__.t.bind(__nccwpck_require__, 136, 19)),
     ]);
-    const dir = fileURLToPath(new URL(/* asset import */ __nccwpck_require__(86), __nccwpck_require__.b));
+    const dir = fileURLToPath(new URL(/* asset import */ __nccwpck_require__(407), __nccwpck_require__.b));
     try {
         return await readFile(`${dir}/${name}/SKILL.md`, 'utf8');
     }
@@ -92545,7 +92549,7 @@ async function runPipeline(spec, inputs, opts) {
 /***/ ((module) => {
 
 "use strict";
-module.exports = /*#__PURE__*/JSON.parse('{"name":"@agentsmarket/pipeline-action","version":"0.6.52","description":"GitHub Action that runs an agentsmarket pipeline.yaml inside a step. Streams stage outputs as GH log groups, sets action outputs on success.","license":"MIT","main":"./dist/index.js","repository":{"type":"git","url":"git+https://github.com/agents-market/pipeline-action.git"},"homepage":"https://github.com/agents-market/pipeline-action#readme","files":["dist","src","action.yml","README.md","examples"],"scripts":{"build":"rm -rf dist && ncc build -t src/index.ts -o dist","build:check":"tsc --noEmit","test":"vitest run","lint":"tsc --noEmit","dev":"tsx src/run.ts","typecheck":"tsc --noEmit -p tsconfig.json"},"dependencies":{"@agentsmarket/pipeline-runtime":"workspace:^"},"devDependencies":{"@types/node":"^22.20.7","@vercel/ncc":"^0.45.0","tsx":"^4.23.15","typescript":"^5.6.0","vitest":"^4.1.12"},"engines":{"node":">=20"}}');
+module.exports = /*#__PURE__*/JSON.parse('{"name":"@agentsmarket/pipeline-action","version":"0.6.53","description":"GitHub Action that runs an agentsmarket pipeline.yaml inside a step. Streams stage outputs as GH log groups, sets action outputs on success.","license":"MIT","main":"./dist/index.js","repository":{"type":"git","url":"git+https://github.com/agents-market/pipeline-action.git"},"homepage":"https://github.com/agents-market/pipeline-action#readme","files":["dist","src","action.yml","README.md","examples"],"scripts":{"build":"rm -rf dist && ncc build -t src/index.ts -o dist","build:check":"tsc --noEmit","test":"vitest run","lint":"tsc --noEmit","dev":"tsx src/run.ts","typecheck":"tsc --noEmit -p tsconfig.json"},"dependencies":{"@agentsmarket/pipeline-runtime":"workspace:^"},"devDependencies":{"@types/node":"^22.20.7","@vercel/ncc":"^0.45.0","tsx":"^4.23.15","typescript":"^5.6.0","vitest":"^4.1.12"},"engines":{"node":">=20"}}');
 
 /***/ })
 
@@ -92784,7 +92788,9 @@ async function main() {
         process.exit(1);
     }
 }
-main();
+if (require.main === require.cache[eval('__filename')]) {
+    main();
+}
 
 })();
 

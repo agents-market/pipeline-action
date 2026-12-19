@@ -1,5 +1,12 @@
 # Changelog — `@agentsmarket/pipeline-action`
 
+## [0.6.53](https://github.com/agents-market/main/compare/pipeline-action-v0.6.52...pipeline-action-v0.6.53) (2026-12-19)
+
+
+### Bug Fixes
+
+* **pipeline-action:** accept inherited model on fallback view, guard entry and resolve post-review paths from workspace ([#907](https://github.com/agents-market/main/issues/907)-[#909](https://github.com/agents-market/main/issues/909)) ([#911](https://github.com/agents-market/main/issues/911)) ([0075a2a](https://github.com/agents-market/main/commit/0075a2acc16be09f96d13d84a9c6820f2b39efe3))
+
 ## [0.6.52](https://github.com/agents-market/main/compare/pipeline-action-v0.6.51...pipeline-action-v0.6.52) (2026-12-19)
 
 

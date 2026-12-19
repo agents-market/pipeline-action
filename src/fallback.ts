@@ -381,7 +381,11 @@ export class FallbackProvider implements LLMProvider {
           models: fallback.models,
           simpleModel: fallback.simpleModel,
           complexModel: fallback.complexModel,
-          supports: (model: string) => fallback.supports(model),
+          // A stage that names the fallback without `model:` inherits the
+          // primary's agent default; modelForFallback maps that id to the
+          // configured fallback model, so the registry must accept it (#907).
+          supports: (model: string) =>
+            fallback.supports(model) || this.primary.supports(model),
           generateText: async (prompt: string, opts: GenerateOptions = {}) =>
             (await this.useFallback(fallback, prompt, opts)).result,
           generateJson: async <T>(
