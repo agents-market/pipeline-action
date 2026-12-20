@@ -388,12 +388,14 @@ export async function run(args: {
       fallback.fallbackCallCount > 0 ||
       wrapperPricedMicro > 0 ||
       wrapperEstimatedMicro > 0);
-  // Wrapper totals are the whole figure. The runtime shares the same
-  // catalogue; automatic retries price the same stage lookup, so a zero
-  // estimate means the runtime aggregate is zero for that stage too. For a
-  // stage naming the fallback provider the estimate retries through the
-  // fallback provider's price view; if it is still zero the call stays
-  // unpriceable and is reported in the notice (#846, #847, #855, #859).
+  // Wrapper totals are the whole figure. The runtime prices each stage at its
+  // resolved model; the wrapper estimates an unpriced fallback at that same
+  // model through the same catalogue lookup for both automatic retries and
+  // stages that named the fallback provider (#918), and retries a
+  // stage-declared id through the fallback provider's price view when a
+  // gateway redirected the billed model (#855, #859). A zero estimate means
+  // the runtime aggregate is zero for that stage too; a still-zero estimate
+  // stays unpriceable and is reported in the notice (#846, #847).
   const effectiveTotalMicroUsdc = !wrapperActive
     ? result.totalCostMicroUsdc
     : wrapperPricedMicro + wrapperEstimatedMicro;
