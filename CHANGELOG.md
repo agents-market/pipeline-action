@@ -1,5 +1,12 @@
 # Changelog — `@agentsmarket/pipeline-action`
 
+## [0.6.55](https://github.com/agents-market/main/compare/pipeline-action-v0.6.54...pipeline-action-v0.6.55) (2026-12-20)
+
+
+### Bug Fixes
+
+* **pipeline-action:** estimate named fallback stages at their declared model ([#918](https://github.com/agents-market/main/issues/918)-[#920](https://github.com/agents-market/main/issues/920)) ([#921](https://github.com/agents-market/main/issues/921)) ([e5f5d54](https://github.com/agents-market/main/commit/e5f5d54d563433054b0305915c3b900c0d592fc5))
+
 ## [0.6.54](https://github.com/agents-market/main/compare/pipeline-action-v0.6.53...pipeline-action-v0.6.54) (2026-12-19)
 
 
