@@ -1,5 +1,12 @@
 # Changelog — `@agentsmarket/pipeline-action`
 
+## [0.6.56](https://github.com/agents-market/main/compare/pipeline-action-v0.6.55...pipeline-action-v0.6.56) (2026-12-21)
+
+
+### Bug Fixes
+
+* **pipeline-action:** restore fallback estimates and retry the fallback price view ([#923](https://github.com/agents-market/main/issues/923)-[#925](https://github.com/agents-market/main/issues/925)) ([#927](https://github.com/agents-market/main/issues/927)) ([ce2e87e](https://github.com/agents-market/main/commit/ce2e87eab16e5639e34cf438e44e2540fa667528))
+
 ## [0.6.55](https://github.com/agents-market/main/compare/pipeline-action-v0.6.54...pipeline-action-v0.6.55) (2026-12-20)
 
 
