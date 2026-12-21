@@ -1403,25 +1403,25 @@ async function buildExecutorDeps(params) {
  *     model + token usage via the supplied `MicroUsdcPricer` and accumulates
  *     to `cost_primary_micro_usdc` or `cost_fallback_micro_usdc`. A fallback
  *     call whose own price list resolves zero increments
- *     `fallbackUnpricedCalls` and is estimated at the primary model's rate
+ *     `fallbackUnpricedCalls` and is estimated at the stage model's rate
  *     into the separate `cost_fallback_estimated_micro_usdc` accumulator
  *     (incrementing `fallbackUnresolvedEstimateCalls` when that estimate is
  *     also zero), so `cost_fallback_micro_usdc` stays the real priced sum
  *     (#822, #829, #834, #839, #840). The runtime sees `deps.pricing` for its
  *     own `totalCostMicroUsdc` accounting, which may be inaccurate when
  *     fallback fires (it prices against the stage's declared model, not the
- *     fallback's actual model). For an automatic retry the wrapper's estimate
- *     uses the same shared catalogue, stage model and usage as the runtime,
- *     so it copies the runtime's stage price — and can be zero for the same
- *     reason (#846, #847). The fallback prices the model it actually ran
- *     through its own price view first; only when that fallback model is
- *     unpriceable does a stage-named fallback estimate retry the stage's
- *     declared model through the fallback provider's view, and only when it
- *     differs from the billed model (#855, #859, #865). `run.ts` therefore
- *     sums the wrapper's accumulators for the cost outputs instead of
- *     comparing them with the runtime aggregate, so the estimate is counted
- *     once and `cost_usdc == total_cost_usdc` regardless of the fallback
- *     path.
+ *     fallback's actual model). The wrapper estimates an unpriced fallback at
+ *     the stage's resolved model (`opts.model`) through the same shared
+ *     catalogue and usage as the runtime, so it copies the runtime's stage
+ *     price — and can be zero for the same reason (#846, #847, #918). The
+ *     fallback prices the model it actually ran through its own price view
+ *     first; only when that fallback model is unpriceable does a stage-named
+ *     fallback estimate retry the stage's resolved model through the fallback
+ *     provider's view, and only when it differs from the billed model
+ *     (#855, #859, #865). `run.ts` therefore sums the wrapper's accumulators
+ *     for the cost outputs instead of comparing them with the runtime
+ *     aggregate, so the estimate is counted once and
+ *     `cost_usdc == total_cost_usdc` regardless of the fallback path.
  *
  *   - When both providers fail, {@link BothProvidersFailedError} carries the
  *     primary error as `cause` and the fallback error as `fallbackCause` so
@@ -1555,10 +1555,10 @@ class FallbackProvider {
     cost_fallback_micro_usdc = 0;
     /**
      * Estimated fallback spend whose own price list resolved zero, priced at
-     * the primary model's rate or the stage model's rate (#822, #829, #834,
-     * #855, #859). An automatic retry's estimate equals the runtime's own stage
-     * price (same catalogue lookup); it is a wrapper-total component, never
-     * added on top of the runtime aggregate (#846).
+     * the stage model's rate (#822, #829, #834, #855, #859, #918). The estimate
+     * equals the runtime's own stage price (same catalogue lookup); it is a
+     * wrapper-total component, never added on top of the runtime aggregate
+     * (#846).
      */
     cost_fallback_estimated_micro_usdc = 0;
     callCount = 0;
@@ -1708,23 +1708,26 @@ class FallbackProvider {
             const micro = await this.fallbackPricing.resolveCostMicroUsdc(model, result.usage);
             if (micro === 0) {
                 // The fallback model is missing from its price list (or the catalogue
-                // fetch failed). Estimate its tokens at the primary model's rate in a
+                // fetch failed). Estimate its tokens at the stage model's rate in a
                 // separate accumulator so the priced sum stays the real fallback cost
                 // and no whole-run max() compares two estimates (#822, #829).
-                // For an automatic retry this estimate is the runtime's own stage
-                // price (shared catalogue, stage model and usage), so it is a copy of
-                // that figure, not extra spend: run.ts uses wrapper totals instead of
-                // the runtime aggregate and never adds one on top of the other (#846).
+                // The estimate is the runtime's own stage price (shared catalogue,
+                // stage model and usage), so it is a copy of that figure, not extra
+                // spend: run.ts uses wrapper totals instead of the runtime aggregate
+                // and never adds one on top of the other (#846, #918).
                 // `model` — what the fallback actually ran — was just priced through
-                // `fallbackPricing` and resolved zero, so it is unpriceable. A stage
-                // that named the fallback provider has no primary model in opts;
-                // estimate at the configured primary rate next. If that is also
-                // unpriceable, retry the stage's declared model through the fallback
-                // provider's price view — only when it differs from the billed model
-                // — so a billed stage does not read as $0 (#855, #859, #865).
+                // `fallbackPricing` and resolved zero, so it is unpriceable. Estimate
+                // at the stage's resolved model through the primary price view next.
+                // For a stage that named the fallback provider, a gateway may have
+                // billed a different id than the stage declared, and the two price
+                // views can map the declared id differently; retry that id through the
+                // fallback provider's view only when it differs from the billed model.
+                // When both ids are equal the lookup above already resolved this id to
+                // zero, so a retry would only duplicate it (#855, #859, #865, #918,
+                // #919).
                 this.fallbackUnpricedCalls += 1;
                 const stageNamedFallback = primaryError === undefined;
-                const estimateModel = this.primaryEstimateModel(opts, stageNamedFallback);
+                const estimateModel = this.primaryEstimateModel(opts);
                 let estimate = await this.pricing.resolveCostMicroUsdc(estimateModel, result.usage);
                 let pricedAtModel = estimateModel;
                 const stageModel = typeof opts.model === 'string' && opts.model.length > 0
@@ -1774,15 +1777,17 @@ class FallbackProvider {
         return opts.complexity === 'complex' ? this.primary.complexModel : this.primary.simpleModel;
     }
     /**
-     * The model whose primary rate estimates an unpriced fallback call. An
-     * automatic retry ran the stage's primary model (`opts.model`); a stage
-     * that named the fallback provider has no primary model in `opts`, so use
-     * the configured agent default or the primary provider's own default.
+     * The model whose primary rate estimates an unpriced fallback call.
+     *
+     * The runtime prices every stage at its resolved model (`opts.model`),
+     * whether the stage ran on the primary or named the fallback provider, so
+     * the estimate uses that same id and catalogue lookup (#918). Direct wrapper
+     * callers without a model fall back to the configured agent default or the
+     * primary provider's own default.
      */
-    primaryEstimateModel(opts, stageNamedFallback) {
-        if (!stageNamedFallback && typeof opts.model === 'string' && opts.model.length > 0) {
+    primaryEstimateModel(opts) {
+        if (typeof opts.model === 'string' && opts.model.length > 0)
             return opts.model;
-        }
         if (this.primaryModel)
             return this.primaryModel;
         return opts.complexity === 'complex' ? this.primary.complexModel : this.primary.simpleModel;
@@ -4146,12 +4151,14 @@ async function run(args) {
             fallback.fallbackCallCount > 0 ||
             wrapperPricedMicro > 0 ||
             wrapperEstimatedMicro > 0);
-    // Wrapper totals are the whole figure. The runtime shares the same
-    // catalogue; automatic retries price the same stage lookup, so a zero
-    // estimate means the runtime aggregate is zero for that stage too. For a
-    // stage naming the fallback provider the estimate retries through the
-    // fallback provider's price view; if it is still zero the call stays
-    // unpriceable and is reported in the notice (#846, #847, #855, #859).
+    // Wrapper totals are the whole figure. The runtime prices each stage at its
+    // resolved model; the wrapper estimates an unpriced fallback at that same
+    // model through the same catalogue lookup for both automatic retries and
+    // stages that named the fallback provider (#918), and retries a
+    // stage-declared id through the fallback provider's price view when a
+    // gateway redirected the billed model (#855, #859). A zero estimate means
+    // the runtime aggregate is zero for that stage too; a still-zero estimate
+    // stays unpriceable and is reported in the notice (#846, #847).
     const effectiveTotalMicroUsdc = !wrapperActive
         ? result.totalCostMicroUsdc
         : wrapperPricedMicro + wrapperEstimatedMicro;
@@ -92551,7 +92558,7 @@ async function runPipeline(spec, inputs, opts) {
 /***/ ((module) => {
 
 "use strict";
-module.exports = /*#__PURE__*/JSON.parse('{"name":"@agentsmarket/pipeline-action","version":"0.6.54","description":"GitHub Action that runs an agentsmarket pipeline.yaml inside a step. Streams stage outputs as GH log groups, sets action outputs on success.","license":"MIT","main":"./dist/index.js","repository":{"type":"git","url":"git+https://github.com/agents-market/pipeline-action.git"},"homepage":"https://github.com/agents-market/pipeline-action#readme","files":["dist","src","action.yml","README.md","examples"],"scripts":{"build":"rm -rf dist && ncc build -t src/index.ts -o dist","build:check":"tsc --noEmit","test":"vitest run","lint":"tsc --noEmit","dev":"tsx src/run.ts","typecheck":"tsc --noEmit -p tsconfig.json"},"dependencies":{"@agentsmarket/pipeline-runtime":"workspace:^"},"devDependencies":{"@types/node":"^22.20.7","@vercel/ncc":"^0.45.0","tsx":"^4.23.15","typescript":"^5.6.0","vitest":"^4.1.12"},"engines":{"node":">=20"}}');
+module.exports = /*#__PURE__*/JSON.parse('{"name":"@agentsmarket/pipeline-action","version":"0.6.55","description":"GitHub Action that runs an agentsmarket pipeline.yaml inside a step. Streams stage outputs as GH log groups, sets action outputs on success.","license":"MIT","main":"./dist/index.js","repository":{"type":"git","url":"git+https://github.com/agents-market/pipeline-action.git"},"homepage":"https://github.com/agents-market/pipeline-action#readme","files":["dist","src","action.yml","README.md","examples"],"scripts":{"build":"rm -rf dist && ncc build -t src/index.ts -o dist","build:check":"tsc --noEmit","test":"vitest run","lint":"tsc --noEmit","dev":"tsx src/run.ts","typecheck":"tsc --noEmit -p tsconfig.json"},"dependencies":{"@agentsmarket/pipeline-runtime":"workspace:^"},"devDependencies":{"@types/node":"^22.20.7","@vercel/ncc":"^0.45.0","tsx":"^4.23.15","typescript":"^5.6.0","vitest":"^4.1.12"},"engines":{"node":">=20"}}');
 
 /***/ })
 
