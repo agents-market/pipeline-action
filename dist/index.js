@@ -74503,6 +74503,10 @@ async function auditIssuesHandler(input, ctx) {
         const replaced = action.previous_label ? await findIssue(shell, repo, action.previous_label) : null;
         const same = await findIssue(shell, repo, action.label);
         if (same?.state === 'OPEN') {
+            // The issue still carries the label, but the repository may have lost
+            // it (a manual label cleanup): `gh issue edit --add-label` fails on an
+            // unknown label and the finding is never updated.
+            await ensureLabel(shell, action.label, repo);
             await run(shell, [
                 'issue', 'edit', String(same.number), ...repoArgs(repo),
                 '--title', action.title, '--body', action.body, '--add-label', action.label,
