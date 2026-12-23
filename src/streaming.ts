@@ -92,6 +92,11 @@ export interface ActionSummary {
   stageCount: number;
   totalMs: number;
   totalCostUsdc: number;
+  /**
+   * Modelled fallback estimate in USDC (stage-rate basis), reported outside
+   * the priced total; omitted or 0 when fallback produced no estimate (#948).
+   */
+  fallbackEstimatedCostUsdc?: number;
   outputs: Record<string, string>;
 
   // ---- v0.3.0 ADDITIVE: PR-review style findings + status (optional) ----
@@ -132,8 +137,15 @@ export function writeActionSummary(summary: ActionSummary): void {
     `| Model | \`${summary.model}\` |`,
     `| Stages | ${summary.stageCount} |`,
     `| Wall-clock | ${summary.totalMs}ms |`,
-    `| Est. cost | ~$${summary.totalCostUsdc.toFixed(6)} USDC |`,
+    `| Est. cost (priced) | ~$${summary.totalCostUsdc.toFixed(6)} USDC |`,
   ];
+  // The modelled estimate is reported apart from the priced total; show it
+  // whenever fallback pricing produced one (#948).
+  if (summary.fallbackEstimatedCostUsdc !== undefined && summary.fallbackEstimatedCostUsdc > 0) {
+    lines.push(
+      `| Modelled fallback estimate | ~$${summary.fallbackEstimatedCostUsdc.toFixed(6)} USDC (stage rate, not a provider charge) |`,
+    );
+  }
 
   // v0.3.0 ADDITIVE: status badge row (when caller computed one).
   if (summary.status !== undefined) {

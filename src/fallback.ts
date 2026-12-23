@@ -37,12 +37,14 @@
  *     `cost_fallback_estimated_micro_usdc` accumulator (incrementing
  *     `fallbackUnresolvedEstimateCalls` when that estimate is also zero), so
  *     `cost_fallback_micro_usdc` stays the real priced sum. The estimate is a
- *     modelled figure priced at the stage's resolved model rate, reported in
- *     its own output and never added to `total_cost_usdc` (#930, #943); the
- *     unresolved count is emitted as its own output too (#941). The runtime
- *     sees `deps.pricing` for its own `totalCostMicroUsdc` accounting, which
- *     may be inaccurate when fallback fires (it prices against the stage's
- *     declared model, not the fallback's actual model).
+ *     modelled figure priced at the stage's resolved model rate for runtime
+ *     parity, reported in `cost_fallback_estimated_at_stage_rate_usdc` (alias
+ *     `cost_fallback_estimated_usdc`) and never added to `total_cost_usdc`
+ *     (#930, #943, #949); both unpriced and unresolved counts are emitted as
+ *     outputs too (#941, #947). The runtime sees `deps.pricing` for its own
+ *     `totalCostMicroUsdc` accounting, which may be inaccurate when fallback
+ *     fires (it prices against the stage's declared model, not the fallback's
+ *     actual model).
  *     The fallback prices the model it actually ran through its own price
  *     view first (#855, #859, #865). If that resolves zero, the wrapper
  *     estimates the call at the stage's resolved model (`opts.model`) through
@@ -52,7 +54,7 @@
  *     (#929). If that lookup is also zero the call stays unpriceable instead
  *     of borrowing another model's or vendor's rate (#931). `run.ts` keeps
  *     the wrapper's priced accumulators as the total and writes the estimate
- *     to its own cost output (#930, #943).
+ *     to its own stage-rate cost output (#930, #943, #949).
  *
  *   - When both providers fail, {@link BothProvidersFailedError} carries the
  *     primary error as `cause` and the fallback error as `fallbackCause` so
@@ -266,12 +268,14 @@ export class FallbackProvider implements LLMProvider {
   cost_fallback_micro_usdc = 0;
   /**
    * Estimated spend for fallback calls whose own price list resolved zero,
-   * priced at the stage's resolved model through the primary price view
-   * (#822, #829, #834, #918). A modelled figure, not a provider charge:
-   * reported separately from `cost_fallback_micro_usdc` (#930) and never
-   * added to `total_cost_usdc` (#943); a zero lookup leaves the call
-   * unresolved instead of borrowing another model's or vendor's rate (#931)
-   * and is counted in `cost_fallback_unpriced_calls` (#941).
+   * priced at the stage's resolved model through the primary price view for
+   * runtime parity (#822, #829, #834, #918, #949). A modelled figure, not a
+   * provider charge: reported separately from `cost_fallback_micro_usdc`
+   * under `cost_fallback_estimated_at_stage_rate_usdc` (alias
+   * `cost_fallback_estimated_usdc`; #930, #949) and never added to
+   * `total_cost_usdc` (#943); a zero lookup leaves the call unresolved
+   * instead of borrowing another model's or vendor's rate (#931) and is
+   * counted in `cost_fallback_unresolved_calls` (#941, #947).
    */
   cost_fallback_estimated_micro_usdc = 0;
 
@@ -279,14 +283,15 @@ export class FallbackProvider implements LLMProvider {
   fallbackCallCount = 0;
   /**
    * Fallback calls whose own price list resolved zero (#822, #834); `run.ts`
-   * reports the count in its notice. `fallbackUnresolvedEstimateCalls` is the
-   * subset whose estimate also resolved zero.
+   * reports the count in its notice and as `cost_fallback_unpriced_calls`
+   * (#947). `fallbackUnresolvedEstimateCalls` is the subset whose estimate
+   * also resolved zero.
    */
   fallbackUnpricedCalls = 0;
   /**
    * Unpriced fallback calls whose estimate also resolved zero (#835, #839,
    * #840); `run.ts` reports them as unpriceable in its notice (#847) and as
-   * the `cost_fallback_unpriced_calls` output (#941).
+   * the `cost_fallback_unresolved_calls` output (#941, #947).
    */
   fallbackUnresolvedEstimateCalls = 0;
   /**
