@@ -88,9 +88,9 @@ outputs:
   total_ms:
     description: 'Wall-clock pipeline duration in milliseconds.'
   total_cost_usdc:
-    description: 'Estimated cost in USDC with 6 decimals (e.g. "0.001234").'
+    description: 'Priced cost in USDC with 6 decimals (e.g. "0.001234"): `cost_primary_usdc + cost_fallback_usdc`. Excludes `cost_fallback_estimated_usdc`, which is a modelled estimate at the stage model rate, not a provider charge (#943).'
   cost_usdc:
-    description: 'Estimated API cost in USDC (x402 micropayment to MiniMax). Same value as total_cost_usdc; added in v0.3.2 for dashboards / billing / runaway-PR detection.'
+    description: 'Priced API cost in USDC (x402 micropayment to MiniMax). Same value as total_cost_usdc; added in v0.3.2 for dashboards / billing / runaway-PR detection. Excludes the modelled `cost_fallback_estimated_usdc` (#943).'
   timing_json:
     description: 'Per-stage duration in milliseconds, JSON: {validate_ms, fetch_source_ms, run_pipeline_ms, format_output_ms}. Stages that were never measured default to 0 ms.'
   stage_count:
@@ -124,7 +124,9 @@ outputs:
   cost_fallback_usdc:
     description: "v0.4.0+ — USDC attributable to fallback-provider calls, priced from the fallback provider's catalogue. Always `0.000000` when fallback never fired. Estimates for unpriced fallback calls are reported separately in `cost_fallback_estimated_usdc`."
   cost_fallback_estimated_usdc:
-    description: "v0.6.57+ — USDC estimated for fallback calls whose billed model could not be priced, calculated at the stage's resolved model rate. Included in `total_cost_usdc` but excluded from `cost_fallback_usdc`, so `cost_primary_usdc + cost_fallback_usdc + cost_fallback_estimated_usdc == total_cost_usdc`."
+    description: "v0.6.57+ — Modelled USDC estimate for fallback calls whose billed model could not be priced from the fallback catalogue, calculated at the stage's resolved model rate (the notice names both the billed model and the rate model). A modelled figure, not a provider charge: excluded from `total_cost_usdc` and `cost_fallback_usdc`, so `cost_primary_usdc + cost_fallback_usdc == total_cost_usdc` (#943)."
+  cost_fallback_unpriced_calls:
+    description: "v0.6.58+ — Number of unpriced fallback calls whose cost estimate also resolved to zero, so their spend is not represented in `cost_fallback_usdc`, `cost_fallback_estimated_usdc` or `total_cost_usdc`. Always `0` when no fallback call stayed unresolved (#941)."
   provider_primary_error:
     description: "v0.4.0+ — Message of the most recent primary-provider error that triggered a fallback attempt. Empty string when fallback never fired or when fallback is disabled."
 
