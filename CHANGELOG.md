@@ -1,5 +1,12 @@
 # Changelog — `@agentsmarket/pipeline-action`
 
+## [0.6.60](https://github.com/agents-market/main/compare/pipeline-action-v0.6.59...pipeline-action-v0.6.60) (2026-12-23)
+
+
+### Bug Fixes
+
+* **pipeline-action:** harden 429 classification and map prices by owning provider ([#953](https://github.com/agents-market/main/issues/953)-[#955](https://github.com/agents-market/main/issues/955)) ([9bf50ab](https://github.com/agents-market/main/commit/9bf50abf50a73125bd867008daf1593eb97281d4))
+
 ## [0.6.59](https://github.com/agents-market/main/compare/pipeline-action-v0.6.58...pipeline-action-v0.6.59) (2026-12-23)
 
 
