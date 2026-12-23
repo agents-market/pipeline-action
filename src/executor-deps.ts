@@ -250,9 +250,13 @@ function buildRuntimePricing(
   ]);
 }
 
-function asMicroPricer(resolver: PricingResolver, provider?: ProviderName): MicroUsdcPricer {
+function asMicroPricer(resolver: PricingResolver, defaultProvider?: ProviderName): MicroUsdcPricer {
   return {
-    resolveCostMicroUsdc: (model, usage) =>
+    // The wrapper passes the owning provider per call so one shared resolver
+    // can price both roles without baking either role's id mapping into the
+    // view (#954). `defaultProvider` keeps direct two-argument callers on the
+    // role the view was built for.
+    resolveCostMicroUsdc: (model, usage, provider = defaultProvider) =>
       resolver.resolveCostMicroUsdc(provider ? pricingModel(provider, model) : model, usage),
   };
 }
@@ -279,7 +283,7 @@ function providerPricing(resolver: PricingResolver, provider: ProviderName): Pri
  * (#732). MiniMax and OpenCode tables are bare and an OpenRouter model is
  * already namespaced, so neither gets a prefix.
  */
-export function pricingModel(provider: ProviderName, model: string): string {
+export function pricingModel(provider: string, model: string): string {
   if (provider !== 'openai') return model;
   return model.includes('/') ? model : `openai/${model}`;
 }
@@ -373,10 +377,10 @@ export async function buildExecutorDeps(params: ActionParams): Promise<StageExec
       effectiveProvider = new FallbackProvider(primary, fallbackProvider, {
         hasFallback: true,
         fallbackOnError: params.inputs.fallback_on_error,
+        // Both views share the one resolver above so the price catalogues are
+        // fetched once (#821). The wrapper passes each call's owning provider
+        // to the view, so primary and fallback ids never cross mappings (#954).
         pricing: asMicroPricer(runtimePricing, primaryProviderName),
-        // The fallback's tokens are billed by the fallback's provider, so its
-        // calls get that provider's model-id mapping. Both roles share the
-        // single resolver above so the price catalogues are fetched once (#821).
         fallbackPricing: asMicroPricer(runtimePricing, fallbackName),
         // The validated model is what an automatic retry sends; the stage's
         // model is the primary's and can 404 on a gateway that claims every
