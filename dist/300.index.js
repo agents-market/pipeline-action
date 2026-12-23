@@ -3,8 +3,8 @@ exports.id = 300;
 exports.ids = [300];
 exports.modules = {
 
-/***/ 300:
-/***/ ((__unused_webpack___webpack_module__, __webpack_exports__, __webpack_require__) => {
+/***/ 300
+(__unused_webpack___webpack_module__, __webpack_exports__, __webpack_require__) {
 
 var node_fs__WEBPACK_IMPORTED_MODULE_2___namespace_cache;
 var node_path__WEBPACK_IMPORTED_MODULE_4___namespace_cache;
@@ -34,7 +34,7 @@ var node_path__WEBPACK_IMPORTED_MODULE_4___namespace_cache;
 
 //# sourceMappingURL=node.mjs.map
 
-/***/ })
+/***/ }
 
 };
 ;
