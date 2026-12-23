@@ -1,5 +1,12 @@
 # Changelog — `@agentsmarket/pipeline-action`
 
+## [0.6.62](https://github.com/agents-market/main/compare/pipeline-action-v0.6.61...pipeline-action-v0.6.62) (2026-12-23)
+
+
+### Bug Fixes
+
+* **pipeline-action:** escape lone CR, list every shell stage, drop fileless SARIF findings ([#965](https://github.com/agents-market/main/issues/965)-[#967](https://github.com/agents-market/main/issues/967)) ([c939ba5](https://github.com/agents-market/main/commit/c939ba5bc6edb586ee7e22c2ee9606215995dea8))
+
 ## [0.6.61](https://github.com/agents-market/main/compare/pipeline-action-v0.6.60...pipeline-action-v0.6.61) (2026-12-23)
 
 
