@@ -73712,6 +73712,11 @@ async function normalizeFindings(raw, opts = {}) {
         if (rank > floor)
             continue;
         const category = audit_journal_text(finding.category);
+        // The source says which check filed the finding; a finding from before
+        // the field is a review. The CWE class is optional and only travels
+        // when the source names one.
+        const source = audit_journal_text(finding.source).trim().toLowerCase() || 'review';
+        const cwe = audit_journal_text(finding.cwe).trim();
         const location = audit_journal_text(finding.location);
         // An `id` in the answer is not trusted. It used to be accepted as-is on
         // the theory that "a finding that already carries an id is one this
@@ -73739,6 +73744,8 @@ async function normalizeFindings(raw, opts = {}) {
             label: shortFindingId(id),
             severity,
             category,
+            source,
+            ...(cwe ? { cwe } : {}),
             title: audit_journal_text(finding.title),
             location,
             path,
@@ -74383,6 +74390,8 @@ function bodyFor(finding, input) {
         id: finding.id,
         severity: finding.severity,
         category: finding.category,
+        source: finding.source || 'review',
+        ...(finding.cwe ? { cwe: finding.cwe } : {}),
         title: finding.title,
         location: finding.location,
         path: finding.path,
@@ -74503,6 +74512,10 @@ async function auditIssuesHandler(input, ctx) {
         const replaced = action.previous_label ? await findIssue(shell, repo, action.previous_label) : null;
         const same = await findIssue(shell, repo, action.label);
         if (same?.state === 'OPEN') {
+            // The issue still carries the label, but the repository may have lost
+            // it (a manual label cleanup): `gh issue edit --add-label` fails on an
+            // unknown label and the finding is never updated.
+            await ensureLabel(shell, action.label, repo);
             await run(shell, [
                 'issue', 'edit', String(same.number), ...repoArgs(repo),
                 '--title', action.title, '--body', action.body, '--add-label', action.label,
