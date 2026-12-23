@@ -1403,24 +1403,24 @@ async function buildExecutorDeps(params) {
  *     model + token usage via the supplied `MicroUsdcPricer` and accumulates
  *     to `cost_primary_micro_usdc` or `cost_fallback_micro_usdc`. A fallback
  *     call whose own price list resolves zero increments
- *     `fallbackUnpricedCalls` and is estimated at the stage model's rate
- *     into the separate `cost_fallback_estimated_micro_usdc` accumulator
- *     (incrementing `fallbackUnresolvedEstimateCalls` when that estimate is
- *     also zero), so `cost_fallback_micro_usdc` stays the real priced sum
- *     (#822, #829, #834, #839, #840). The runtime sees `deps.pricing` for its
- *     own `totalCostMicroUsdc` accounting, which may be inaccurate when
- *     fallback fires (it prices against the stage's declared model, not the
- *     fallback's actual model). The wrapper estimates an unpriced fallback at
- *     the stage's resolved model (`opts.model`) through the same shared
- *     catalogue and usage as the runtime (#918); if that resolves zero, a
- *     stage-named fallback retries the declared stage id through the
- *     fallback provider's own price view, and if that also resolves zero,
- *     estimates at the configured primary model through the primary view
- *     (#923, #925). The fallback prices the model it actually ran through its
- *     own price view first (#855, #859, #865). `run.ts` therefore sums the
- *     wrapper's accumulators for the cost outputs instead of comparing them
- *     with the runtime aggregate, so the estimate is counted once and
- *     `cost_usdc == total_cost_usdc` regardless of the fallback path.
+ *     `fallbackUnpricedCalls` and its tokens are estimated into the separate
+ *     `cost_fallback_estimated_micro_usdc` accumulator (incrementing
+ *     `fallbackUnresolvedEstimateCalls` when that estimate is also zero), so
+ *     `cost_fallback_micro_usdc` stays the real priced sum and `run.ts`
+ *     reports the estimate in its own output (#822, #829, #834, #839, #840,
+ *     #930). The runtime sees `deps.pricing` for its own `totalCostMicroUsdc`
+ *     accounting, which may be inaccurate when fallback fires (it prices
+ *     against the stage's declared model, not the fallback's actual model).
+ *     The fallback prices the model it actually ran through its own price
+ *     view first (#855, #859, #865). If that resolves zero, the wrapper
+ *     estimates the call at the stage's resolved model (`opts.model`) through
+ *     the primary price view — the same lookup the runtime prices the stage
+ *     with (#918) — and records the billed and rate models together in
+ *     `fallbackEstimateBases` so the notice names both when they differ
+ *     (#929). If that lookup is also zero the call stays unpriceable instead
+ *     of borrowing another model's or vendor's rate (#931). `run.ts` sums
+ *     the wrapper's accumulators for the total and writes the estimate to its
+ *     own cost output (#930).
  *
  *   - When both providers fail, {@link BothProvidersFailedError} carries the
  *     primary error as `cause` and the fallback error as `fallbackCause` so
@@ -1553,11 +1553,12 @@ class FallbackProvider {
     /** Real priced fallback spend; excludes the estimate accumulator (#834). */
     cost_fallback_micro_usdc = 0;
     /**
-     * Estimated fallback spend whose own price list resolved zero, priced at
-     * the stage model's rate or the configured primary model's rate (#822,
-     * #829, #834, #855, #859, #918, #923). The estimate equals the runtime's
-     * own stage price when the stage model is priceable; it is a wrapper-total
-     * component, never added on top of the runtime aggregate (#846).
+     * Estimated spend for fallback calls whose own price list resolved zero,
+     * priced at the stage's resolved model through the primary price view
+     * (#822, #829, #834, #918). Included in the run total but reported
+     * separately from `cost_fallback_micro_usdc` (#930); a zero lookup leaves
+     * the call unresolved instead of borrowing another model's or vendor's rate
+     * (#931).
      */
     cost_fallback_estimated_micro_usdc = 0;
     callCount = 0;
@@ -1573,8 +1574,11 @@ class FallbackProvider {
      * #840); `run.ts` reports them as unpriceable in its notice (#847).
      */
     fallbackUnresolvedEstimateCalls = 0;
-    /** Models whose rates produced fallback estimates (#861). */
-    fallbackEstimateModels = [];
+    /**
+     * Distinct billed/rate model pairs whose rates produced fallback estimates
+     * (#861, #929); `run.ts` names both when they differ.
+     */
+    fallbackEstimateBases = [];
     lastPrimaryError = undefined;
     _lastResult = undefined;
     _lastProviderUsed = undefined;
@@ -1707,48 +1711,27 @@ class FallbackProvider {
             const micro = await this.fallbackPricing.resolveCostMicroUsdc(model, result.usage);
             if (micro === 0) {
                 // The fallback model is missing from its price list (or the catalogue
-                // fetch failed). Estimate its tokens at the stage model's rate in a
-                // separate accumulator so the priced sum stays the real fallback cost
-                // and no whole-run max() compares two estimates (#822, #829).
-                // The estimate is the runtime's own stage price (shared catalogue,
-                // stage model and usage), so it is a copy of that figure, not extra
-                // spend: run.ts uses wrapper totals instead of the runtime aggregate
-                // and never adds one on top of the other (#846, #918).
+                // fetch failed). Estimate its tokens in a separate accumulator so the
+                // priced sum stays the real fallback cost, no whole-run max() compares
+                // two estimates, and run.ts reports the estimate in its own output
+                // (#822, #829, #930).
                 // `model` — what the fallback actually ran — was just priced through
                 // `fallbackPricing` and resolved zero, so it is unpriceable. Estimate
-                // at the stage's resolved model through the primary price view first.
-                // The two views map the same id differently (e.g. the openai view's
-                // prefix), so a zero in one is not a zero in the other (#923, #925):
-                // a stage that named the fallback provider retries the declared stage
-                // id through the fallback's own view regardless of whether it equals
-                // the billed id, and a still-zero estimate falls back to the
-                // configured primary model the primary view is known to price (#923).
+                // at the stage's resolved model through the primary price view: that
+                // is the same model and lookup the runtime prices the stage with, so
+                // the figure matches runtime accounting (#846, #918). No other rung
+                // borrows a rate from a model the fallback did not serve or from the
+                // primary vendor's catalogue (#929, #931); a still-zero lookup stays
+                // unresolved. Record the billed/rate pair so the notice names both
+                // when they differ (#929).
                 this.fallbackUnpricedCalls += 1;
-                const stageNamedFallback = primaryError === undefined;
-                const stageModel = typeof opts.model === 'string' && opts.model.length > 0
-                    ? opts.model
-                    : undefined;
                 const estimateModel = this.primaryEstimateModel(opts);
-                let estimate = await this.pricing.resolveCostMicroUsdc(estimateModel, result.usage);
-                let pricedAtModel = estimateModel;
-                if (estimate === 0 && stageNamedFallback && stageModel !== undefined) {
-                    estimate = await this.fallbackPricing.resolveCostMicroUsdc(stageModel, result.usage);
-                    if (estimate > 0)
-                        pricedAtModel = stageModel;
-                }
-                if (estimate === 0 &&
-                    stageNamedFallback &&
-                    this.primaryModel !== undefined &&
-                    estimateModel !== this.primaryModel) {
-                    estimate = await this.pricing.resolveCostMicroUsdc(this.primaryModel, result.usage);
-                    if (estimate > 0)
-                        pricedAtModel = this.primaryModel;
-                }
+                const estimate = await this.pricing.resolveCostMicroUsdc(estimateModel, result.usage);
                 if (estimate === 0) {
                     this.fallbackUnresolvedEstimateCalls += 1;
                 }
-                else if (!this.fallbackEstimateModels.includes(pricedAtModel)) {
-                    this.fallbackEstimateModels.push(pricedAtModel);
+                else if (!this.fallbackEstimateBases.some((basis) => basis.billedModel === model && basis.rateModel === estimateModel)) {
+                    this.fallbackEstimateBases.push({ billedModel: model, rateModel: estimateModel });
                 }
                 this.cost_fallback_estimated_micro_usdc += estimate;
             }
@@ -1786,7 +1769,8 @@ class FallbackProvider {
      * whether the stage ran on the primary or named the fallback provider, so
      * the estimate uses that same id and catalogue lookup (#918). Direct wrapper
      * callers without a model fall back to the configured agent default or the
-     * primary provider's own default.
+     * primary provider's own default. A zero lookup stays unresolved rather than
+     * borrowing another model's or vendor's rate (#931).
      */
     primaryEstimateModel(opts) {
         if (typeof opts.model === 'string' && opts.model.length > 0)
@@ -3893,35 +3877,48 @@ Object.defineProperty(exports, "ACTION_VERSION", ({ enumerable: true, get: funct
 /**
  * The cost/provider outputs, pinned to action.yml: with no fallback wrapper
  * the run's whole cost is primary, because that is what the manifest tells a
- * consumer reconciling `cost_primary_usdc + cost_fallback_usdc` against
- * `total_cost_usdc` (it used to write 0 there, on every server and
- * no-fallback run).
+ * consumer reconciling `cost_primary_usdc + cost_fallback_usdc +
+ * cost_fallback_estimated_usdc` against `total_cost_usdc` (it used to write 0
+ * there, on every server and no-fallback run).
  */
 function describeRunCost(fallback, totalMicroUsdc, mode = 'local') {
     // Server mode has no local provider: the marketplace ran and charged the
     // buyer, so labeling it `primary` attributed the spend to a model provider
     // that never made a call (#796). The charge still lives in the primary
-    // bucket so `cost_primary_usdc + cost_fallback_usdc` stays the total.
+    // bucket so the three cost outputs add up to the total.
     if (mode === 'server') {
-        return { providerUsed: 'marketplace', primaryMicroUsdc: totalMicroUsdc, fallbackMicroUsdc: 0 };
+        return {
+            providerUsed: 'marketplace',
+            primaryMicroUsdc: totalMicroUsdc,
+            fallbackMicroUsdc: 0,
+            fallbackEstimatedMicroUsdc: 0,
+        };
     }
     if (!fallback) {
-        return { providerUsed: 'primary', primaryMicroUsdc: totalMicroUsdc, fallbackMicroUsdc: 0 };
+        return {
+            providerUsed: 'primary',
+            primaryMicroUsdc: totalMicroUsdc,
+            fallbackMicroUsdc: 0,
+            fallbackEstimatedMicroUsdc: 0,
+        };
     }
     const primaryMicroUsdc = fallback.cost_primary_micro_usdc;
-    const knownMicroUsdc = primaryMicroUsdc + fallback.cost_fallback_micro_usdc;
-    // The unpriced fallback calls are estimated in the wrapper's separate
-    // `cost_fallback_estimated_micro_usdc` accumulator; `run.ts` sums priced and
-    // estimated spend, so with the wrapper active the total already equals that
-    // known figure. A caller that supplies a larger total has its gap land in
-    // the fallback bucket so the two outputs add up (#625, #822, #829).
-    const fallbackMicroUsdc = fallback.cost_fallback_micro_usdc + Math.max(0, totalMicroUsdc - knownMicroUsdc);
+    const fallbackMicroUsdc = fallback.cost_fallback_micro_usdc;
+    // Estimated fallback spend is reported in its own output instead of being
+    // folded into `cost_fallback_usdc`, so a billing consumer can separate a
+    // modelled figure from priced fallback spend (#930). `run.ts` supplies
+    // priced plus estimated spend as the total, making this gap exactly the
+    // wrapper's `cost_fallback_estimated_micro_usdc`; a caller-supplied total
+    // above priced spend lands here rather than in the fallback bucket (#625,
+    // #822, #829).
+    const fallbackEstimatedMicroUsdc = Math.max(0, totalMicroUsdc - primaryMicroUsdc - fallbackMicroUsdc);
     return {
         // provider_used names who served the last call, not how the cost split
         // turned out (#670, #827); a cheap or unpriced fallback is still fallback.
         providerUsed: fallback.lastProviderUsed ?? 'primary',
         primaryMicroUsdc,
         fallbackMicroUsdc,
+        fallbackEstimatedMicroUsdc,
     };
 }
 async function run(args) {
@@ -4155,18 +4152,15 @@ async function run(args) {
             wrapperPricedMicro > 0 ||
             wrapperEstimatedMicro > 0);
     // Wrapper totals are the whole figure. The runtime prices each stage at its
-    // resolved model; the wrapper estimates an unpriced fallback at that same
-    // model through the same catalogue lookup for both automatic retries and
-    // stages that named the fallback provider (#918). A stage that named the
-    // fallback provider also retries its declared id through that provider's
-    // view, and falls back to the configured primary model through the primary
-    // view when the stage id stays unpriceable (#855, #859, #923, #925). A
-    // still-zero estimate stays unpriceable and is reported in the notice
-    // (#846, #847).
+    // resolved model; for an unpriced fallback call the wrapper estimates at
+    // that same model through the primary price view, the runtime's own stage
+    // lookup (#918), and leaves it unpriceable when that lookup is zero rather
+    // than borrowing another model's or vendor's rate (#931). The estimate is
+    // included in the total but written to its own cost output (#930).
     const effectiveTotalMicroUsdc = !wrapperActive
         ? result.totalCostMicroUsdc
         : wrapperPricedMicro + wrapperEstimatedMicro;
-    const { providerUsed, primaryMicroUsdc: costPrimaryMicroUsdc, fallbackMicroUsdc: costFallbackMicroUsdc, } = describeRunCost(wrapperActive ? fallback : null, effectiveTotalMicroUsdc, mode.mode);
+    const { providerUsed, primaryMicroUsdc: costPrimaryMicroUsdc, fallbackMicroUsdc: costFallbackMicroUsdc, fallbackEstimatedMicroUsdc: costFallbackEstimatedMicroUsdc, } = describeRunCost(wrapperActive ? fallback : null, effectiveTotalMicroUsdc, mode.mode);
     const primaryErrorMessage = fallback?.lastPrimaryError?.message ?? '';
     // The number is what the run spent — the runtime's own usage, no multiplier.
     // `context_mode` used to scale it 3/10/100x for context the runtime never
@@ -4231,6 +4225,9 @@ async function run(args) {
     (0, streaming_js_1.writeOutput)('provider_used', providerUsed);
     (0, streaming_js_1.writeOutput)('cost_primary_usdc', (costPrimaryMicroUsdc / 1_000_000).toFixed(6));
     (0, streaming_js_1.writeOutput)('cost_fallback_usdc', (costFallbackMicroUsdc / 1_000_000).toFixed(6));
+    // Estimated fallback spend gets its own key so billing consumers can tell a
+    // modelled figure from priced fallback spend (#930).
+    (0, streaming_js_1.writeOutput)('cost_fallback_estimated_usdc', (costFallbackEstimatedMicroUsdc / 1_000_000).toFixed(6));
     (0, streaming_js_1.writeOutput)('provider_primary_error', primaryErrorMessage);
     if (fallback && fallback.fallbackCallCount > 0) {
         // fallbackCallCount counts every call the fallback served, including a
@@ -4244,14 +4241,15 @@ async function run(args) {
         if (fallback.fallbackUnpricedCalls > 0) {
             const unresolved = fallback.fallbackUnresolvedEstimateCalls;
             const resolved = fallback.fallbackUnpricedCalls - unresolved;
-            const models = fallback.fallbackEstimateModels;
-            const quoted = `'${models.join("', '")}'`;
-            const rateWord = models.length === 1 ? 'rate' : 'rates';
+            const bases = fallback.fallbackEstimateBases;
+            const rateLabels = bases.map(({ billedModel, rateModel }) => billedModel === rateModel
+                ? `the '${rateModel}' rate`
+                : `the '${rateModel}' rate for '${billedModel}'`);
             const estimateNote = resolved === fallback.fallbackUnpricedCalls
-                ? ` — cost estimated at the ${quoted} ${rateWord}`
-                : models.length === 0
+                ? ` — cost estimated at ${rateLabels.join(', ')}`
+                : bases.length === 0
                     ? ` — ${unresolved} without any price estimate`
-                    : ` — ${resolved} estimated at the ${quoted} ${rateWord}, ${unresolved} without any price estimate`;
+                    : ` — ${resolved} estimated at ${rateLabels.join(', ')}, ${unresolved} without any price estimate`;
             (0, streaming_js_1.notice)(`↻ provider fallback: ${fallback.fallbackUnpricedCalls} unpriced fallback call(s)` +
                 estimateNote);
         }
@@ -4962,7 +4960,7 @@ exports.ACTION_VERSION = package_json_1.default.version;
 
 /***/ }),
 
-/***/ 86:
+/***/ 407:
 /***/ ((module, __unused_webpack_exports, __nccwpck_require__) => {
 
 "use strict";
@@ -72413,7 +72411,7 @@ async function loadShippedAdapters() {
         Promise.resolve(/* import() */).then(__nccwpck_require__.t.bind(__nccwpck_require__, 455, 19)),
         Promise.resolve(/* import() */).then(__nccwpck_require__.t.bind(__nccwpck_require__, 136, 19)),
     ]);
-    const dir = fileURLToPath(new URL(/* asset import */ __nccwpck_require__(86), __nccwpck_require__.b));
+    const dir = fileURLToPath(new URL(/* asset import */ __nccwpck_require__(407), __nccwpck_require__.b));
     let entries;
     try {
         entries = await readdir(dir);
@@ -72455,7 +72453,7 @@ async function loadShippedSkill(name) {
         Promise.resolve(/* import() */).then(__nccwpck_require__.t.bind(__nccwpck_require__, 455, 19)),
         Promise.resolve(/* import() */).then(__nccwpck_require__.t.bind(__nccwpck_require__, 136, 19)),
     ]);
-    const dir = fileURLToPath(new URL(/* asset import */ __nccwpck_require__(86), __nccwpck_require__.b));
+    const dir = fileURLToPath(new URL(/* asset import */ __nccwpck_require__(407), __nccwpck_require__.b));
     try {
         return await readFile(`${dir}/${name}/SKILL.md`, 'utf8');
     }
