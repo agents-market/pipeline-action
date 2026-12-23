@@ -33,24 +33,24 @@
  *     model + token usage via the supplied `MicroUsdcPricer` and accumulates
  *     to `cost_primary_micro_usdc` or `cost_fallback_micro_usdc`. A fallback
  *     call whose own price list resolves zero increments
- *     `fallbackUnpricedCalls` and is estimated at the stage model's rate
- *     into the separate `cost_fallback_estimated_micro_usdc` accumulator
- *     (incrementing `fallbackUnresolvedEstimateCalls` when that estimate is
- *     also zero), so `cost_fallback_micro_usdc` stays the real priced sum
- *     (#822, #829, #834, #839, #840). The runtime sees `deps.pricing` for its
- *     own `totalCostMicroUsdc` accounting, which may be inaccurate when
- *     fallback fires (it prices against the stage's declared model, not the
- *     fallback's actual model). The wrapper estimates an unpriced fallback at
- *     the stage's resolved model (`opts.model`) through the same shared
- *     catalogue and usage as the runtime (#918); if that resolves zero, a
- *     stage-named fallback retries the declared stage id through the
- *     fallback provider's own price view, and if that also resolves zero,
- *     estimates at the configured primary model through the primary view
- *     (#923, #925). The fallback prices the model it actually ran through its
- *     own price view first (#855, #859, #865). `run.ts` therefore sums the
- *     wrapper's accumulators for the cost outputs instead of comparing them
- *     with the runtime aggregate, so the estimate is counted once and
- *     `cost_usdc == total_cost_usdc` regardless of the fallback path.
+ *     `fallbackUnpricedCalls` and its tokens are estimated into the separate
+ *     `cost_fallback_estimated_micro_usdc` accumulator (incrementing
+ *     `fallbackUnresolvedEstimateCalls` when that estimate is also zero), so
+ *     `cost_fallback_micro_usdc` stays the real priced sum and `run.ts`
+ *     reports the estimate in its own output (#822, #829, #834, #839, #840,
+ *     #930). The runtime sees `deps.pricing` for its own `totalCostMicroUsdc`
+ *     accounting, which may be inaccurate when fallback fires (it prices
+ *     against the stage's declared model, not the fallback's actual model).
+ *     The fallback prices the model it actually ran through its own price
+ *     view first (#855, #859, #865). If that resolves zero, the wrapper
+ *     estimates the call at the stage's resolved model (`opts.model`) through
+ *     the primary price view — the same lookup the runtime prices the stage
+ *     with (#918) — and records the billed and rate models together in
+ *     `fallbackEstimateBases` so the notice names both when they differ
+ *     (#929). If that lookup is also zero the call stays unpriceable instead
+ *     of borrowing another model's or vendor's rate (#931). `run.ts` sums
+ *     the wrapper's accumulators for the total and writes the estimate to its
+ *     own cost output (#930).
  *
  *   - When both providers fail, {@link BothProvidersFailedError} carries the
  *     primary error as `cause` and the fallback error as `fallbackCause` so
@@ -210,6 +210,15 @@ export interface FallbackCallResult {
   primary_error?: Error;
 }
 
+/**
+ * One distinct estimate basis: the model the fallback actually served and the
+ * model whose rate priced the estimate (#929).
+ */
+export interface FallbackEstimateBasis {
+  billedModel: string;
+  rateModel: string;
+}
+
 /** The prompt and options a JSON answer gets, wherever it is sent from. */
 function shapeJson(
   prompt: string,
@@ -254,11 +263,12 @@ export class FallbackProvider implements LLMProvider {
   /** Real priced fallback spend; excludes the estimate accumulator (#834). */
   cost_fallback_micro_usdc = 0;
   /**
-   * Estimated fallback spend whose own price list resolved zero, priced at
-   * the stage model's rate or the configured primary model's rate (#822,
-   * #829, #834, #855, #859, #918, #923). The estimate equals the runtime's
-   * own stage price when the stage model is priceable; it is a wrapper-total
-   * component, never added on top of the runtime aggregate (#846).
+   * Estimated spend for fallback calls whose own price list resolved zero,
+   * priced at the stage's resolved model through the primary price view
+   * (#822, #829, #834, #918). Included in the run total but reported
+   * separately from `cost_fallback_micro_usdc` (#930); a zero lookup leaves
+   * the call unresolved instead of borrowing another model's or vendor's rate
+   * (#931).
    */
   cost_fallback_estimated_micro_usdc = 0;
 
@@ -275,8 +285,11 @@ export class FallbackProvider implements LLMProvider {
    * #840); `run.ts` reports them as unpriceable in its notice (#847).
    */
   fallbackUnresolvedEstimateCalls = 0;
-  /** Models whose rates produced fallback estimates (#861). */
-  fallbackEstimateModels: string[] = [];
+  /**
+   * Distinct billed/rate model pairs whose rates produced fallback estimates
+   * (#861, #929); `run.ts` names both when they differ.
+   */
+  fallbackEstimateBases: FallbackEstimateBasis[] = [];
 
   lastPrimaryError: Error | undefined = undefined;
 
@@ -451,50 +464,33 @@ export class FallbackProvider implements LLMProvider {
       const micro = await this.fallbackPricing.resolveCostMicroUsdc(model, result.usage);
       if (micro === 0) {
         // The fallback model is missing from its price list (or the catalogue
-        // fetch failed). Estimate its tokens at the stage model's rate in a
-        // separate accumulator so the priced sum stays the real fallback cost
-        // and no whole-run max() compares two estimates (#822, #829).
-        // The estimate is the runtime's own stage price (shared catalogue,
-        // stage model and usage), so it is a copy of that figure, not extra
-        // spend: run.ts uses wrapper totals instead of the runtime aggregate
-        // and never adds one on top of the other (#846, #918).
+        // fetch failed). Estimate its tokens in a separate accumulator so the
+        // priced sum stays the real fallback cost, no whole-run max() compares
+        // two estimates, and run.ts reports the estimate in its own output
+        // (#822, #829, #930).
         // `model` — what the fallback actually ran — was just priced through
         // `fallbackPricing` and resolved zero, so it is unpriceable. Estimate
-        // at the stage's resolved model through the primary price view first.
-        // The two views map the same id differently (e.g. the openai view's
-        // prefix), so a zero in one is not a zero in the other (#923, #925):
-        // a stage that named the fallback provider retries the declared stage
-        // id through the fallback's own view regardless of whether it equals
-        // the billed id, and a still-zero estimate falls back to the
-        // configured primary model the primary view is known to price (#923).
+        // at the stage's resolved model through the primary price view: that
+        // is the same model and lookup the runtime prices the stage with, so
+        // the figure matches runtime accounting (#846, #918). No other rung
+        // borrows a rate from a model the fallback did not serve or from the
+        // primary vendor's catalogue (#929, #931); a still-zero lookup stays
+        // unresolved. Record the billed/rate pair so the notice names both
+        // when they differ (#929).
         this.fallbackUnpricedCalls += 1;
-        const stageNamedFallback = primaryError === undefined;
-        const stageModel = typeof opts.model === 'string' && opts.model.length > 0
-          ? opts.model
-          : undefined;
         const estimateModel = this.primaryEstimateModel(opts);
-        let estimate = await this.pricing.resolveCostMicroUsdc(
+        const estimate = await this.pricing.resolveCostMicroUsdc(
           estimateModel,
           result.usage,
         );
-        let pricedAtModel = estimateModel;
-        if (estimate === 0 && stageNamedFallback && stageModel !== undefined) {
-          estimate = await this.fallbackPricing.resolveCostMicroUsdc(stageModel, result.usage);
-          if (estimate > 0) pricedAtModel = stageModel;
-        }
-        if (
-          estimate === 0 &&
-          stageNamedFallback &&
-          this.primaryModel !== undefined &&
-          estimateModel !== this.primaryModel
-        ) {
-          estimate = await this.pricing.resolveCostMicroUsdc(this.primaryModel, result.usage);
-          if (estimate > 0) pricedAtModel = this.primaryModel;
-        }
         if (estimate === 0) {
           this.fallbackUnresolvedEstimateCalls += 1;
-        } else if (!this.fallbackEstimateModels.includes(pricedAtModel)) {
-          this.fallbackEstimateModels.push(pricedAtModel);
+        } else if (
+          !this.fallbackEstimateBases.some(
+            (basis) => basis.billedModel === model && basis.rateModel === estimateModel,
+          )
+        ) {
+          this.fallbackEstimateBases.push({ billedModel: model, rateModel: estimateModel });
         }
         this.cost_fallback_estimated_micro_usdc += estimate;
       } else {
@@ -533,7 +529,8 @@ export class FallbackProvider implements LLMProvider {
    * whether the stage ran on the primary or named the fallback provider, so
    * the estimate uses that same id and catalogue lookup (#918). Direct wrapper
    * callers without a model fall back to the configured agent default or the
-   * primary provider's own default.
+   * primary provider's own default. A zero lookup stays unresolved rather than
+   * borrowing another model's or vendor's rate (#931).
    */
   private primaryEstimateModel(opts: GenerateOptions): string {
     if (typeof opts.model === 'string' && opts.model.length > 0) return opts.model;
