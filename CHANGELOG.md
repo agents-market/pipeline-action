@@ -1,5 +1,12 @@
 # Changelog — `@agentsmarket/pipeline-action`
 
+## [0.6.61](https://github.com/agents-market/main/compare/pipeline-action-v0.6.60...pipeline-action-v0.6.61) (2026-12-23)
+
+
+### Bug Fixes
+
+* **pipeline-action:** classify status-punctuated 429/5xx messages and paginate review lookup ([#959](https://github.com/agents-market/main/issues/959)-[#961](https://github.com/agents-market/main/issues/961)) ([f3f3490](https://github.com/agents-market/main/commit/f3f3490572b8e0e873fd033e073b6eee05f3e67d))
+
 ## [0.6.60](https://github.com/agents-market/main/compare/pipeline-action-v0.6.59...pipeline-action-v0.6.60) (2026-12-23)
 
 
