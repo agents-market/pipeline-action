@@ -520,7 +520,7 @@ if (inline_comments_dropped) {
 ```
 
 The `postReview()` function is also exported from `dist/index.js` after `pnpm build` — it's available to any consumer that wants to call the same helper directly.
-| `findings_sarif` | (v0.4.0, PR-review only) SARIF 2.1.0 JSON document of findings — only emitted when `output_format` is `sarif`. Same findings as `findings_json`, remapped to SARIF shape with `ruleId` (CWE), `level` (error/warning/note), `locations`, `partialFingerprints` for dedup, and severity/confidence/recommendation in `properties`. See [SARIF Output](#sarif-output-v040) below for the upload pattern. |
+| `findings_sarif` | (v0.4.0, PR-review only) SARIF 2.1.0 JSON document of findings — only emitted when `output_format` is `sarif`. Same findings as `findings_json`, except findings without a `file` are omitted (Code Scanning requires an artifact location; they stay in `findings_json`), remapped to SARIF shape with `ruleId` (CWE), `level` (error/warning/note), `locations`, `partialFingerprints` for dedup, and severity/confidence/recommendation in `properties`. See [SARIF Output](#sarif-output-v040) below for the upload pattern. |
 
 ## PR-review consumer contract
 
@@ -567,6 +567,7 @@ Severity maps to SARIF `level` per GitHub Code Scanning guidance:
 
 - When the finding has a `cwe` field (e.g. `CWE-798`), the SARIF `ruleId` is the CWE — the same cross-scanner identifier Code Scanning uses for CodeQL alerts, so consumers can filter Code Scanning views by CWE.
 - When `cwe` is absent, the SARIF `ruleId` is `REVIEW-<hash>` derived from a stable hash of `(file, line, cwe, message)` so re-runs on the same finding dedupe to the same rule.
+- Findings with an empty `file` are omitted from SARIF because Code Scanning requires a physical location; they remain in `findings_json` and the step summary.
 
 ### `partialFingerprints`
 
@@ -608,7 +609,7 @@ The `category` input disambiguates alerts from this action from any other Code S
 
 - `output_format` defaults to `summary` — existing v0.3.x consumers see ZERO behaviour change. The summary outputs (`findings_json`, `summary_only_findings_json`, etc.) ALWAYS fire regardless of `output_format`.
 - `findings_sarif` is only written when `output_format='sarif'`. When the input is omitted or `summary`, the SARIF path is never entered — no extra CPU, no extra bundle size at runtime.
-- The SARIF JSON is built from the same `findings` array as `findings_json`, so the two outputs are guaranteed consistent (same source, different shape).
+- The SARIF JSON is built from the same `findings` array as `findings_json`, except findings without a `file` are omitted: GitHub Code Scanning does not display a result without an artifact location, so those findings stay in `findings_json` and the step summary instead of becoming invisible alerts.
 
 ## v0.3.0 runtime behavior
 

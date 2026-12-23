@@ -189,7 +189,10 @@ export function writeActionSummary(summary: ActionSummary): void {
 }
 
 function escape(text: string): string {
-  return String(text ?? '').replace(/%/g, '%25').replace(/\r?\n/g, '%0A');
+  return String(text ?? '')
+    .replace(/%/g, '%25')
+    .replace(/\r/g, '%0D')
+    .replace(/\n/g, '%0A');
 }
 
 /**

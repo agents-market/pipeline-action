@@ -39,9 +39,10 @@
  *     Anything else falls back to `note` so we never emit an invalid
  *     `level`.
  *
- *   - **`location` is omitted when no file is known** — SARIF allows
- *     `results[].locations` to be empty (an alert without a location is
- *     a file-level finding). We do NOT synthesise a placeholder path.
+ *   - **`location` is required by Code Scanning** — a result without a
+ *     `physicalLocation.artifactLocation.uri` is not displayed by GitHub Code
+ *     Scanning, so findings whose `file` is empty are omitted from the SARIF
+ *     results (#967). They stay in `findings_json` and the step summary.
  *
  *   - **`versionControlProvenance` carries `repo` + `commit_sha`** when
  *     the consumer passed them via the `context` parameter. Code Scanning
@@ -121,7 +122,7 @@ export interface SarifResult {
   level: SarifLevel;
   /** Human-readable description of the issue (markdown-safe plain text). */
   message: { text: string };
-  /** Where the issue was found. May be empty (file-level finding). */
+  /** Where the issue was found. Every emitted result has a file location. */
   locations: SarifLocation[];
   /** Stable hash for Code Scanning dedup across runs. */
   partialFingerprints?: Record<string, string>;
@@ -141,7 +142,7 @@ export interface SarifResult {
 export interface SarifLocation {
   physicalLocation: {
     artifactLocation: {
-      /** Percent-encoded repo-relative URI reference. Empty when unknown. */
+      /** Percent-encoded repo-relative URI reference. */
       uri: string;
     };
     /** Region inside the artifact (1-based line). */
@@ -249,6 +250,10 @@ export function formatFindingsAsSarif(
   const results: SarifResult[] = [];
 
   for (const finding of findings) {
+    // GitHub Code Scanning does not display a result without an artifact URI,
+    // so fileless findings stay in findings_json instead of becoming
+    // invisible alerts (#967).
+    if (finding.file.length === 0) continue;
     const ruleId = findingRuleId(finding);
     let ruleIndex = ruleIdToIndex.get(ruleId);
     if (ruleIndex === undefined) {
@@ -329,9 +334,7 @@ function buildFullDescription(ruleId: string, finding: ReviewFinding): string {
     parts.push(`**CWE:** ${finding.cwe}`);
     parts.push(`**Severity:** ${finding.severity}`);
     parts.push(`**Confidence:** ${finding.confidence.toFixed(2)}`);
-    if (finding.file.length > 0) {
-      parts.push(`**Location:** ${finding.file}${finding.line !== undefined ? `:${finding.line}` : ''}`);
-    }
+    parts.push(`**Location:** ${finding.file}${finding.line !== undefined ? `:${finding.line}` : ''}`);
     if (finding.message.length > 0) {
       parts.push('', finding.message);
     }
@@ -359,7 +362,6 @@ function buildMessageText(finding: ReviewFinding): string {
 }
 
 function buildLocations(finding: ReviewFinding): SarifLocation[] {
-  if (finding.file.length === 0) return [];
   const loc: SarifLocation = {
     physicalLocation: {
       // SARIF expects a URI reference; encode each path segment so spaces,
@@ -382,10 +384,8 @@ function buildProperties(
   const props: NonNullable<SarifResult['properties']> = {
     severity: finding.severity,
     confidence: finding.confidence,
+    file: finding.file,
   };
-  if (finding.file.length > 0) {
-    props.file = finding.file;
-  }
   if (finding.recommendation !== undefined && finding.recommendation.length > 0) {
     props.recommendation = finding.recommendation;
   }
