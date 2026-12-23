@@ -76,6 +76,7 @@ export interface OctokitLike {
         repo: string;
         pull_number: number;
         per_page?: number;
+        page?: number;
       }): Promise<{ data: Array<ReviewListEntry> }>;
       createReview(params: {
         owner: string;
@@ -373,9 +374,9 @@ export function findingKey(f: ReviewFinding): string {
  *     never `issues.createComment`.
  *   - Never silently overwrites a stranger's review: parse failures fall
  *     through to fresh-create (test 3 covers this).
- *   - Reads first page only (`per_page: 100`). For PRs with >100 prior
- *     reviews (unusual for AI reviews), fallback path is fresh-create.
- *     Documented as a v0.3.4 follow-up if it ever bites.
+ *   - Reads every page of `pulls.listReviews` (100 per page) until a short
+ *     page ends the listing, so a marker review beyond the first 100 prior
+ *     reviews is still found instead of creating duplicates (#961).
  */
 export async function postReview(opts: PostReviewOpts): Promise<PostReviewResult> {
   const {
@@ -390,17 +391,23 @@ export async function postReview(opts: PostReviewOpts): Promise<PostReviewResult
     pathExists = defaultPathExists,
   } = opts;
 
-  // 1. List existing reviews on the PR. First page only — covers >99% of
-  //    realistic usage. Marker search runs over the returned array; on hit
-  //    we short-circuit (no second API call).
-  const reviewsResponse = await octokit.rest.pulls.listReviews({
-    owner,
-    repo,
-    pull_number,
-    per_page: 100,
-  });
-
-  const existingReview = findExistingReview(reviewsResponse.data);
+  // 1. List existing reviews on every page. GitHub returns reviews oldest
+  //    first; scanning to the last page keeps the newest marker match and
+  //    avoids duplicate reviews on PRs with more than 100 reviews (#961).
+  const reviewsPerPage = 100;
+  let existingReview: ReviewListEntry | null = null;
+  for (let page = 1; ; page += 1) {
+    const reviewsResponse = await octokit.rest.pulls.listReviews({
+      owner,
+      repo,
+      pull_number,
+      per_page: reviewsPerPage,
+      page,
+    });
+    const pageReview = findExistingReview(reviewsResponse.data);
+    if (pageReview !== null) existingReview = pageReview;
+    if (reviewsResponse.data.length < reviewsPerPage) break;
+  }
 
   if (existingReview !== null) {
     // 2. EDIT path — updateReview. The review's commit_id is immutable, so

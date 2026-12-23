@@ -87,16 +87,30 @@ export const DEFAULT_FALLBACK_ON_ERROR: FallbackOnErrorMode = 'any';
 
 export type ProviderRole = 'primary' | 'fallback';
 
+// Shared status words for standalone 429/5xx digits (#959). Rate-limit
+// phrases are checked separately so "limit 500" is not mistaken for 5xx.
+const STATUS_CONTEXT_WORDS =
+  /\b(?:http|upstream|status|server|gateway|response|got|back|error|provider)\b/;
+
+// Provider error labels often use underscores/hyphens ("rate_limit_error"),
+// where \b around "rate"/"limit" does not match (#960).
+const RATE_LIMIT_TEXT = /rate[_-]?limit|quota/;
+
 function hasRateLimitStatus(message: string): boolean {
-  // Bare 429 digits only mean an HTTP status when they stand alone and the
-  // message has status context; "gpt-429" or a request id "4291" are not
-  // rate limits (#902, #953).
+  if (/\btoo many requests?\b/.test(message) || RATE_LIMIT_TEXT.test(message)) {
+    return true;
+  }
+  // Bare 429 digits only mean an HTTP status when they stand alone; "gpt-429"
+  // or a request id "4291" are not rate limits (#902, #953). They qualify with
+  // status context, a leading/parenthesized status position, or ":"/"="
+  // (#960); a trailing bare number may still be an id.
+  if (!/(?:^|[^\w-])429(?![\w-])/.test(message)) return false;
   return (
-    (/(?:^|[^\w-])429(?![\w-])/.test(message) &&
-      /\b(?:http|upstream|status|rate|limit|response|got|back|error|provider)\b/.test(
-        message,
-      )) ||
-    /\btoo many requests?\b/.test(message)
+    STATUS_CONTEXT_WORDS.test(message) ||
+    /\b(?:rate|limit)\b/.test(message) ||
+    /^\s*\(?\s*429(?![\w-])/.test(message) ||
+    /[([]\s*429\s*[)\]]/.test(message) ||
+    /(?::|=)\s*429(?![\w-])/.test(message)
   );
 }
 
@@ -162,7 +176,7 @@ export function classifyError(e: unknown): ErrorClass {
   // message has status context; "<= 500" tokens or "gpt-500" are not 5xx (#902).
   const hasServerStatus =
     /(?:^|[^\w-])(?:500|502|503|504)(?![\w-])/.test(message) &&
-    /\b(?:http|upstream|status|server|gateway|response|got|back)\b/.test(message);
+    STATUS_CONTEXT_WORDS.test(message);
   if (
     hasServerStatus ||
     message.includes('server error') ||

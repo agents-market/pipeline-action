@@ -2,8 +2,8 @@
 /******/ (() => { // webpackBootstrap
 /******/ 	var __webpack_modules__ = ({
 
-/***/ 497:
-/***/ (function(__unused_webpack_module, exports) {
+/***/ 497
+(__unused_webpack_module, exports) {
 
 "use strict";
 
@@ -289,10 +289,10 @@ exports.decodedLength = function (s) {
 };
 //# sourceMappingURL=base64.js.map
 
-/***/ }),
+/***/ },
 
-/***/ 891:
-/***/ (function(module) {
+/***/ 891
+(module) {
 
 (function (root, factory) {
     // Hack to make all exports of this module sha256 function object properties.
@@ -723,10 +723,10 @@ exports.pbkdf2 = pbkdf2;
 });
 
 
-/***/ }),
+/***/ },
 
-/***/ 609:
-/***/ ((__unused_webpack_module, exports) => {
+/***/ 609
+(__unused_webpack_module, exports) {
 
 "use strict";
 
@@ -759,10 +759,10 @@ function computeCostInUsdc(usageMicroUsdc) {
 }
 
 
-/***/ }),
+/***/ },
 
-/***/ 2:
-/***/ ((__unused_webpack_module, exports, __nccwpck_require__) => {
+/***/ 2
+(__unused_webpack_module, exports, __nccwpck_require__) {
 
 "use strict";
 
@@ -791,7 +791,7 @@ exports.resolveExecutionMode = resolveExecutionMode;
 exports.checkShellConsent = checkShellConsent;
 exports.resolveServerSlug = resolveServerSlug;
 const inputs_js_1 = __nccwpck_require__(601);
-const pipeline_runtime_1 = __nccwpck_require__(62);
+const pipeline_runtime_1 = __nccwpck_require__(575);
 function decideExecutionMode(input) {
     const hasMarketplace = typeof input.marketplaceKey === 'string' && input.marketplaceKey.length > 0;
     const hasProvider = typeof input.providerKey === 'string' && input.providerKey.length > 0;
@@ -969,10 +969,10 @@ function resolveServerSlug(explicit, specName) {
 }
 
 
-/***/ }),
+/***/ },
 
-/***/ 920:
-/***/ ((__unused_webpack_module, exports, __nccwpck_require__) => {
+/***/ 920
+(__unused_webpack_module, exports, __nccwpck_require__) {
 
 "use strict";
 
@@ -1012,7 +1012,7 @@ Object.defineProperty(exports, "__esModule", ({ value: true }));
 exports.pricingModel = pricingModel;
 exports.localRunSelected = localRunSelected;
 exports.buildExecutorDeps = buildExecutorDeps;
-const pipeline_runtime_1 = __nccwpck_require__(62);
+const pipeline_runtime_1 = __nccwpck_require__(575);
 const node_crypto_1 = __nccwpck_require__(598);
 const inputs_js_1 = __nccwpck_require__(601);
 const execution_mode_js_1 = __nccwpck_require__(2);
@@ -1365,10 +1365,10 @@ async function buildExecutorDeps(params) {
 }
 
 
-/***/ }),
+/***/ },
 
-/***/ 122:
-/***/ ((__unused_webpack_module, exports, __nccwpck_require__) => {
+/***/ 122
+(__unused_webpack_module, exports, __nccwpck_require__) {
 
 "use strict";
 
@@ -1441,7 +1441,7 @@ exports.FallbackProvider = exports.BothProvidersFailedError = exports.DEFAULT_FA
 exports.classifyError = classifyError;
 exports.isRetryableError = isRetryableError;
 exports.createFallbackProvider = createFallbackProvider;
-const pipeline_runtime_1 = __nccwpck_require__(62);
+const pipeline_runtime_1 = __nccwpck_require__(575);
 exports.FALLBACK_ON_ERROR_MODES = [
     'rate_limit',
     'timeout',
@@ -1449,13 +1449,27 @@ exports.FALLBACK_ON_ERROR_MODES = [
     'any',
 ];
 exports.DEFAULT_FALLBACK_ON_ERROR = 'any';
+// Shared status words for standalone 429/5xx digits (#959). Rate-limit
+// phrases are checked separately so "limit 500" is not mistaken for 5xx.
+const STATUS_CONTEXT_WORDS = /\b(?:http|upstream|status|server|gateway|response|got|back|error|provider)\b/;
+// Provider error labels often use underscores/hyphens ("rate_limit_error"),
+// where \b around "rate"/"limit" does not match (#960).
+const RATE_LIMIT_TEXT = /rate[_-]?limit|quota/;
 function hasRateLimitStatus(message) {
-    // Bare 429 digits only mean an HTTP status when they stand alone and the
-    // message has status context; "gpt-429" or a request id "4291" are not
-    // rate limits (#902, #953).
-    return ((/(?:^|[^\w-])429(?![\w-])/.test(message) &&
-        /\b(?:http|upstream|status|rate|limit|response|got|back|error|provider)\b/.test(message)) ||
-        /\btoo many requests?\b/.test(message));
+    if (/\btoo many requests?\b/.test(message) || RATE_LIMIT_TEXT.test(message)) {
+        return true;
+    }
+    // Bare 429 digits only mean an HTTP status when they stand alone; "gpt-429"
+    // or a request id "4291" are not rate limits (#902, #953). They qualify with
+    // status context, a leading/parenthesized status position, or ":"/"="
+    // (#960); a trailing bare number may still be an id.
+    if (!/(?:^|[^\w-])429(?![\w-])/.test(message))
+        return false;
+    return (STATUS_CONTEXT_WORDS.test(message) ||
+        /\b(?:rate|limit)\b/.test(message) ||
+        /^\s*\(?\s*429(?![\w-])/.test(message) ||
+        /[([]\s*429\s*[)\]]/.test(message) ||
+        /(?::|=)\s*429(?![\w-])/.test(message));
 }
 function classifyError(e) {
     if (e === null || e === undefined)
@@ -1497,7 +1511,7 @@ function classifyError(e) {
     // Bare 5xx digits only mean an HTTP status when they stand alone and the
     // message has status context; "<= 500" tokens or "gpt-500" are not 5xx (#902).
     const hasServerStatus = /(?:^|[^\w-])(?:500|502|503|504)(?![\w-])/.test(message) &&
-        /\b(?:http|upstream|status|server|gateway|response|got|back)\b/.test(message);
+        STATUS_CONTEXT_WORDS.test(message);
     if (hasServerStatus ||
         message.includes('server error') ||
         message.includes('bad gateway') ||
@@ -1862,10 +1876,10 @@ function createFallbackProvider(primary, fallback, opts) {
 }
 
 
-/***/ }),
+/***/ },
 
-/***/ 157:
-/***/ ((__unused_webpack_module, exports, __nccwpck_require__) => {
+/***/ 157
+(__unused_webpack_module, exports, __nccwpck_require__) {
 
 "use strict";
 
@@ -2142,10 +2156,10 @@ function fnv1a32Hex(input) {
 }
 
 
-/***/ }),
+/***/ },
 
-/***/ 601:
-/***/ ((__unused_webpack_module, exports) => {
+/***/ 601
+(__unused_webpack_module, exports) {
 
 "use strict";
 
@@ -2470,10 +2484,10 @@ function readInputs(env = process.env) {
 }
 
 
-/***/ }),
+/***/ },
 
-/***/ 690:
-/***/ ((__unused_webpack_module, exports) => {
+/***/ 690
+(__unused_webpack_module, exports) {
 
 "use strict";
 
@@ -2816,10 +2830,10 @@ async function notify(opts) {
 }
 
 
-/***/ }),
+/***/ },
 
-/***/ 750:
-/***/ ((__unused_webpack_module, exports, __nccwpck_require__) => {
+/***/ 750
+(__unused_webpack_module, exports, __nccwpck_require__) {
 
 "use strict";
 
@@ -2859,7 +2873,7 @@ exports.normalizeRepoRelativePath = normalizeRepoRelativePath;
 exports.dedupeFindings = dedupeFindings;
 exports.filterBySeverity = filterBySeverity;
 exports.countFindings = countFindings;
-const pipeline_runtime_1 = __nccwpck_require__(62);
+const pipeline_runtime_1 = __nccwpck_require__(575);
 /** Empty counts — handy for tests and the no-findings path. */
 exports.EMPTY_FINDINGS_COUNT = {
     critical: 0,
@@ -3244,10 +3258,10 @@ function countFindings(findings) {
 }
 
 
-/***/ }),
+/***/ },
 
-/***/ 862:
-/***/ (function(__unused_webpack_module, exports, __nccwpck_require__) {
+/***/ 862
+(__unused_webpack_module, exports, __nccwpck_require__) {
 
 "use strict";
 
@@ -3359,10 +3373,10 @@ function parseInlineInputs(raw) {
 }
 
 
-/***/ }),
+/***/ },
 
-/***/ 207:
-/***/ ((__unused_webpack_module, exports, __nccwpck_require__) => {
+/***/ 207
+(__unused_webpack_module, exports, __nccwpck_require__) {
 
 "use strict";
 
@@ -3591,22 +3605,31 @@ function findingKey(f) {
  *     never `issues.createComment`.
  *   - Never silently overwrites a stranger's review: parse failures fall
  *     through to fresh-create (test 3 covers this).
- *   - Reads first page only (`per_page: 100`). For PRs with >100 prior
- *     reviews (unusual for AI reviews), fallback path is fresh-create.
- *     Documented as a v0.3.4 follow-up if it ever bites.
+ *   - Reads every page of `pulls.listReviews` (100 per page) until a short
+ *     page ends the listing, so a marker review beyond the first 100 prior
+ *     reviews is still found instead of creating duplicates (#961).
  */
 async function postReview(opts) {
     const { octokit, owner, repo, pull_number, commit_sha, findings, severity_threshold, fail_on, pathExists = defaultPathExists, } = opts;
-    // 1. List existing reviews on the PR. First page only — covers >99% of
-    //    realistic usage. Marker search runs over the returned array; on hit
-    //    we short-circuit (no second API call).
-    const reviewsResponse = await octokit.rest.pulls.listReviews({
-        owner,
-        repo,
-        pull_number,
-        per_page: 100,
-    });
-    const existingReview = findExistingReview(reviewsResponse.data);
+    // 1. List existing reviews on every page. GitHub returns reviews oldest
+    //    first; scanning to the last page keeps the newest marker match and
+    //    avoids duplicate reviews on PRs with more than 100 reviews (#961).
+    const reviewsPerPage = 100;
+    let existingReview = null;
+    for (let page = 1;; page += 1) {
+        const reviewsResponse = await octokit.rest.pulls.listReviews({
+            owner,
+            repo,
+            pull_number,
+            per_page: reviewsPerPage,
+            page,
+        });
+        const pageReview = findExistingReview(reviewsResponse.data);
+        if (pageReview !== null)
+            existingReview = pageReview;
+        if (reviewsResponse.data.length < reviewsPerPage)
+            break;
+    }
     if (existingReview !== null) {
         // 2. EDIT path — updateReview. The review's commit_id is immutable, so
         //    keep its original anchor in the body and marker; stamping the new
@@ -3881,10 +3904,10 @@ function severityEmoji(s) {
 }
 
 
-/***/ }),
+/***/ },
 
-/***/ 795:
-/***/ ((__unused_webpack_module, exports, __nccwpck_require__) => {
+/***/ 795
+(__unused_webpack_module, exports, __nccwpck_require__) {
 
 "use strict";
 
@@ -3918,7 +3941,7 @@ exports.ACTION_VERSION = void 0;
 exports.describeRunCost = describeRunCost;
 exports.run = run;
 exports.buildPipelineExpansionEnv = buildPipelineExpansionEnv;
-const pipeline_runtime_1 = __nccwpck_require__(62);
+const pipeline_runtime_1 = __nccwpck_require__(575);
 const streaming_js_1 = __nccwpck_require__(834);
 const output_formatter_js_1 = __nccwpck_require__(750);
 const status_check_js_1 = __nccwpck_require__(39);
@@ -4471,10 +4494,10 @@ function buildSarifContext(env = process.env) {
 }
 
 
-/***/ }),
+/***/ },
 
-/***/ 819:
-/***/ ((__unused_webpack_module, exports, __nccwpck_require__) => {
+/***/ 819
+(__unused_webpack_module, exports, __nccwpck_require__) {
 
 "use strict";
 
@@ -4707,10 +4730,10 @@ const MAX_SALVAGE_ATTEMPTS = 64;
 const MAX_SALVAGE_BYTES = 16_000_000;
 
 
-/***/ }),
+/***/ },
 
-/***/ 39:
-/***/ ((__unused_webpack_module, exports, __nccwpck_require__) => {
+/***/ 39
+(__unused_webpack_module, exports, __nccwpck_require__) {
 
 "use strict";
 
@@ -4793,10 +4816,10 @@ function readFailOnFromEnv(env = process.env) {
 }
 
 
-/***/ }),
+/***/ },
 
-/***/ 834:
-/***/ ((__unused_webpack_module, exports, __nccwpck_require__) => {
+/***/ 834
+(__unused_webpack_module, exports, __nccwpck_require__) {
 
 "use strict";
 
@@ -4955,10 +4978,10 @@ function humanizeStageId(id) {
 }
 
 
-/***/ }),
+/***/ },
 
-/***/ 558:
-/***/ ((__unused_webpack_module, exports) => {
+/***/ 558
+(__unused_webpack_module, exports) {
 
 "use strict";
 
@@ -5007,10 +5030,10 @@ class Timings {
 exports.Timings = Timings;
 
 
-/***/ }),
+/***/ },
 
-/***/ 918:
-/***/ (function(__unused_webpack_module, exports, __nccwpck_require__) {
+/***/ 918
+(__unused_webpack_module, exports, __nccwpck_require__) {
 
 "use strict";
 
@@ -5039,98 +5062,98 @@ const package_json_1 = __importDefault(__nccwpck_require__(330));
 exports.ACTION_VERSION = package_json_1.default.version;
 
 
-/***/ }),
+/***/ },
 
-/***/ 86:
-/***/ ((module, __unused_webpack_exports, __nccwpck_require__) => {
+/***/ 86
+(module, __unused_webpack_exports, __nccwpck_require__) {
 
 "use strict";
 module.exports = __nccwpck_require__.p + "6a4af6f7284d4579e158.js?../../skills/";
 
-/***/ }),
+/***/ },
 
-/***/ 421:
-/***/ ((module) => {
+/***/ 421
+(module) {
 
 "use strict";
 module.exports = require("node:child_process");
 
-/***/ }),
+/***/ },
 
-/***/ 598:
-/***/ ((module) => {
+/***/ 598
+(module) {
 
 "use strict";
 module.exports = require("node:crypto");
 
-/***/ }),
+/***/ },
 
-/***/ 24:
-/***/ ((module) => {
+/***/ 24
+(module) {
 
 "use strict";
 module.exports = require("node:fs");
 
-/***/ }),
+/***/ },
 
-/***/ 455:
-/***/ ((module) => {
+/***/ 455
+(module) {
 
 "use strict";
 module.exports = require("node:fs/promises");
 
-/***/ }),
+/***/ },
 
-/***/ 161:
-/***/ ((module) => {
+/***/ 161
+(module) {
 
 "use strict";
 module.exports = require("node:os");
 
-/***/ }),
+/***/ },
 
-/***/ 760:
-/***/ ((module) => {
+/***/ 760
+(module) {
 
 "use strict";
 module.exports = require("node:path");
 
-/***/ }),
+/***/ },
 
-/***/ 481:
-/***/ ((module) => {
+/***/ 481
+(module) {
 
 "use strict";
 module.exports = require("node:readline");
 
-/***/ }),
+/***/ },
 
-/***/ 75:
-/***/ ((module) => {
+/***/ 75
+(module) {
 
 "use strict";
 module.exports = require("node:stream");
 
-/***/ }),
+/***/ },
 
-/***/ 136:
-/***/ ((module) => {
+/***/ 136
+(module) {
 
 "use strict";
 module.exports = require("node:url");
 
-/***/ }),
+/***/ },
 
-/***/ 975:
-/***/ ((module) => {
+/***/ 975
+(module) {
 
 "use strict";
 module.exports = require("node:util");
 
-/***/ }),
+/***/ },
 
-/***/ 874:
-/***/ ((module, exports, __nccwpck_require__) => {
+/***/ 874
+(module, exports, __nccwpck_require__) {
 
 "use strict";
 /* module decorator */ module = __nccwpck_require__.nmd(module);
@@ -5171,10 +5194,10 @@ exports.findX509Credential = WeakMap.prototype.get.bind(approvedX509Credentials)
 }
 //# sourceMappingURL=x509-transport-state.cjs.map
 
-/***/ }),
+/***/ },
 
-/***/ 195:
-/***/ ((__unused_webpack_module, exports, __nccwpck_require__) => {
+/***/ 195
+(__unused_webpack_module, exports, __nccwpck_require__) {
 
 "use strict";
 var __webpack_unused_export__;
@@ -5296,10 +5319,10 @@ exports.KD = Webhook;
 Webhook.prefix = "whsec_";
 //# sourceMappingURL=index.js.map
 
-/***/ }),
+/***/ },
 
-/***/ 238:
-/***/ ((__unused_webpack_module, exports) => {
+/***/ 238
+(__unused_webpack_module, exports) {
 
 "use strict";
 
@@ -5332,10 +5355,10 @@ function timingSafeEqual(a, b) {
 }
 //# sourceMappingURL=timing_safe_equal.js.map
 
-/***/ }),
+/***/ },
 
-/***/ 228:
-/***/ ((__unused_webpack___webpack_module__, __webpack_exports__, __nccwpck_require__) => {
+/***/ 228
+(__unused_webpack___webpack_module__, __webpack_exports__, __nccwpck_require__) {
 
 "use strict";
 /* harmony export */ __nccwpck_require__.d(__webpack_exports__, {
@@ -5474,10 +5497,10 @@ class InternalServerError extends APIError {
 }
 //# sourceMappingURL=error.mjs.map
 
-/***/ }),
+/***/ },
 
-/***/ 329:
-/***/ ((__unused_webpack___webpack_module__, __webpack_exports__, __nccwpck_require__) => {
+/***/ 329
+(__unused_webpack___webpack_module__, __webpack_exports__, __nccwpck_require__) {
 
 "use strict";
 /* harmony export */ __nccwpck_require__.d(__webpack_exports__, {
@@ -5522,10 +5545,10 @@ const castToError = (err) => {
 };
 //# sourceMappingURL=errors.mjs.map
 
-/***/ }),
+/***/ },
 
-/***/ 448:
-/***/ ((__unused_webpack___webpack_module__, __webpack_exports__, __nccwpck_require__) => {
+/***/ 448
+(__unused_webpack___webpack_module__, __webpack_exports__, __nccwpck_require__) {
 
 "use strict";
 /* harmony export */ __nccwpck_require__.d(__webpack_exports__, {
@@ -5551,10 +5574,10 @@ function __classPrivateFieldGet(receiver, state, kind, f) {
 
 
 
-/***/ }),
+/***/ },
 
-/***/ 654:
-/***/ ((__unused_webpack___webpack_module__, __webpack_exports__, __nccwpck_require__) => {
+/***/ 654
+(__unused_webpack___webpack_module__, __webpack_exports__, __nccwpck_require__) {
 
 "use strict";
 /* harmony export */ __nccwpck_require__.d(__webpack_exports__, {
@@ -5603,10 +5626,10 @@ function applyJitter(ms) {
 }
 //# sourceMappingURL=backoff.mjs.map
 
-/***/ }),
+/***/ },
 
-/***/ 447:
-/***/ ((__unused_webpack___webpack_module__, __webpack_exports__, __nccwpck_require__) => {
+/***/ 447
+(__unused_webpack___webpack_module__, __webpack_exports__, __nccwpck_require__) {
 
 "use strict";
 /* harmony export */ __nccwpck_require__.d(__webpack_exports__, {
@@ -5641,10 +5664,10 @@ function decodeUTF8(bytes) {
 }
 //# sourceMappingURL=bytes.mjs.map
 
-/***/ }),
+/***/ },
 
-/***/ 115:
-/***/ ((__unused_webpack___webpack_module__, __webpack_exports__, __nccwpck_require__) => {
+/***/ 115
+(__unused_webpack___webpack_module__, __webpack_exports__, __nccwpck_require__) {
 
 "use strict";
 /* harmony export */ __nccwpck_require__.d(__webpack_exports__, {
@@ -5668,10 +5691,10 @@ const readEnv = (env) => {
 };
 //# sourceMappingURL=env.mjs.map
 
-/***/ }),
+/***/ },
 
-/***/ 304:
-/***/ ((__unused_webpack___webpack_module__, __webpack_exports__, __nccwpck_require__) => {
+/***/ 304
+(__unused_webpack___webpack_module__, __webpack_exports__, __nccwpck_require__) {
 
 "use strict";
 /* harmony export */ __nccwpck_require__.d(__webpack_exports__, {
@@ -5802,10 +5825,10 @@ const formatRequestDetails = (details) => {
 };
 //# sourceMappingURL=log.mjs.map
 
-/***/ }),
+/***/ },
 
-/***/ 477:
-/***/ ((__unused_webpack___webpack_module__, __webpack_exports__, __nccwpck_require__) => {
+/***/ 477
+(__unused_webpack___webpack_module__, __webpack_exports__, __nccwpck_require__) {
 
 "use strict";
 /* harmony export */ __nccwpck_require__.d(__webpack_exports__, {
@@ -5827,10 +5850,10 @@ function promiseWithResolvers() {
 }
 //# sourceMappingURL=promise.mjs.map
 
-/***/ }),
+/***/ },
 
-/***/ 740:
-/***/ ((__unused_webpack___webpack_module__, __webpack_exports__, __nccwpck_require__) => {
+/***/ 740
+(__unused_webpack___webpack_module__, __webpack_exports__, __nccwpck_require__) {
 
 "use strict";
 /* harmony export */ __nccwpck_require__.d(__webpack_exports__, {
@@ -5846,6 +5869,7 @@ function promiseWithResolvers() {
 /* harmony export */   ze: () => (/* binding */ isEmptyObj)
 /* harmony export */ });
 /* unused harmony exports ensurePresent, coerceInteger, coerceFloat, coerceBoolean, maybeCoerceInteger, maybeCoerceFloat, maybeCoerceBoolean, pop */
+/* unused harmony import specifier */ var AnthropicError;
 /* harmony import */ var _core_error_mjs__WEBPACK_IMPORTED_MODULE_0__ = __nccwpck_require__(228);
 
 // https://url.spec.whatwg.org/#url-scheme-string
@@ -5953,10 +5977,10 @@ const pop = (obj, key) => {
 function checkNever(_value) { }
 //# sourceMappingURL=values.mjs.map
 
-/***/ }),
+/***/ },
 
-/***/ 470:
-/***/ ((__unused_webpack___webpack_module__, __webpack_exports__, __nccwpck_require__) => {
+/***/ 470
+(__unused_webpack___webpack_module__, __webpack_exports__, __nccwpck_require__) {
 
 "use strict";
 /* harmony export */ __nccwpck_require__.d(__webpack_exports__, {
@@ -6027,17 +6051,17 @@ var ToolError = /* @__PURE__ */ (() => {
 })();
 //# sourceMappingURL=ToolError.mjs.map
 
-/***/ }),
+/***/ },
 
-/***/ 436:
-/***/ ((__unused_webpack___webpack_module__, __webpack_exports__, __nccwpck_require__) => {
+/***/ 436
+(__unused_webpack___webpack_module__, __webpack_exports__, __nccwpck_require__) {
 
 "use strict";
 /* harmony export */ __nccwpck_require__.d(__webpack_exports__, {
-/* harmony export */   _3: () => (/* binding */ MIN_MEMORY_SYNC_INTERVAL_MS),
 /* harmony export */   hL: () => (/* binding */ DEFAULT_MEMORY_SYNC_INTERVAL_MS),
 /* harmony export */   iT: () => (/* binding */ checkMemorySyncInterval)
 /* harmony export */ });
+/* unused harmony export MIN_MEMORY_SYNC_INTERVAL_MS */
 /* harmony import */ var _core_error_mjs__WEBPACK_IMPORTED_MODULE_0__ = __nccwpck_require__(228);
 /**
  * The memory sync cadence, split out of `memories.ts` so runtime-agnostic
@@ -6065,10 +6089,10 @@ function checkMemorySyncInterval(ms, option) {
 }
 //# sourceMappingURL=sync-interval.mjs.map
 
-/***/ }),
+/***/ },
 
-/***/ 62:
-/***/ ((__unused_webpack___webpack_module__, __webpack_exports__, __nccwpck_require__) => {
+/***/ 575
+(__unused_webpack___webpack_module__, __webpack_exports__, __nccwpck_require__) {
 
 "use strict";
 // ESM COMPAT FLAG
@@ -6346,7 +6370,7 @@ __nccwpck_require__.d(x509_transport_state_browser_namespaceObject, {
   findRegisteredX509Transport: () => (findRegisteredX509Transport),
   findX509Credential: () => (findX509Credential),
   findX509OAuthError: () => (findX509OAuthError),
-  isApprovedX509Client: () => (x509_transport_state_browser_isApprovedX509Client),
+  isApprovedX509Client: () => (isApprovedX509Client),
   isRetryableX509IssuerError: () => (isRetryableX509IssuerError),
   isTransientX509ConnectionError: () => (isTransientX509ConnectionError),
   markApprovedX509Client: () => (markApprovedX509Client),
@@ -6363,18 +6387,18 @@ __nccwpck_require__.r(abstract_utils_namespaceObject);
 __nccwpck_require__.d(abstract_utils_namespaceObject, {
   OG: () => (bitMask),
   My: () => (utils_bytesToHex),
-  Ph: () => (utils_bytesToNumberBE),
-  lX: () => (utils_bytesToNumberLE),
+  Ph: () => (bytesToNumberBE),
+  lX: () => (bytesToNumberLE),
   Id: () => (abstract_utils_concatBytes),
   fg: () => (createHmacDrbg),
-  qj: () => (utils_ensureBytes),
+  qj: () => (ensureBytes),
   aT: () => (utils_hexToBytes),
-  lq: () => (utils_numberToBytesBE),
+  lq: () => (numberToBytesBE),
   z: () => (numberToBytesLE),
   Q5: () => (validateObject)
 });
 
-;// CONCATENATED MODULE: ../pipeline-runtime/dist/types.js
+;// ../pipeline-runtime/dist/types.js
 /**
  * Provider abstraction for Pipeline execution.
  *
@@ -6430,7 +6454,7 @@ function resolveProvider(registry, model) {
     return first;
 }
 
-;// CONCATENATED MODULE: ../pipeline-runtime/dist/multimodal.js
+;// ../pipeline-runtime/dist/multimodal.js
 /**
  * Multimodal content types — M1 NEW (image / audio / video LLM inputs).
  *
@@ -6455,7 +6479,7 @@ class MultimodalModelUnsupportedError extends Error {
     }
 }
 
-;// CONCATENATED MODULE: ../pipeline-runtime/dist/json-prompt.js
+;// ../pipeline-runtime/dist/json-prompt.js
 /**
  * The words every provider puts around a JSON answer.
  *
@@ -6469,7 +6493,7 @@ const JSON_ONLY_INSTRUCTION = '\n\nRespond ONLY with valid JSON. No markdown, no
 /** The default system prompt, unless the caller passes one. */
 const JSON_SYSTEM_PROMPT = 'You are a JSON generator. Output only valid JSON, nothing else.';
 
-;// CONCATENATED MODULE: ../pipeline-runtime/dist/stage-output-refs.js
+;// ../pipeline-runtime/dist/stage-output-refs.js
 /**
  * Stage output refs resolution (`${stages.X.outputs.Y}`).
  *
@@ -6618,7 +6642,7 @@ function extractOutputField(outputText, field) {
     return JSON.stringify(value);
 }
 
-;// CONCATENATED MODULE: ../pipeline-runtime/dist/pipeline-refs.js
+;// ../pipeline-runtime/dist/pipeline-refs.js
 /**
  * Resolve pipeline-level template references in skill chain input blocks.
  *
@@ -6982,7 +7006,7 @@ function resolveSpecialKeys(text) {
     });
 }
 
-;// CONCATENATED MODULE: ../pipeline-runtime/dist/provider-registry.js
+;// ../pipeline-runtime/dist/provider-registry.js
 /**
  * Provider registry — static metadata + runtime class.
  *
@@ -7427,7 +7451,7 @@ class LLMProviderRegistry {
     }
 }
 
-;// CONCATENATED MODULE: ../pipeline-runtime/dist/adapters/multimodal-convert.js
+;// ../pipeline-runtime/dist/adapters/multimodal-convert.js
 /**
  * Multimodal content conversion — maps our standard MultimodalMessage /
  * MultimodalPart shapes to provider-native request bodies.
@@ -7534,7 +7558,7 @@ function toAnthropicBlock(part) {
     return { type: 'document', source };
 }
 
-;// CONCATENATED MODULE: ../pipeline-runtime/dist/output-schema.js
+;// ../pipeline-runtime/dist/output-schema.js
 /**
  * M5 — Stage output schema types and meta-validation.
  *
@@ -7677,7 +7701,7 @@ function isPlainObject(value) {
     return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
-;// CONCATENATED MODULE: ../pipeline-runtime/dist/output-schema-validate.js
+;// ../pipeline-runtime/dist/output-schema-validate.js
 /**
  * M5 — Runtime JSON Schema validator.
  *
@@ -7828,7 +7852,7 @@ function checkObjectConstraints(value, schema, path, schemaPath, depth, violatio
     }
 }
 
-;// CONCATENATED MODULE: ../pipeline-runtime/dist/validate-inputs.js
+;// ../pipeline-runtime/dist/validate-inputs.js
 /**
  * Pre-flight input validation for pipeline execution.
  *
@@ -8247,7 +8271,7 @@ function validateMultimodalInput(messages) {
     return errors.length === 0 ? { ok: true } : { ok: false, errors };
 }
 
-;// CONCATENATED MODULE: ../pipeline-runtime/dist/adapters/minimax.js
+;// ../pipeline-runtime/dist/adapters/minimax.js
 /**
  * MiniMax provider — calls MiniMax API (Anthropic-compatible endpoint) via
  * global `fetch`. Does NOT use @anthropic-ai/sdk because SDK v0.125+
@@ -8460,7 +8484,7 @@ function isTimeoutError(err) {
     return err instanceof Error && (err.name === 'TimeoutError' || err.name === 'AbortError');
 }
 
-;// CONCATENATED MODULE: ../../node_modules/openai/internal/tslib.mjs
+;// ../../node_modules/openai/internal/tslib.mjs
 function __classPrivateFieldSet(receiver, state, value, kind, f) {
     if (kind === "m")
         throw new TypeError("Private method is not writable");
@@ -8484,14 +8508,14 @@ function __classPrivateFieldIn(state, receiver) {
 }
 
 
-;// CONCATENATED MODULE: ../../node_modules/openai/internal/utils/uuid.mjs
+;// ../../node_modules/openai/internal/utils/uuid.mjs
 /**
  * https://stackoverflow.com/a/2117523
  */
-let uuid_uuid4 = function () {
+let uuid4 = function () {
     const { crypto } = globalThis;
     if (crypto?.randomUUID) {
-        uuid_uuid4 = crypto.randomUUID.bind(crypto);
+        uuid4 = crypto.randomUUID.bind(crypto);
         return crypto.randomUUID();
     }
     const u8 = new Uint8Array(1);
@@ -8499,7 +8523,7 @@ let uuid_uuid4 = function () {
     return '10000000-1000-4000-8000-100000000000'.replace(/[018]/g, (c) => (+c ^ (randomByte() & (15 >> (+c / 4)))).toString(16));
 };
 //# sourceMappingURL=uuid.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/openai/internal/errors.mjs
+;// ../../node_modules/openai/internal/errors.mjs
 function isAbortError(err) {
     return (typeof err === 'object' &&
         err !== null &&
@@ -8536,11 +8560,11 @@ const castToError = (err) => {
     return new Error(err);
 };
 //# sourceMappingURL=errors.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/openai/core/error.mjs
+;// ../../node_modules/openai/core/error.mjs
 
-class error_OpenAIError extends Error {
+class OpenAIError extends Error {
 }
-class APIError extends error_OpenAIError {
+class APIError extends OpenAIError {
     constructor(status, error, message, headers) {
         super(`${APIError.makeMessage(status, error, message)}`);
         this.status = status;
@@ -8617,7 +8641,7 @@ class APIConnectionError extends APIError {
             this.cause = cause;
     }
 }
-class error_APIConnectionTimeoutError extends APIConnectionError {
+class APIConnectionTimeoutError extends APIConnectionError {
     constructor({ message } = {}) {
         super({ message: message ?? 'Request timed out.' });
     }
@@ -8638,12 +8662,12 @@ class RateLimitError extends APIError {
 }
 class InternalServerError extends APIError {
 }
-class LengthFinishReasonError extends error_OpenAIError {
+class LengthFinishReasonError extends OpenAIError {
     constructor() {
         super(`Could not parse response content as the length limit was reached`);
     }
 }
-class ContentFilterFinishReasonError extends error_OpenAIError {
+class ContentFilterFinishReasonError extends OpenAIError {
     constructor() {
         super(`Could not parse response content as the request was rejected by the content filter`);
     }
@@ -8677,7 +8701,7 @@ class OAuthError extends APIError {
         this.error_code = error_code;
     }
 }
-class SubjectTokenProviderError extends error_OpenAIError {
+class SubjectTokenProviderError extends OpenAIError {
     constructor(message, provider, cause) {
         super(message);
         this.provider = provider;
@@ -8685,15 +8709,16 @@ class SubjectTokenProviderError extends error_OpenAIError {
     }
 }
 //# sourceMappingURL=error.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/openai/internal/utils/values.mjs
+;// ../../node_modules/openai/internal/utils/values.mjs
+/* unused harmony import specifier */ var values_OpenAIError;
 
 // https://url.spec.whatwg.org/#url-scheme-string
 const startsWithSchemeRegexp = /^[a-z][a-z0-9+.-]*:/i;
 const isAbsoluteURL = (url) => {
     return startsWithSchemeRegexp.test(url);
 };
-let values_isArray = (val) => ((values_isArray = Array.isArray), values_isArray(val));
-let isReadonlyArray = values_isArray;
+let isArray = (val) => ((isArray = Array.isArray), isArray(val));
+let isReadonlyArray = isArray;
 /** Returns an object if the given value isn't an object, otherwise returns as-is */
 function maybeObj(x) {
     if (typeof x !== 'object') {
@@ -8710,24 +8735,24 @@ function isEmptyObj(obj) {
     return true;
 }
 // https://eslint.org/docs/latest/rules/no-prototype-builtins
-function values_hasOwn(obj, key) {
+function hasOwn(obj, key) {
     return Object.prototype.hasOwnProperty.call(obj, key);
 }
-function values_isObj(obj) {
+function isObj(obj) {
     return obj != null && typeof obj === 'object' && !Array.isArray(obj);
 }
 const ensurePresent = (value) => {
     if (value == null) {
-        throw new OpenAIError(`Expected a value to be given but received ${value} instead.`);
+        throw new values_OpenAIError(`Expected a value to be given but received ${value} instead.`);
     }
     return value;
 };
 const validatePositiveInteger = (name, n) => {
     if (typeof n !== 'number' || !Number.isInteger(n)) {
-        throw new error_OpenAIError(`${name} must be an integer`);
+        throw new OpenAIError(`${name} must be an integer`);
     }
     if (n < 0) {
-        throw new error_OpenAIError(`${name} must be a positive integer`);
+        throw new OpenAIError(`${name} must be a positive integer`);
     }
     return n;
 };
@@ -8736,14 +8761,14 @@ const coerceInteger = (value) => {
         return Math.round(value);
     if (typeof value === 'string')
         return parseInt(value, 10);
-    throw new OpenAIError(`Could not coerce ${value} (type: ${typeof value}) into a number`);
+    throw new values_OpenAIError(`Could not coerce ${value} (type: ${typeof value}) into a number`);
 };
 const coerceFloat = (value) => {
     if (typeof value === 'number')
         return value;
     if (typeof value === 'string')
         return parseFloat(value);
-    throw new OpenAIError(`Could not coerce ${value} (type: ${typeof value}) into a number`);
+    throw new values_OpenAIError(`Could not coerce ${value} (type: ${typeof value}) into a number`);
 };
 const coerceBoolean = (value) => {
     if (typeof value === 'boolean')
@@ -8779,7 +8804,7 @@ const safeJSON = (text) => {
     }
 };
 //# sourceMappingURL=values.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/openai/internal/utils/sleep.mjs
+;// ../../node_modules/openai/internal/utils/sleep.mjs
 const sleep = (ms, ...signals) => new Promise((resolve, reject) => {
     const activeSignals = [...new Set(signals.filter((signal) => signal != null))];
     let timeout;
@@ -8832,7 +8857,7 @@ const sleep = (ms, ...signals) => new Promise((resolve, reject) => {
     }
 });
 //# sourceMappingURL=sleep.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/openai/internal/utils/abort.mjs
+;// ../../node_modules/openai/internal/utils/abort.mjs
 // Keep these optional runtime features out of the SDK's ES2020 type requirements.
 // SAFETY: These host features are optional and checked before use; the structural view avoids requiring newer ambient library declarations.
 const weakGlobals = globalThis;
@@ -8923,7 +8948,7 @@ function addRequestAbortListener(signal, abort, requestSignal) {
     return cleanup;
 }
 //# sourceMappingURL=abort.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/openai/internal/shims.mjs
+;// ../../node_modules/openai/internal/shims.mjs
 /**
  * This module provides internal shims and utility functions for environments where certain Node.js or global types may not be available.
  *
@@ -9014,9 +9039,9 @@ async function CancelReadableStream(stream) {
     await cancelPromise;
 }
 //# sourceMappingURL=shims.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/openai/internal/utils/bytes.mjs
+;// ../../node_modules/openai/internal/utils/bytes.mjs
 /** Copies byte arrays into one contiguous `Uint8Array` while preserving their order. */
-function bytes_concatBytes(buffers) {
+function concatBytes(buffers) {
     let length = 0;
     for (const buffer of buffers) {
         length += buffer.length;
@@ -9031,7 +9056,7 @@ function bytes_concatBytes(buffers) {
 }
 let encodeUTF8_;
 /** Encodes text as UTF-8 bytes, reusing the platform encoder after its first call. */
-function bytes_encodeUTF8(str) {
+function encodeUTF8(str) {
     let encoder;
     // SAFETY: Supported runtimes provide the standard TextEncoder/TextDecoder globals; the cast keeps their ambient DOM declarations optional.
     return (encodeUTF8_ ??
@@ -9046,7 +9071,7 @@ function decodeUTF8(bytes) {
         ((decoder = new globalThis.TextDecoder()), (decodeUTF8_ = decoder.decode.bind(decoder))))(bytes);
 }
 //# sourceMappingURL=bytes.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/openai/internal/decoders/line.mjs
+;// ../../node_modules/openai/internal/decoders/line.mjs
 var _LineDecoder_instances, _LineDecoder_buffer, _LineDecoder_start, _LineDecoder_end, _LineDecoder_searchIndex, _LineDecoder_skipLeadingLF, _LineDecoder_append;
 
 
@@ -9095,7 +9120,7 @@ class LineDecoder {
             // oxlint-disable-next-line anti-slop/no-runtime-typeof -- The line decoder accepts both text and binary chunks and must select the matching decoding path.
         }
         else if (typeof chunk === 'string') {
-            binaryChunk = bytes_encodeUTF8(chunk);
+            binaryChunk = encodeUTF8(chunk);
         }
         else {
             binaryChunk = chunk;
@@ -9241,7 +9266,7 @@ function lineEndingLength(buffer, index) {
     return 0;
 }
 //# sourceMappingURL=line.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/openai/internal/utils/log.mjs
+;// ../../node_modules/openai/internal/utils/log.mjs
 
 const levelNumbers = {
     off: 0,
@@ -9254,7 +9279,7 @@ const parseLogLevel = (maybeLevel, sourceName, client) => {
     if (!maybeLevel) {
         return undefined;
     }
-    if (values_hasOwn(levelNumbers, maybeLevel)) {
+    if (hasOwn(levelNumbers, maybeLevel)) {
         return maybeLevel;
     }
     loggerFor(client).warn(`${sourceName} was set to ${JSON.stringify(maybeLevel)}, expected one of ${JSON.stringify(Object.keys(levelNumbers))}`);
@@ -9386,7 +9411,7 @@ const formatRequestDetails = (details) => {
     return details;
 };
 //# sourceMappingURL=log.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/openai/core/streaming.mjs
+;// ../../node_modules/openai/core/streaming.mjs
 var _Stream_instances, _Stream_client, _Stream_isTeeBranch, _Stream_cancelIterator;
 
 
@@ -9470,7 +9495,7 @@ class Stream {
         const logger = client ? loggerFor(client) : console;
         async function* iterator() {
             if (consumed) {
-                throw new error_OpenAIError('Cannot iterate over a consumed stream, use `.tee()` to split the stream.');
+                throw new OpenAIError('Cannot iterate over a consumed stream, use `.tee()` to split the stream.');
             }
             consumed = true;
             let done = false;
@@ -9591,7 +9616,7 @@ class Stream {
         }
         async function* iterator() {
             if (consumed) {
-                throw new error_OpenAIError('Cannot iterate over a consumed stream, use `.tee()` to split the stream.');
+                throw new OpenAIError('Cannot iterate over a consumed stream, use `.tee()` to split the stream.');
             }
             consumed = true;
             let done = false;
@@ -9707,7 +9732,7 @@ class Stream {
                     if (done) {
                         return ctrl.close();
                     }
-                    const bytes = bytes_encodeUTF8(JSON.stringify(value) + '\n');
+                    const bytes = encodeUTF8(JSON.stringify(value) + '\n');
                     ctrl.enqueue(bytes);
                 }
                 catch (err) {
@@ -9868,9 +9893,9 @@ async function* _iterSSEMessages(response, controller) {
         // SAFETY: navigator is optional across SDK runtimes; this compatibility branch checks its presence before identifying React Native.
         if (globalThis.navigator !== undefined &&
             globalThis.navigator.product === 'ReactNative') {
-            throw new error_OpenAIError(`The default react-native fetch implementation does not support streaming. Please use expo/fetch: https://docs.expo.dev/versions/latest/sdk/expo/#expofetch-api`);
+            throw new OpenAIError(`The default react-native fetch implementation does not support streaming. Please use expo/fetch: https://docs.expo.dev/versions/latest/sdk/expo/#expofetch-api`);
         }
-        throw new error_OpenAIError(`Attempted to iterate over a response with no body`);
+        throw new OpenAIError(`Attempted to iterate over a response with no body`);
     }
     const sseDecoder = new SSEDecoder();
     const lineDecoder = new LineDecoder();
@@ -9947,7 +9972,7 @@ async function* iterSSEChunks(iterator) {
             binaryChunk = new Uint8Array(chunk);
         }
         else if (typeof chunk === 'string') {
-            binaryChunk = bytes_encodeUTF8(chunk);
+            binaryChunk = encodeUTF8(chunk);
         }
         else {
             binaryChunk = chunk;
@@ -10041,7 +10066,7 @@ function partition(str, delimiter) {
     return [str, '', ''];
 }
 //# sourceMappingURL=streaming.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/openai/internal/parse.mjs
+;// ../../node_modules/openai/internal/parse.mjs
 
 
 
@@ -10122,11 +10147,11 @@ function addRequestID(value, response) {
     });
 }
 //# sourceMappingURL=parse.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/openai/version.mjs
+;// ../../node_modules/openai/version.mjs
 /** Version of the installed OpenAI SDK package. */
 const VERSION = '7.65.0'; // x-release-please-version
 //# sourceMappingURL=version.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/openai/internal/detect-platform.mjs
+;// ../../node_modules/openai/internal/detect-platform.mjs
 
 const isRunningInBrowser = () => {
     return (
@@ -10283,7 +10308,7 @@ const getPlatformHeaders = () => {
     return (_platformHeaders ?? (_platformHeaders = getPlatformProperties()));
 };
 //# sourceMappingURL=detect-platform.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/openai/internal/request-options.mjs
+;// ../../node_modules/openai/internal/request-options.mjs
 const jsonRequestBodyObservers = new WeakMap();
 /** Observes values produced by the actual JSON request serializer without changing them. */
 function observeJSONRequestBody(body, observer) {
@@ -10334,7 +10359,7 @@ const FallbackEncoder = ({ headers, body }) => {
     };
 };
 //# sourceMappingURL=request-options.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/openai/internal/qs/formats.mjs
+;// ../../node_modules/openai/internal/qs/formats.mjs
 const default_format = 'RFC3986';
 const default_formatter = String;
 const formatters = {
@@ -10344,7 +10369,8 @@ const formatters = {
 const RFC1738 = 'RFC1738';
 const RFC3986 = 'RFC3986';
 //# sourceMappingURL=formats.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/openai/internal/qs/utils.mjs
+;// ../../node_modules/openai/internal/qs/utils.mjs
+/* unused harmony import specifier */ var utils_isArray;
 
 
 // oxlint-disable-next-line anti-slop/no-object-parameters -- The cached own-property predicate accepts arrays, callable objects, and records.
@@ -10409,7 +10435,7 @@ function sanitizeAdoptions(state) {
             }
         }
         const prototype = Object.getPrototypeOf(value);
-        const array = isArray(value);
+        const array = utils_isArray(value);
         const extensible = Object.isExtensible(value);
         const ordinary = typeof value !== 'function' &&
             (array ? prototype === Array.prototype : prototype === Object.prototype || prototype === null);
@@ -10577,11 +10603,11 @@ function prepareMergeSource(target, source, state, assign = false) {
         throw new Error('Adopted record traversal exceeds the supported safety limit.');
     }
     state.inspectedSourceProperties += sourceKeys.length;
-    const sourceIsArray = isArray(source);
+    const sourceIsArray = utils_isArray(source);
     // oxlint-disable-next-line anti-slop/no-unsafe-dictionary-type -- The query merge graph preserves heterogeneous scalar, array, and object values under its existing merge contract.
     const prepared = sourceIsArray ? [] : Object.create(null);
     preparedTargets.set(target, prepared);
-    if (isArray(target) && sourceIsArray && !assign) {
+    if (utils_isArray(target) && sourceIsArray && !assign) {
         const sourceLength = source.length;
         // SAFETY: prepared was constructed as an array when sourceIsArray is true, which this branch requires.
         prepared.length = sourceLength;
@@ -10641,7 +10667,7 @@ function compact_queue(queue) {
             continue;
         }
         const obj = item.obj[item.prop];
-        if (isArray(obj)) {
+        if (utils_isArray(obj)) {
             const compacted = [];
             for (const value of obj) {
                 if (value !== undefined) {
@@ -10667,7 +10693,7 @@ function mergeWithState(target, source, options, state) {
         return target;
     }
     if (typeof source !== 'object') {
-        if (isArray(target)) {
+        if (utils_isArray(target)) {
             target.push(source);
         }
         else if (target && typeof target === 'object') {
@@ -10690,11 +10716,11 @@ function mergeWithState(target, source, options, state) {
         return [target].concat(source);
     }
     let mergeTarget = target;
-    if (isArray(target) && !isArray(source)) {
+    if (utils_isArray(target) && !utils_isArray(source)) {
         // @ts-ignore
         mergeTarget = array_to_object(target, options);
     }
-    if (isArray(target) && isArray(source)) {
+    if (utils_isArray(target) && utils_isArray(source)) {
         const sourceLength = source.length;
         for (let i = 0; i < sourceLength; i += 1) {
             if (i in source) {
@@ -10870,7 +10896,7 @@ function combine(a, b) {
     return [].concat(a, b);
 }
 function maybe_map(val, fn) {
-    if (values_isArray(val)) {
+    if (isArray(val)) {
         const mapped = [];
         for (const item of val) {
             mapped.push(fn(item));
@@ -10880,7 +10906,7 @@ function maybe_map(val, fn) {
     return fn(val);
 }
 //# sourceMappingURL=utils.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/openai/internal/qs/stringify.mjs
+;// ../../node_modules/openai/internal/qs/stringify.mjs
 
 
 
@@ -10895,7 +10921,7 @@ const array_prefix_generators = {
     repeat: String,
 };
 const push_to_array = function push_to_array(arr, value_or_array) {
-    Array.prototype.push.apply(arr, values_isArray(value_or_array) ? value_or_array : [value_or_array]);
+    Array.prototype.push.apply(arr, isArray(value_or_array) ? value_or_array : [value_or_array]);
 };
 let toISOString;
 // SAFETY: The defaults object supplies the serializer's established non-null option values and RFC formatter; callers still merge their overrides separately.
@@ -10956,7 +10982,7 @@ function inner_stringify(object, prefix, generateArrayPrefix, commaRoundTrip, al
     else if (obj instanceof Date) {
         obj = serializeDate?.(obj);
     }
-    else if (generateArrayPrefix === 'comma' && values_isArray(obj)) {
+    else if (generateArrayPrefix === 'comma' && isArray(obj)) {
         obj = maybe_map(obj, (value) => {
             if (value instanceof Date) {
                 return serializeDate?.(value);
@@ -10993,7 +11019,7 @@ function inner_stringify(object, prefix, generateArrayPrefix, commaRoundTrip, al
         return values;
     }
     let obj_keys;
-    if (generateArrayPrefix === 'comma' && values_isArray(obj)) {
+    if (generateArrayPrefix === 'comma' && isArray(obj)) {
         // we need to join elements in
         if (encodeValuesOnly && encoder) {
             // @ts-expect-error values only
@@ -11001,7 +11027,7 @@ function inner_stringify(object, prefix, generateArrayPrefix, commaRoundTrip, al
         }
         obj_keys = [{ value: obj.length > 0 ? obj.join(',') || null : undefined }];
     }
-    else if (values_isArray(filter)) {
+    else if (isArray(filter)) {
         obj_keys = filter;
     }
     else {
@@ -11012,8 +11038,8 @@ function inner_stringify(object, prefix, generateArrayPrefix, commaRoundTrip, al
         obj_keys = keys;
     }
     const encoded_prefix = encodeDotInKeys ? String(prefix).replace(/\./g, '%2E') : String(prefix);
-    const adjusted_prefix = commaRoundTrip && values_isArray(obj) && obj.length === 1 ? encoded_prefix + '[]' : encoded_prefix;
-    if (allowEmptyArrays && values_isArray(obj) && obj.length === 0) {
+    const adjusted_prefix = commaRoundTrip && isArray(obj) && obj.length === 1 ? encoded_prefix + '[]' : encoded_prefix;
+    if (allowEmptyArrays && isArray(obj) && obj.length === 0) {
         return adjusted_prefix + '[]';
     }
     for (const key of obj_keys) {
@@ -11028,7 +11054,7 @@ function inner_stringify(object, prefix, generateArrayPrefix, commaRoundTrip, al
         // @ts-ignore
         const encoded_key = allowDots && encodeDotInKeys ? key.replace(/\./g, '%2E') : key;
         let key_prefix;
-        if (values_isArray(obj)) {
+        if (isArray(obj)) {
             key_prefix =
                 typeof generateArrayPrefix === 'function'
                     ? generateArrayPrefix(adjusted_prefix, encoded_key)
@@ -11041,7 +11067,7 @@ function inner_stringify(object, prefix, generateArrayPrefix, commaRoundTrip, al
         const valueSideChannel = new WeakMap([[sentinel, sideChannel]]);
         push_to_array(values, inner_stringify(value, key_prefix, generateArrayPrefix, commaRoundTrip, allowEmptyArrays, strictNullHandling, skipNulls, encodeDotInKeys, 
         // @ts-ignore
-        generateArrayPrefix === 'comma' && encodeValuesOnly && values_isArray(obj) ? null : encoder, filter, sort, allowDots, serializeDate, format, formatter, encodeValuesOnly, charset, valueSideChannel));
+        generateArrayPrefix === 'comma' && encodeValuesOnly && isArray(obj) ? null : encoder, filter, sort, allowDots, serializeDate, format, formatter, encodeValuesOnly, charset, valueSideChannel));
     }
     return values;
 }
@@ -11068,7 +11094,7 @@ function normalize_stringify_options(opts = defaults) {
     }
     const formatter = formatters[format];
     let filter = defaults.filter;
-    if (typeof opts.filter === 'function' || values_isArray(opts.filter)) {
+    if (typeof opts.filter === 'function' || isArray(opts.filter)) {
         filter = opts.filter;
     }
     let arrayFormat;
@@ -11124,7 +11150,7 @@ function stringify(object, opts = {}) {
         filter = options.filter;
         obj = filter('', obj);
     }
-    else if (values_isArray(options.filter)) {
+    else if (isArray(options.filter)) {
         filter = options.filter;
         obj_keys = filter;
     }
@@ -11162,13 +11188,13 @@ function stringify(object, opts = {}) {
     return joined.length > 0 ? prefix + joined : '';
 }
 //# sourceMappingURL=stringify.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/openai/internal/utils/query.mjs
+;// ../../node_modules/openai/internal/utils/query.mjs
 
 function stringifyQuery(query) {
     return stringify(query, { arrayFormat: 'brackets' });
 }
 //# sourceMappingURL=query.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/openai/internal/data-residency.mjs
+;// ../../node_modules/openai/internal/data-residency.mjs
 // File generated from our OpenAPI spec by Castiron. See CONTRIBUTING.md for details.
 
 
@@ -11186,23 +11212,23 @@ function resolveDataResidency(options) {
     if (options.dataResidency === null || options.dataResidency === undefined) {
         return undefined;
     }
-    if (values_hasOwn(options, 'baseURL')) {
-        throw new error_OpenAIError('The `dataResidency` and `baseURL` options are mutually exclusive.');
+    if (hasOwn(options, 'baseURL')) {
+        throw new OpenAIError('The `dataResidency` and `baseURL` options are mutually exclusive.');
     }
     const endpoint = endpoints.get(options.dataResidency);
     if (endpoint === undefined) {
-        throw new error_OpenAIError('Invalid `dataResidency`; expected one of: global, us, eu, ae, au, in, jp.');
+        throw new OpenAIError('Invalid `dataResidency`; expected one of: global, us, eu, ae, au, in, jp.');
     }
     return endpoint;
 }
 /** Prevents legacy provider clients from selecting an OpenAI endpoint. */
 function assertNoDataResidency(dataResidency, clientName) {
     if (dataResidency !== null && dataResidency !== undefined) {
-        throw new error_OpenAIError(`${clientName} does not support \`dataResidency\`.`);
+        throw new OpenAIError(`${clientName} does not support \`dataResidency\`.`);
     }
 }
 //# sourceMappingURL=data-residency.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/openai/core/api-promise.mjs
+;// ../../node_modules/openai/core/api-promise.mjs
 var _APIPromise_client;
 
 
@@ -11274,7 +11300,7 @@ class APIPromise extends Promise {
 }
 _APIPromise_client = new WeakMap();
 //# sourceMappingURL=api-promise.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/openai/core/pagination.mjs
+;// ../../node_modules/openai/core/pagination.mjs
 var _AbstractPage_client;
 
 
@@ -11298,7 +11324,7 @@ class AbstractPage {
     async getNextPage() {
         const nextOptions = this.nextPageRequestOptions();
         if (!nextOptions) {
-            throw new error_OpenAIError('No next page expected; please check `.hasNextPage()` before calling `.getNextPage()`.');
+            throw new OpenAIError('No next page expected; please check `.hasNextPage()` before calling `.getNextPage()`.');
         }
         return await __classPrivateFieldGet(this, _AbstractPage_client, "f").requestAPIList(this.constructor, nextOptions);
     }
@@ -11482,7 +11508,7 @@ class TokenPage extends AbstractPage {
     }
 }
 //# sourceMappingURL=pagination.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/openai/auth/workload-identity-auth.mjs
+;// ../../node_modules/openai/auth/workload-identity-auth.mjs
 
 
 const SUBJECT_TOKEN_TYPES = {
@@ -11495,16 +11521,16 @@ const TOKEN_EXCHANGE_GRANT_TYPE = 'urn:ietf:params:oauth:grant-type:token-exchan
 const MAX_REFRESH_BUFFER_FRACTION = 0.5;
 function calculateExpiresAt(expiresIn, exchangeStartedAt) {
     if (typeof expiresIn !== 'number' || !Number.isFinite(expiresIn) || expiresIn <= 0) {
-        throw new error_OpenAIError("Token exchange response has invalid 'expires_in' field");
+        throw new OpenAIError("Token exchange response has invalid 'expires_in' field");
     }
     const now = Date.now();
     const fullLifetimeDeadline = now + expiresIn * 1000;
     if (!Number.isSafeInteger(fullLifetimeDeadline) || fullLifetimeDeadline <= now) {
-        throw new error_OpenAIError("Token exchange response has invalid 'expires_in' field");
+        throw new OpenAIError("Token exchange response has invalid 'expires_in' field");
     }
     const expiresAt = fullLifetimeDeadline - (performance.now() - exchangeStartedAt);
     if (expiresAt <= now) {
-        throw new error_OpenAIError('Workload identity token expired before its exchange completed.');
+        throw new OpenAIError('Workload identity token expired before its exchange completed.');
     }
     return expiresAt;
 }
@@ -11706,7 +11732,7 @@ class WorkloadIdentityAuth {
         if (typeof accessToken !== 'string' ||
             accessToken.trim().length === 0 ||
             isUnsafeAccessToken(accessToken)) {
-            throw new error_OpenAIError("Token exchange response missing 'access_token' field");
+            throw new OpenAIError("Token exchange response missing 'access_token' field");
         }
         // SAFETY: The token response was checked as an object with a valid access token; expires_in is still validated by calculateExpiresAt.
         const expiresIn = tokenResponse.expires_in ?? 3600;
@@ -11734,7 +11760,7 @@ class WorkloadIdentityAuth {
     }
 }
 //# sourceMappingURL=workload-identity-auth.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/openai/internal/auth/x509-api-origin.mjs
+;// ../../node_modules/openai/internal/auth/x509-api-origin.mjs
 
 
 /** Sole API authority approved for OpenAI X.509 workload-identity federation. */
@@ -11746,20 +11772,20 @@ function assertX509APIOrigin(value) {
         target = new URL(value);
     }
     catch {
-        throw new error_OpenAIError('X.509 workload identity requires the approved global mTLS API origin.');
+        throw new OpenAIError('X.509 workload identity requires the approved global mTLS API origin.');
     }
     if (target.origin !== 'https://mtls.api.openai.com' || target.username || target.password) {
-        throw new error_OpenAIError('X.509 workload identity requires the approved global mTLS API origin.');
+        throw new OpenAIError('X.509 workload identity requires the approved global mTLS API origin.');
     }
     for (const name of target.searchParams.keys()) {
         if (isSensitiveQueryParameter(name)) {
-            throw new error_OpenAIError('X.509 workload identity cannot send conflicting query authentication credentials.');
+            throw new OpenAIError('X.509 workload identity cannot send conflicting query authentication credentials.');
         }
     }
     return target;
 }
 //# sourceMappingURL=x509-api-origin.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/openai/internal/headers.mjs
+;// ../../node_modules/openai/internal/headers.mjs
 
 const brand_privateNullableHeaders = /* @__PURE__ */ Symbol('brand.privateNullableHeaders');
 const httpTokenHeaderName = /^[!#$%&'*+\-.^_`|~0-9A-Za-z]+$/;
@@ -11804,7 +11830,7 @@ function* iterateHeaders(headers) {
         }
     }
 }
-const headers_buildHeaders = (newHeaders) => {
+const buildHeaders = (newHeaders) => {
     const targetHeaders = new Headers();
     const nullHeaders = new Set();
     for (const headers of newHeaders) {
@@ -11836,7 +11862,7 @@ const isEmptyHeaders = (headers) => {
     return true;
 };
 //# sourceMappingURL=headers.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/openai/internal/auth/x509-transport-state-browser.mjs
+;// ../../node_modules/openai/internal/auth/x509-transport-state-browser.mjs
 /** Browser-safe capability state keeps CommonJS outside the ordinary SDK ESM graph. */
 const registeredX509Transports = new WeakMap();
 const transientX509ConnectionErrors = new WeakSet();
@@ -11859,7 +11885,7 @@ const isRetryableX509IssuerError = WeakSet.prototype.has.bind(retryableX509Issue
 /** Brands validated clients without exposing their mutable options or authentication fields. */
 const markApprovedX509Client = WeakSet.prototype.add.bind(approvedX509Clients);
 /** Recognizes private client ownership without caller-visible markers. */
-const x509_transport_state_browser_isApprovedX509Client = WeakSet.prototype.has.bind(approvedX509Clients);
+const isApprovedX509Client = WeakSet.prototype.has.bind(approvedX509Clients);
 /** Stores trusted OAuth metadata without exposing it to unrelated callers. */
 const rememberX509OAuthError = WeakMap.prototype.set.bind(approvedX509OAuthErrors);
 /** Retrieves trusted metadata when public OAuth errors cross module formats. */
@@ -11872,7 +11898,7 @@ const findX509Credential = WeakMap.prototype.get.bind(approvedX509Credentials);
 // EXTERNAL MODULE: ../../node_modules/openai/internal/auth/x509-transport-state.js
 var x509_transport_state = __nccwpck_require__(874);
 var x509_transport_state_namespaceObject = /*#__PURE__*/__nccwpck_require__.t(x509_transport_state, 2);
-;// CONCATENATED MODULE: ../../node_modules/openai/internal/auth/x509-transport-state.mjs
+;// ../../node_modules/openai/internal/auth/x509-transport-state.mjs
 
 
 
@@ -11894,7 +11920,7 @@ const {
   findX509Credential: x509_transport_state_findX509Credential,
 } = state;
 
-;// CONCATENATED MODULE: ../../node_modules/openai/internal/auth/x509-transport-registry.mjs
+;// ../../node_modules/openai/internal/auth/x509-transport-registry.mjs
 
 
 const transientX509TransportCodes = new Set([
@@ -11934,16 +11960,18 @@ const x509TransportBrand = Symbol('X.509 transport capability');
 /** Resolves a previously registered opaque capability without importing an optional transport peer. */
 function resolveX509Transport(value) {
     if (!value || typeof value !== 'object') {
-        throw new error_OpenAIError('X.509 workload identity requires an approved X.509 transport capability.');
+        throw new OpenAIError('X.509 workload identity requires an approved X.509 transport capability.');
     }
     const registered = x509_transport_state_findRegisteredX509Transport(value);
     if (!registered) {
-        throw new error_OpenAIError('X.509 workload identity requires an approved X.509 transport capability.');
+        throw new OpenAIError('X.509 workload identity requires an approved X.509 transport capability.');
     }
     return registered;
 }
 //# sourceMappingURL=x509-transport-registry.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/openai/internal/auth/x509-workload-identity-auth.mjs
+;// ../../node_modules/openai/internal/auth/x509-workload-identity-auth.mjs
+/* unused harmony import specifier */ var x509_workload_identity_auth_OpenAIError;
+/* unused harmony import specifier */ var x509_workload_identity_auth_isApprovedX509Client;
 var _X509WorkloadIdentityAuth_instances, _a, _X509WorkloadIdentityAuth_identityProviderId, _X509WorkloadIdentityAuth_serviceAccountId, _X509WorkloadIdentityAuth_configuredRefreshBufferMs, _X509WorkloadIdentityAuth_configuredRefreshBufferSeconds, _X509WorkloadIdentityAuth_organization, _X509WorkloadIdentityAuth_project, _X509WorkloadIdentityAuth_transport, _X509WorkloadIdentityAuth_refreshBufferMs, _X509WorkloadIdentityAuth_cachedToken, _X509WorkloadIdentityAuth_refresh, _X509WorkloadIdentityAuth_tokenGeneration, _X509WorkloadIdentityAuth_cancelRequestBody, _X509WorkloadIdentityAuth_assignToken, _X509WorkloadIdentityAuth_recoverRefreshFailure, _X509WorkloadIdentityAuth_fallbackToken, _X509WorkloadIdentityAuth_retireRefresh, _X509WorkloadIdentityAuth_beginRefresh, _X509WorkloadIdentityAuth_refreshToken, _X509WorkloadIdentityAuth_preflight, _X509WorkloadIdentityAuth_scope, _X509WorkloadIdentityAuth_assertTenantHeaders;
 
 
@@ -11967,7 +11995,7 @@ function assertSafeHeaders(headers) {
     for (const name of Headers.prototype.keys.call(headers)) {
         const canonical = name.toLowerCase().split('_').join('-');
         if ((canonical !== 'authorization' && isSensitiveHeader(canonical)) || canonical === 'host') {
-            throw new error_OpenAIError('X.509 workload identity cannot send conflicting authentication credentials.');
+            throw new OpenAIError('X.509 workload identity cannot send conflicting authentication credentials.');
         }
     }
 }
@@ -11975,7 +12003,7 @@ function exchangeDeadline(timeout, callerSignal) {
     const deadline = new AbortController();
     const timer = timeout === undefined
         ? undefined
-        : setTimeout(() => deadline.abort(new error_APIConnectionTimeoutError()), timeout);
+        : setTimeout(() => deadline.abort(new APIConnectionTimeoutError()), timeout);
     const timerHandle = timer;
     if (typeof timerHandle === 'object' &&
         timerHandle !== null &&
@@ -12040,7 +12068,7 @@ function isX509WorkloadIdentity(identity) {
         const discriminator = Object.getOwnPropertyDescriptor(current, 'type');
         if (discriminator) {
             if (!('value' in discriminator)) {
-                throw new error_OpenAIError('X.509 workload identity type must be a plain data property.');
+                throw new OpenAIError('X.509 workload identity type must be a plain data property.');
             }
             return discriminator.value === 'x509';
         }
@@ -12054,8 +12082,8 @@ function assertX509WebSocketSupported(client) {
     if (!client || typeof client !== 'object') {
         return;
     }
-    if (isApprovedX509Client(client)) {
-        throw new OpenAIError('X.509 workload identity does not support WebSocket connections.');
+    if (x509_workload_identity_auth_isApprovedX509Client(client)) {
+        throw new x509_workload_identity_auth_OpenAIError('X.509 workload identity does not support WebSocket connections.');
     }
 }
 /** Prevents caller options from replacing the immutable transport selected at construction. */
@@ -12064,20 +12092,20 @@ function assertX509FetchOptions(options) {
         return;
     }
     for (const name of FORBIDDEN_TRANSPORT_OPTIONS) {
-        if (values_hasOwn(options, name)) {
-            throw new error_OpenAIError('X.509 workload identity cannot override its approved transport capability.');
+        if (hasOwn(options, name)) {
+            throw new OpenAIError('X.509 workload identity cannot override its approved transport capability.');
         }
     }
     const redirect = Object.getOwnPropertyDescriptor(options, 'redirect')?.value;
     if (redirect !== undefined && redirect !== 'manual') {
-        throw new error_OpenAIError('X.509 workload identity requests require manual redirects.');
+        throw new OpenAIError('X.509 workload identity requests require manual redirects.');
     }
 }
 /** Rejects caller overrides while allowing the SDK-owned fields on the final RequestInit. */
 function assertX509RequestOptions(options) {
     assertX509FetchOptions(options);
-    if (options && ['body', 'headers', 'method', 'signal'].some((name) => values_hasOwn(options, name))) {
-        throw new error_OpenAIError('X.509 workload identity cannot override its request body, headers, method, or signal through fetch options.');
+    if (options && ['body', 'headers', 'method', 'signal'].some((name) => hasOwn(options, name))) {
+        throw new OpenAIError('X.509 workload identity cannot override its request body, headers, method, or signal through fetch options.');
     }
 }
 /** Validates and snapshots the exact caller options that will reach authenticated dispatch. */
@@ -12111,17 +12139,17 @@ class X509WorkloadIdentityAuth {
         __classPrivateFieldSet(this, _X509WorkloadIdentityAuth_organization, organization, "f");
         __classPrivateFieldSet(this, _X509WorkloadIdentityAuth_project, project, "f");
         if (__classPrivateFieldGet(this, _X509WorkloadIdentityAuth_configuredRefreshBufferMs, "f") !== undefined && __classPrivateFieldGet(this, _X509WorkloadIdentityAuth_configuredRefreshBufferSeconds, "f") !== undefined) {
-            throw new error_OpenAIError('X.509 workload identity cannot combine refreshBufferSeconds and refreshBufferMs.');
+            throw new OpenAIError('X.509 workload identity cannot combine refreshBufferSeconds and refreshBufferMs.');
         }
         if (__classPrivateFieldGet(this, _X509WorkloadIdentityAuth_configuredRefreshBufferMs, "f") !== undefined &&
             (!Number.isSafeInteger(__classPrivateFieldGet(this, _X509WorkloadIdentityAuth_configuredRefreshBufferMs, "f")) || __classPrivateFieldGet(this, _X509WorkloadIdentityAuth_configuredRefreshBufferMs, "f") < 0)) {
-            throw new error_OpenAIError('X.509 workload identity requires a nonnegative integer refreshBufferMs.');
+            throw new OpenAIError('X.509 workload identity requires a nonnegative integer refreshBufferMs.');
         }
         if (__classPrivateFieldGet(this, _X509WorkloadIdentityAuth_configuredRefreshBufferSeconds, "f") !== undefined &&
             (!Number.isSafeInteger(__classPrivateFieldGet(this, _X509WorkloadIdentityAuth_configuredRefreshBufferSeconds, "f")) ||
                 __classPrivateFieldGet(this, _X509WorkloadIdentityAuth_configuredRefreshBufferSeconds, "f") < 0 ||
                 !Number.isSafeInteger(__classPrivateFieldGet(this, _X509WorkloadIdentityAuth_configuredRefreshBufferSeconds, "f") * 1000))) {
-            throw new error_OpenAIError('X.509 workload identity requires a nonnegative integer refreshBufferSeconds.');
+            throw new OpenAIError('X.509 workload identity requires a nonnegative integer refreshBufferSeconds.');
         }
         __classPrivateFieldSet(this, _X509WorkloadIdentityAuth_refreshBufferMs, __classPrivateFieldGet(this, _X509WorkloadIdentityAuth_configuredRefreshBufferSeconds, "f") === undefined
             ? (__classPrivateFieldGet(this, _X509WorkloadIdentityAuth_configuredRefreshBufferMs, "f") ?? DEFAULT_REFRESH_BUFFER_MS)
@@ -12145,20 +12173,20 @@ class X509WorkloadIdentityAuth {
     }
     /** Preserves explicitly headerless requests without presenting a certificate to the issuer. */
     static shouldAuthenticate(options, defaultHeaders, requestHeaders = options.headers) {
-        return !headers_buildHeaders([defaultHeaders, requestHeaders]).nulls.has('authorization');
+        return !buildHeaders([defaultHeaders, requestHeaders]).nulls.has('authorization');
     }
     /** Snapshots each caller-owned header layer once while preserving nulls and precedence. */
     snapshotHeaders(defaultHeaders, requestHeaders) {
         const scope = __classPrivateFieldGet(this, _X509WorkloadIdentityAuth_instances, "m", _X509WorkloadIdentityAuth_scope).call(this);
-        scope.defaultHeaders ?? (scope.defaultHeaders = headers_buildHeaders([defaultHeaders]));
-        scope.requestHeaders ?? (scope.requestHeaders = headers_buildHeaders([requestHeaders]));
+        scope.defaultHeaders ?? (scope.defaultHeaders = buildHeaders([defaultHeaders]));
+        scope.requestHeaders ?? (scope.requestHeaders = buildHeaders([requestHeaders]));
         return this.headerSnapshots();
     }
     /** Returns the already rendered caller headers without touching mutable inputs again. */
     headerSnapshots() {
         const { defaultHeaders, requestHeaders } = __classPrivateFieldGet(this, _X509WorkloadIdentityAuth_instances, "m", _X509WorkloadIdentityAuth_scope).call(this);
         if (!defaultHeaders || !requestHeaders) {
-            throw new error_OpenAIError('X.509 workload identity requires snapshotted request headers.');
+            throw new OpenAIError('X.509 workload identity requires snapshotted request headers.');
         }
         // oxlint-disable-next-line anti-slop/no-known-value-widening -- The exposed snapshot contract deliberately hides the private request-scope representation.
         return { defaultHeaders, requestHeaders };
@@ -12166,7 +12194,7 @@ class X509WorkloadIdentityAuth {
     /** Captures enrolled public tenant selectors once before certificate presentation. */
     snapshotTenant(organization, project) {
         if (organization !== __classPrivateFieldGet(this, _X509WorkloadIdentityAuth_organization, "f") || project !== __classPrivateFieldGet(this, _X509WorkloadIdentityAuth_project, "f")) {
-            throw new error_OpenAIError('X.509 workload identity cannot override its enrolled organization or project.');
+            throw new OpenAIError('X.509 workload identity cannot override its enrolled organization or project.');
         }
         const scope = __classPrivateFieldGet(this, _X509WorkloadIdentityAuth_instances, "m", _X509WorkloadIdentityAuth_scope).call(this);
         scope.tenant = { organization, project };
@@ -12176,7 +12204,7 @@ class X509WorkloadIdentityAuth {
     tenantSnapshot() {
         const { tenant } = __classPrivateFieldGet(this, _X509WorkloadIdentityAuth_instances, "m", _X509WorkloadIdentityAuth_scope).call(this);
         if (!tenant) {
-            throw new error_OpenAIError('X.509 workload identity requires snapshotted tenant selectors.');
+            throw new OpenAIError('X.509 workload identity requires snapshotted tenant selectors.');
         }
         return tenant;
     }
@@ -12189,7 +12217,7 @@ class X509WorkloadIdentityAuth {
     requestAPIURL() {
         const { apiURL } = __classPrivateFieldGet(this, _X509WorkloadIdentityAuth_instances, "m", _X509WorkloadIdentityAuth_scope).call(this);
         if (apiURL === undefined) {
-            throw new error_OpenAIError('X.509 workload identity requires a snapshotted API destination.');
+            throw new OpenAIError('X.509 workload identity requires a snapshotted API destination.');
         }
         return apiURL;
     }
@@ -12202,7 +12230,7 @@ class X509WorkloadIdentityAuth {
     requestSnapshot() {
         const { request } = __classPrivateFieldGet(this, _X509WorkloadIdentityAuth_instances, "m", _X509WorkloadIdentityAuth_scope).call(this);
         if (!request) {
-            throw new error_OpenAIError('X.509 workload identity requires snapshotted request settings.');
+            throw new OpenAIError('X.509 workload identity requires snapshotted request settings.');
         }
         return request;
     }
@@ -12249,7 +12277,7 @@ class X509WorkloadIdentityAuth {
             !(headers.value instanceof Headers) ||
             (!body && 'body' in request) ||
             [body, signal, redirect].some((descriptor) => descriptor && !('value' in descriptor))) {
-            throw new error_OpenAIError('X.509 workload identity requires an approved final request.');
+            throw new OpenAIError('X.509 workload identity requires an approved final request.');
         }
         this.snapshotAPIURL(url);
         assertX509FetchOptions(request);
@@ -12257,14 +12285,14 @@ class X509WorkloadIdentityAuth {
             assertSafeHeaders(headers.value);
         }
         catch {
-            throw new error_OpenAIError('X.509 workload identity cannot use caller-supplied authentication credentials.');
+            throw new OpenAIError('X.509 workload identity cannot use caller-supplied authentication credentials.');
         }
         if (headerValue(headers.value, 'Authorization') !== null) {
-            throw new error_OpenAIError('X.509 workload identity cannot use caller-supplied authorization credentials.');
+            throw new OpenAIError('X.509 workload identity cannot use caller-supplied authorization credentials.');
         }
         __classPrivateFieldGet(this, _X509WorkloadIdentityAuth_instances, "m", _X509WorkloadIdentityAuth_assertTenantHeaders).call(this, headers.value);
         if (!allowHookSignal && (signal?.value ?? undefined) !== (this.requestSnapshot().signal ?? undefined)) {
-            throw new error_OpenAIError('X.509 workload identity must preserve its approved request signal.');
+            throw new OpenAIError('X.509 workload identity must preserve its approved request signal.');
         }
         const approved = this.requestSnapshot();
         scope.request = { ...approved, timeout: Math.min(approved.timeout, timeout) };
@@ -12323,7 +12351,7 @@ class X509WorkloadIdentityAuth {
         return __classPrivateFieldGet(this, _X509WorkloadIdentityAuth_transport, "f").run(async () => {
             const scope = __classPrivateFieldGet(this, _X509WorkloadIdentityAuth_transport, "f").current();
             if (!scope) {
-                throw new error_OpenAIError('X.509 workload identity requires an active certificate request scope.');
+                throw new OpenAIError('X.509 workload identity requires an active certificate request scope.');
             }
             scope.owner = this;
             scope.requestOwner = requestOwner;
@@ -12415,7 +12443,7 @@ class X509WorkloadIdentityAuth {
         }
         const remaining = timeout - (performance.now() - scope.monotonicStartedAt);
         if (remaining <= 0) {
-            throw new error_APIConnectionTimeoutError();
+            throw new APIConnectionTimeoutError();
         }
         return remaining;
     }
@@ -12504,7 +12532,7 @@ class X509WorkloadIdentityAuth {
     /** Binds the minted credential to the original headers before protected request hooks run. */
     bindRequest(options, request, adminAPIKey) {
         if (!(request.headers instanceof Headers)) {
-            throw new error_OpenAIError('X.509 workload identity requires the original workload authorization headers.');
+            throw new OpenAIError('X.509 workload identity requires the original workload authorization headers.');
         }
         const scope = __classPrivateFieldGet(this, _X509WorkloadIdentityAuth_instances, "m", _X509WorkloadIdentityAuth_scope).call(this);
         const { token } = scope;
@@ -12525,7 +12553,7 @@ class X509WorkloadIdentityAuth {
         const scope = __classPrivateFieldGet(this, _X509WorkloadIdentityAuth_instances, "m", _X509WorkloadIdentityAuth_scope).call(this);
         const original = scope.headers;
         if (!(original instanceof Headers) || !(request.headers instanceof Headers)) {
-            throw new error_OpenAIError('X.509 workload identity must preserve its issued workload authorization.');
+            throw new OpenAIError('X.509 workload identity must preserve its issued workload authorization.');
         }
         scope.headers = request.headers;
         try {
@@ -12540,14 +12568,14 @@ class X509WorkloadIdentityAuth {
     assertRequest(request) {
         const { headers } = request;
         if (!(headers instanceof Headers)) {
-            throw new error_OpenAIError('X.509 workload identity must preserve its issued workload authorization.');
+            throw new OpenAIError('X.509 workload identity must preserve its issued workload authorization.');
         }
         const scope = __classPrivateFieldGet(this, _X509WorkloadIdentityAuth_transport, "f").current();
         if (!scope ||
             scope.headers !== headers ||
             scope.authorization === undefined ||
             headerValue(headers, 'Authorization') !== scope.authorization) {
-            throw new error_OpenAIError('X.509 workload identity must preserve its issued workload authorization.');
+            throw new OpenAIError('X.509 workload identity must preserve its issued workload authorization.');
         }
         __classPrivateFieldGet(this, _X509WorkloadIdentityAuth_instances, "m", _X509WorkloadIdentityAuth_assertTenantHeaders).call(this, headers);
         assertSafeHeaders(headers);
@@ -12560,7 +12588,7 @@ class X509WorkloadIdentityAuth {
             this.assertRequest(init);
             const approved = init.headers;
             if (!(approved instanceof Headers)) {
-                throw new error_OpenAIError('X.509 workload identity must preserve its issued workload authorization.');
+                throw new OpenAIError('X.509 workload identity must preserve its issued workload authorization.');
             }
             const headers = new Headers([...Headers.prototype.entries.call(approved)]);
             assertSafeHeaders(headers);
@@ -12655,7 +12683,7 @@ _a = X509WorkloadIdentityAuth, _X509WorkloadIdentityAuth_identityProviderId = ne
         const expiresAt = startedAt + lifetime;
         const wallExpiresAt = wallStartedAt + lifetime;
         if (performance.now() >= expiresAt || Date.now() >= wallExpiresAt) {
-            throw new error_OpenAIError('X.509 workload identity token expired before its exchange completed.');
+            throw new OpenAIError('X.509 workload identity token expired before its exchange completed.');
         }
         if (__classPrivateFieldGet(this, _X509WorkloadIdentityAuth_tokenGeneration, "f") !== generation ||
             controller.signal.aborted ||
@@ -12683,13 +12711,13 @@ _a = X509WorkloadIdentityAuth, _X509WorkloadIdentityAuth_identityProviderId = ne
         return;
     }
     if (context.organization !== __classPrivateFieldGet(this, _X509WorkloadIdentityAuth_organization, "f") || context.project !== __classPrivateFieldGet(this, _X509WorkloadIdentityAuth_project, "f")) {
-        throw new error_OpenAIError('X.509 workload identity cannot override its enrolled organization or project.');
+        throw new OpenAIError('X.509 workload identity cannot override its enrolled organization or project.');
     }
     assertX509APIOrigin(context.apiURL);
-    const supplied = headers_buildHeaders([context.defaultHeaders, context.requestHeaders]);
+    const supplied = buildHeaders([context.defaultHeaders, context.requestHeaders]);
     if ((__classPrivateFieldGet(this, _X509WorkloadIdentityAuth_organization, "f") !== null && supplied.nulls.has('openai-organization')) ||
         (__classPrivateFieldGet(this, _X509WorkloadIdentityAuth_project, "f") !== null && supplied.nulls.has('openai-project'))) {
-        throw new error_OpenAIError('X.509 workload identity cannot omit its enrolled organization or project.');
+        throw new OpenAIError('X.509 workload identity cannot omit its enrolled organization or project.');
     }
     for (const name of supplied.values.keys()) {
         const canonical = name.toLowerCase().split('_').join('-');
@@ -12697,32 +12725,32 @@ _a = X509WorkloadIdentityAuth, _X509WorkloadIdentityAuth_identityProviderId = ne
             (name !== canonical ||
                 headerValue(supplied.values, name) !==
                     (canonical === 'openai-organization' ? context.organization : context.project))) {
-            throw new error_OpenAIError('X.509 workload identity cannot override its enrolled organization or project.');
+            throw new OpenAIError('X.509 workload identity cannot override its enrolled organization or project.');
         }
         if (isSensitiveHeader(canonical) || canonical === 'host') {
-            throw new error_OpenAIError('X.509 workload identity cannot use caller-supplied authentication credentials.');
+            throw new OpenAIError('X.509 workload identity cannot use caller-supplied authentication credentials.');
         }
     }
 }, _X509WorkloadIdentityAuth_scope = function _X509WorkloadIdentityAuth_scope() {
     const scope = __classPrivateFieldGet(this, _X509WorkloadIdentityAuth_transport, "f").current();
     if (!scope || scope.owner !== this) {
-        throw new error_OpenAIError('X.509 workload identity requires an active certificate request scope.');
+        throw new OpenAIError('X.509 workload identity requires an active certificate request scope.');
     }
     return scope;
 }, _X509WorkloadIdentityAuth_assertTenantHeaders = function _X509WorkloadIdentityAuth_assertTenantHeaders(headers) {
     if (headerValue(headers, 'OpenAI-Organization') !== __classPrivateFieldGet(this, _X509WorkloadIdentityAuth_organization, "f") ||
         headerValue(headers, 'OpenAI-Project') !== __classPrivateFieldGet(this, _X509WorkloadIdentityAuth_project, "f")) {
-        throw new error_OpenAIError('X.509 workload identity cannot override its enrolled organization or project.');
+        throw new OpenAIError('X.509 workload identity cannot override its enrolled organization or project.');
     }
     for (const name of Headers.prototype.keys.call(headers)) {
         const canonical = name.toLowerCase().split('_').join('-');
         if ((canonical === 'openai-organization' || canonical === 'openai-project') && name !== canonical) {
-            throw new error_OpenAIError('X.509 workload identity cannot override its enrolled organization or project.');
+            throw new OpenAIError('X.509 workload identity cannot override its enrolled organization or project.');
         }
     }
 };
 //# sourceMappingURL=x509-workload-identity-auth.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/openai/internal/auth/x509-credential-options.mjs
+;// ../../node_modules/openai/internal/auth/x509-credential-options.mjs
 
 
 
@@ -12736,14 +12764,14 @@ function normalizeX509CredentialOptions(options) {
     }
     const registered = x509_transport_state_findX509Credential(credential);
     if (!registered) {
-        throw new error_OpenAIError('An X.509 credential must be created by the SDK authentication helper.');
+        throw new OpenAIError('An X.509 credential must be created by the SDK authentication helper.');
     }
     const conflicting = ['apiKey', 'adminAPIKey', 'workloadIdentity', 'x509Transport'].filter((name) => {
         const value = options[name];
         return value !== null && value !== undefined;
     });
     if (conflicting.length > 0) {
-        throw new error_OpenAIError(`The \`credential\` option cannot be combined with ${conflicting.map((name) => `\`${name}\``).join(', ')}.`);
+        throw new OpenAIError(`The \`credential\` option cannot be combined with ${conflicting.map((name) => `\`${name}\``).join(', ')}.`);
     }
     // oxlint-disable-next-line anti-slop/no-known-value-widening -- The declared ClientOptions return contract supports both normalized and unchanged client options.
     return {
@@ -12790,20 +12818,20 @@ function prepareProviderClone(inherited, overrides) {
 }
 /** Reconciles one client's credential and provider ownership before cloning its options. */
 function prepareX509ClientClone(inherited, overrides, credential, currentlyX509) {
-    const nextIdentity = values_hasOwn(overrides, 'workloadIdentity')
+    const nextIdentity = hasOwn(overrides, 'workloadIdentity')
         ? overrides.workloadIdentity
         : inherited.workloadIdentity;
     const dropping = credential !== undefined &&
         ((overridesOrdinaryAuthentication(overrides) && overrides.workloadIdentity === undefined) ||
             overrides.provider !== undefined);
-    if (credential !== undefined && values_hasOwn(overrides, 'workloadIdentity')) {
+    if (credential !== undefined && hasOwn(overrides, 'workloadIdentity')) {
         delete inherited.x509Transport;
     }
     const inheritedCredential = credential !== undefined &&
         !dropping &&
         overrides.credential === undefined &&
-        !values_hasOwn(overrides, 'workloadIdentity') &&
-        !values_hasOwn(overrides, 'x509Transport')
+        !hasOwn(overrides, 'workloadIdentity') &&
+        !hasOwn(overrides, 'x509Transport')
         ? credential
         : undefined;
     const nextCredential = overrides.credential === undefined ? inheritedCredential : overrides.credential;
@@ -12844,7 +12872,7 @@ function prepareX509ClientClone(inherited, overrides, credential, currentlyX509)
     return { credential: nextCredential, provider: prepareProviderClone(inherited, overrides) };
 }
 //# sourceMappingURL=x509-credential-options.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/openai/internal/uploads.mjs
+;// ../../node_modules/openai/internal/uploads.mjs
 
 
 
@@ -13173,7 +13201,7 @@ const createStreamingFormRequestOptions = (opts, options = {}) => {
     return {
         ...opts,
         body,
-        headers: headers_buildHeaders([{ 'content-type': `multipart/form-data; boundary=${boundary}` }, opts.headers]),
+        headers: buildHeaders([{ 'content-type': `multipart/form-data; boundary=${boundary}` }, opts.headers]),
     };
 };
 async function* iterateMultipartBody(entries, boundary, options, preservedFilenames) {
@@ -13181,17 +13209,17 @@ async function* iterateMultipartBody(entries, boundary, options, preservedFilena
         if (isUploadable(value)) {
             const filename = preservedFilenames?.get(value) ?? getStreamingFileName(value, options);
             const type = getStreamingFileType(value);
-            yield bytes_encodeUTF8(`--${boundary}\r\n`);
-            yield bytes_encodeUTF8(`Content-Disposition: form-data; name="${escapeHeaderValue(key)}"; filename="${escapeHeaderValue(filename)}"\r\nContent-Type: ${type}\r\n\r\n`);
+            yield encodeUTF8(`--${boundary}\r\n`);
+            yield encodeUTF8(`Content-Disposition: form-data; name="${escapeHeaderValue(key)}"; filename="${escapeHeaderValue(filename)}"\r\nContent-Type: ${type}\r\n\r\n`);
             yield* iterateBytes(getStreamingFileData(value));
         }
         else {
-            yield bytes_encodeUTF8(`--${boundary}\r\n`);
-            yield bytes_encodeUTF8(`Content-Disposition: form-data; name="${escapeHeaderValue(key)}"\r\n\r\n${String(value)}`);
+            yield encodeUTF8(`--${boundary}\r\n`);
+            yield encodeUTF8(`Content-Disposition: form-data; name="${escapeHeaderValue(key)}"\r\n\r\n${String(value)}`);
         }
-        yield bytes_encodeUTF8('\r\n');
+        yield encodeUTF8('\r\n');
     }
-    yield bytes_encodeUTF8(`--${boundary}--\r\n`);
+    yield encodeUTF8(`--${boundary}--\r\n`);
 }
 function* iterateFormEntries(body) {
     if (!body || typeof body !== 'object') {
@@ -13273,7 +13301,7 @@ function getStreamingFileData(value) {
 }
 async function* iterateBytes(value) {
     if (typeof value === 'string') {
-        yield bytes_encodeUTF8(value);
+        yield encodeUTF8(value);
     }
     else if (ArrayBuffer.isView(value)) {
         yield new Uint8Array(value.buffer, value.byteOffset, value.byteLength);
@@ -13365,7 +13393,7 @@ const addFormValue = async (form, key, value, options) => {
     }
 };
 //# sourceMappingURL=uploads.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/openai/internal/to-file.mjs
+;// ../../node_modules/openai/internal/to-file.mjs
 
 /**
  * This check adds the arrayBuffer() method type because it is available and used at runtime
@@ -13435,9 +13463,9 @@ async function toFile(value, name, options) {
         const blob = await value.blob();
         name ?? (name = getName(value));
         const responseOptions = options?.type === undefined && blob.type ? { ...options, type: blob.type } : options;
-        return makeFile(await to_file_getBytes(blob), name, responseOptions);
+        return makeFile(await getBytes(blob), name, responseOptions);
     }
-    const parts = await to_file_getBytes(value);
+    const parts = await getBytes(value);
     name ?? (name = getName(value));
     if (options?.type === undefined) {
         const typedPart = parts.find((part) => typeof part === 'object' && 'type' in part && !!part.type);
@@ -13447,7 +13475,7 @@ async function toFile(value, name, options) {
     }
     return makeFile(parts, name, options);
 }
-async function to_file_getBytes(value) {
+async function getBytes(value) {
     const parts = [];
     if (typeof value === 'string' ||
         ArrayBuffer.isView(value) || // includes Uint8Array, Buffer, etc.
@@ -13460,7 +13488,7 @@ async function to_file_getBytes(value) {
     else if (isAsyncIterable(value) // includes Readable, ReadableStream, etc.
     ) {
         for await (const chunk of value) {
-            parts.push(...(await to_file_getBytes(chunk)));
+            parts.push(...(await getBytes(chunk)));
         }
     }
     else {
@@ -13477,18 +13505,18 @@ function propsForError(value) {
     return `; props: [${props.map((p) => `"${p}"`).join(', ')}]`;
 }
 //# sourceMappingURL=to-file.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/openai/core/uploads.mjs
+;// ../../node_modules/openai/core/uploads.mjs
 
 
 //# sourceMappingURL=uploads.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/openai/core/resource.mjs
+;// ../../node_modules/openai/core/resource.mjs
 class APIResource {
     constructor(client) {
         this._client = client;
     }
 }
 //# sourceMappingURL=resource.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/openai/internal/utils/path.mjs
+;// ../../node_modules/openai/internal/utils/path.mjs
 
 /**
  * Percent-encodes a single URI path parameter while preserving RFC 3986 path characters.
@@ -13570,7 +13598,7 @@ const createPathTagFunction = (pathEncoder = encodeURIPath) => function path(sta
             lastEnd = segment.start + segment.length;
             underline += spaces + arrows;
         }
-        throw new error_OpenAIError(`Path parameters result in path with invalid segments:\n${invalidSegments
+        throw new OpenAIError(`Path parameters result in path with invalid segments:\n${invalidSegments
             .map((e) => e.error)
             .join('\n')}\n${path}\n${underline}`);
     }
@@ -13583,7 +13611,7 @@ const createPathTagFunction = (pathEncoder = encodeURIPath) => function path(sta
  */
 const path = /* @__PURE__ */ createPathTagFunction(encodeURIPath);
 //# sourceMappingURL=path.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/openai/resources/chat/completions/messages.mjs
+;// ../../node_modules/openai/resources/chat/completions/messages.mjs
 // File generated from our OpenAPI spec by Castiron. See CONTRIBUTING.md for details.
 
 
@@ -13663,11 +13691,12 @@ class Messages extends APIResource {
     }
 }
 //# sourceMappingURL=messages.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/openai/error.mjs
+;// ../../node_modules/openai/error.mjs
 /** @deprecated Import from ./core/error instead */
 
 //# sourceMappingURL=error.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/openai/lib/parser.mjs
+;// ../../node_modules/openai/lib/parser.mjs
+/* unused harmony import specifier */ var parser_OpenAIError;
 
 /** Returns whether an optional chat completion tool contains a function-tool definition. */
 function isChatCompletionFunctionTool(tool) {
@@ -13857,7 +13886,7 @@ function parseToolCall(params, toolCall) {
     if (toolCall.type !== 'function') {
         // SAFETY: This branch handles unsupported JavaScript discriminators that the current TypeScript union excludes; the value is only used in the error.
         const unsupportedType = toolCall.type;
-        throw new error_OpenAIError(`Currently only \`function\` and \`custom\` tool calls are supported; Received \`${unsupportedType}\``);
+        throw new OpenAIError(`Currently only \`function\` and \`custom\` tool calls are supported; Received \`${unsupportedType}\``);
     }
     // SAFETY: The find predicate checks the function-tool discriminator before matching its name; the cast retains that narrowing through find.
     const inputTool = params.tools?.find((inputTool) => isChatCompletionFunctionTool(inputTool) && inputTool.function?.name === toolCall.function.name); // TS doesn't narrow based on isChatCompletionTool
@@ -13903,7 +13932,7 @@ function hasAutoParseableInput(params) {
 function assertToolCallsAreChatCompletionFunctionToolCalls(toolCalls) {
     for (const toolCall of toolCalls || []) {
         if (toolCall.type !== 'function') {
-            throw new OpenAIError(`Currently only \`function\` tool calls are supported; Received \`${toolCall.type}\``);
+            throw new parser_OpenAIError(`Currently only \`function\` tool calls are supported; Received \`${toolCall.type}\``);
         }
     }
 }
@@ -13920,15 +13949,15 @@ function validateInputTools(tools) {
         if (tool.type !== 'function') {
             // SAFETY: This branch handles unsupported JavaScript discriminators that the current TypeScript union excludes; the value is only used in the error.
             const unsupportedType = tool.type;
-            throw new error_OpenAIError(`Currently only \`function\` and \`custom\` tool types are supported; Received \`${unsupportedType}\``);
+            throw new OpenAIError(`Currently only \`function\` and \`custom\` tool types are supported; Received \`${unsupportedType}\``);
         }
         if (tool.function.strict !== true) {
-            throw new error_OpenAIError(`The \`${tool.function.name}\` tool is not marked with \`strict: true\`. Only strict function tools can be auto-parsed`);
+            throw new OpenAIError(`The \`${tool.function.name}\` tool is not marked with \`strict: true\`. Only strict function tools can be auto-parsed`);
         }
     }
 }
 //# sourceMappingURL=parser.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/openai/lib/chatCompletionUtils.mjs
+;// ../../node_modules/openai/lib/chatCompletionUtils.mjs
 /** Returns whether a conversation message was produced by the assistant. */
 const isAssistantMessage = (message) => message?.role === 'assistant';
 /** Returns whether a conversation message contains the result of a tool call. */
@@ -13938,7 +13967,7 @@ function isPresent(obj) {
     return obj != null;
 }
 //# sourceMappingURL=chatCompletionUtils.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/openai/lib/EventStream.mjs
+;// ../../node_modules/openai/lib/EventStream.mjs
 var _EventStream_instances, _EventStream_connectedPromise, _EventStream_resolveConnectedPromise, _EventStream_rejectConnectedPromise, _EventStream_endPromise, _EventStream_resolveEndPromise, _EventStream_rejectEndPromise, _EventStream_listeners, _EventStream_abortListeners, _EventStream_emittedListenerRegistrations, _EventStream_pendingListenerCleanup, _EventStream_pendingBufferedEventChecks, _EventStream_listenerDispatchDepth, _EventStream_ended, _EventStream_errored, _EventStream_aborted, _EventStream_catchingPromiseCreated, _EventStream_terminalFailure, _EventStream_abortFromSignal, _EventStream_removeAbortListeners, _EventStream_onceForEmitted, _EventStream_removeEmittedListener, _EventStream_cleanupEmittedListeners, _EventStream_handleError, _EventStream_settleTerminalEvent;
 
 
@@ -13977,9 +14006,9 @@ const nativeDateConstructorSource = functionToString.call(Date);
 const nativeFunctionConstructorSource = functionToString.call(Function);
 const trustedIntrinsicPrototypes = new Set([
     APIConnectionError.prototype,
-    error_APIConnectionTimeoutError.prototype,
+    APIConnectionTimeoutError.prototype,
     APIError.prototype,
-    error_OpenAIError.prototype,
+    OpenAIError.prototype,
     APIUserAbortError.prototype,
     AuthenticationError.prototype,
     BadRequestError.prototype,
@@ -15272,7 +15301,7 @@ class EventStream {
                 pushQueue.clear();
                 bufferedLedger.clear();
             }
-            const error = new error_OpenAIError(`Event stream iterator buffer limit exceeded (${MAX_BUFFERED_ITERATOR_EVENTS} events or ${MAX_BUFFERED_ITERATOR_BYTES} bytes); consume events as they arrive.`);
+            const error = new OpenAIError(`Event stream iterator buffer limit exceeded (${MAX_BUFFERED_ITERATOR_EVENTS} events or ${MAX_BUFFERED_ITERATOR_BYTES} bytes); consume events as they arrive.`);
             try {
                 __classPrivateFieldGet(this, _EventStream_instances, "m", _EventStream_handleError).call(this, error);
             }
@@ -15561,16 +15590,16 @@ _EventStream_connectedPromise = new WeakMap(), _EventStream_resolveConnectedProm
         __classPrivateFieldSet(this, _EventStream_aborted, true, "f");
         return this._emit('abort', error);
     }
-    if (error instanceof error_OpenAIError) {
+    if (error instanceof OpenAIError) {
         return this._emit('error', error);
     }
     if (error instanceof Error) {
-        const openAIError = new error_OpenAIError(error.message);
+        const openAIError = new OpenAIError(error.message);
         // @ts-ignore
         openAIError.cause = error;
         return this._emit('error', openAIError);
     }
-    return this._emit('error', new error_OpenAIError(String(error)));
+    return this._emit('error', new OpenAIError(String(error)));
 }, _EventStream_settleTerminalEvent = function _EventStream_settleTerminalEvent(event, args, hasListeners) {
     if (event === 'abort') {
         // SAFETY: The abort event key selects the APIUserAbortError argument tuple established by the typed emit contract.
@@ -15606,7 +15635,7 @@ _EventStream_connectedPromise = new WeakMap(), _EventStream_resolveConnectedProm
     }
 };
 //# sourceMappingURL=EventStream.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/openai/lib/RunnableFunction.mjs
+;// ../../node_modules/openai/lib/RunnableFunction.mjs
 /** Returns whether a runnable function provides a parser for its raw argument string. */
 function isRunnableFunctionWithParse(fn) {
     return typeof fn.parse === 'function';
@@ -15624,7 +15653,7 @@ class ParsingToolFunction {
     }
 }
 //# sourceMappingURL=RunnableFunction.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/openai/lib/AbstractChatCompletionRunner.mjs
+;// ../../node_modules/openai/lib/AbstractChatCompletionRunner.mjs
 var _AbstractChatCompletionRunner_instances, AbstractChatCompletionRunner_a, _AbstractChatCompletionRunner_completionArrivedBeforeAbort, _AbstractChatCompletionRunner_afterCompletionInvoked, _AbstractChatCompletionRunner_getFinalContent, _AbstractChatCompletionRunner_getFinalMessage, _AbstractChatCompletionRunner_getFinalFunctionToolCall, _AbstractChatCompletionRunner_getFinalFunctionToolCallResult, _AbstractChatCompletionRunner_calculateTotalUsage, _AbstractChatCompletionRunner_throwIfAborted, _AbstractChatCompletionRunner_validateParams, _AbstractChatCompletionRunner_stringifyFunctionCallResult;
 
 
@@ -15642,7 +15671,7 @@ function normalizeToolCallIds(chatCompletion) {
             // Generate a unique ID before the completion is stored or emitted so the assistant
             // tool call and its result message always reference the same value.
             if (!toolCall.id) {
-                toolCall.id = `call_${uuid_uuid4()}`;
+                toolCall.id = `call_${uuid4()}`;
             }
         }
     }
@@ -15747,7 +15776,7 @@ class AbstractChatCompletionRunner extends EventStream {
         await this.done();
         const completion = this._chatCompletions[this._chatCompletions.length - 1];
         if (!completion) {
-            throw new error_OpenAIError('stream ended without producing a ChatCompletion');
+            throw new OpenAIError('stream ended without producing a ChatCompletion');
         }
         return completion;
     }
@@ -15851,7 +15880,7 @@ class AbstractChatCompletionRunner extends EventStream {
         const inputTools = params.tools.map((tool) => {
             if (isAutoParsableTool(tool)) {
                 if (!tool.$callback) {
-                    throw new error_OpenAIError('Tool given to `.runTools()` that does not have an associated function');
+                    throw new OpenAIError('Tool given to `.runTools()` that does not have an associated function');
                 }
                 // SAFETY: The auto-parseable tool supplies its own validated parameter schema and parser; this bridges the legacy runnable-tool parameter type.
                 return {
@@ -15971,7 +16000,7 @@ class AbstractChatCompletionRunner extends EventStream {
             allowBufferedToolCall = this.controller.signal.aborted && __classPrivateFieldGet(this, _AbstractChatCompletionRunner_completionArrivedBeforeAbort, "f");
             const message = chatCompletion.choices[0]?.message;
             if (!message) {
-                throw new error_OpenAIError(`missing message in ChatCompletion response`);
+                throw new OpenAIError(`missing message in ChatCompletion response`);
             }
             if (!message.tool_calls?.length) {
                 await runAfterCompletion(chatCompletion);
@@ -16035,7 +16064,7 @@ AbstractChatCompletionRunner_a = AbstractChatCompletionRunner, _AbstractChatComp
             return ret;
         }
     }
-    throw new error_OpenAIError('stream ended without producing a ChatCompletionMessage with role=assistant');
+    throw new OpenAIError('stream ended without producing a ChatCompletionMessage with role=assistant');
 }, _AbstractChatCompletionRunner_getFinalFunctionToolCall = function _AbstractChatCompletionRunner_getFinalFunctionToolCall() {
     for (let i = this.messages.length - 1; i >= 0; i--) {
         const message = this.messages[i];
@@ -16075,18 +16104,18 @@ AbstractChatCompletionRunner_a = AbstractChatCompletionRunner, _AbstractChatComp
             total.total_tokens += usage.total_tokens;
             for (const key of ['completion_tokens_details', 'prompt_tokens_details']) {
                 const details = usage[key];
-                if (values_isObj(details)) {
+                if (isObj(details)) {
                     // SAFETY: Both token detail types contain only optional numeric counts.
                     const totalDetails = (total[key] ?? (total[key] = {}));
                     for (const name in details) {
-                        if (!values_hasOwn(details, name)) {
+                        if (!hasOwn(details, name)) {
                             continue;
                         }
                         const count = details[name];
                         // oxlint-disable-next-line anti-slop/no-runtime-typeof -- API-compatible endpoints can return nonnumeric detail values despite the declared response type.
                         if (typeof count === 'number') {
                             Object.defineProperty(totalDetails, name, {
-                                value: (values_hasOwn(totalDetails, name) ? (totalDetails[name] ?? 0) : 0) + count,
+                                value: (hasOwn(totalDetails, name) ? (totalDetails[name] ?? 0) : 0) + count,
                                 enumerable: true,
                                 configurable: true,
                                 writable: true,
@@ -16104,7 +16133,7 @@ AbstractChatCompletionRunner_a = AbstractChatCompletionRunner, _AbstractChatComp
     }
 }, _AbstractChatCompletionRunner_validateParams = function _AbstractChatCompletionRunner_validateParams(params) {
     if (params.n != null && params.n > 1) {
-        throw new error_OpenAIError('ChatCompletion convenience helpers only support n=1 at this time. To use n>1, please use chat.completions.create() directly.');
+        throw new OpenAIError('ChatCompletion convenience helpers only support n=1 at this time. To use n>1, please use chat.completions.create() directly.');
     }
 }, _AbstractChatCompletionRunner_stringifyFunctionCallResult = function _AbstractChatCompletionRunner_stringifyFunctionCallResult(rawContent) {
     // oxlint-disable-next-line anti-slop/no-runtime-typeof -- Chat history and tool-choice inputs can contain runtime variants that select different runner behavior.
@@ -16117,7 +16146,7 @@ AbstractChatCompletionRunner_a = AbstractChatCompletionRunner, _AbstractChatComp
     return JSON.stringify(rawContent);
 };
 //# sourceMappingURL=AbstractChatCompletionRunner.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/openai/lib/ChatCompletionRunner.mjs
+;// ../../node_modules/openai/lib/ChatCompletionRunner.mjs
 
 
 /** Executes function tools and follows up with non-streaming chat completion requests. */
@@ -16145,7 +16174,7 @@ class ChatCompletionRunner extends AbstractChatCompletionRunner {
     }
 }
 //# sourceMappingURL=ChatCompletionRunner.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/openai/_vendor/partial-json-parser/parser.mjs
+;// ../../node_modules/openai/_vendor/partial-json-parser/parser.mjs
 const STR = 1;
 const NUM = 2;
 const ARR = 4;
@@ -16404,11 +16433,11 @@ const _parseJSON = (jsonString, allow) => {
 const partialParse = (input) => parseJSON(input, Allow.ALL ^ Allow.NUM);
 
 //# sourceMappingURL=parser.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/openai/streaming.mjs
+;// ../../node_modules/openai/streaming.mjs
 /** @deprecated Import from ./core/streaming instead */
 
 //# sourceMappingURL=streaming.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/openai/lib/chat-completions/streaming.mjs
+;// ../../node_modules/openai/lib/chat-completions/streaming.mjs
 function normalizeChatCompletionChunk(chunk) {
     if (!Array.isArray(chunk?.choices)) {
         // SAFETY: This is an opaque provider record, with no choices to normalize.
@@ -16432,7 +16461,7 @@ function normalizeChatCompletionStream(stream) {
     return stream;
 }
 //# sourceMappingURL=streaming.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/openai/lib/ChatCompletionStream.mjs
+;// ../../node_modules/openai/lib/ChatCompletionStream.mjs
 var _ChatCompletionStream_instances, _ChatCompletionStream_params, _ChatCompletionStream_rejectsUnfinishedTurns, _ChatCompletionStream_audioDoneChoiceIndexes, _ChatCompletionStream_choiceEventStates, _ChatCompletionStream_currentChatCompletionSnapshot, _ChatCompletionStream_hasAutoParseableTool, _ChatCompletionStream_partialJSONParseBudget, _ChatCompletionStream_beginRequest, _ChatCompletionStream_getChoiceEventState, _ChatCompletionStream_addChunk, _ChatCompletionStream_emitToolCallDoneEvent, _ChatCompletionStream_emitContentDoneEvents, _ChatCompletionStream_validateStructuredSnapshots, _ChatCompletionStream_endRequest, _ChatCompletionStream_accumulateChatCompletion;
 
 
@@ -16513,7 +16542,7 @@ function createPartialJSONParseState() {
 }
 function recordPartialJSONFragment(state, budget, fragment, validationWorkBudget) {
     if (budget.fragments >= MAX_PARTIAL_JSON_FRAGMENTS) {
-        throw new error_OpenAIError('Chat completion stream exceeded its structured JSON fragment limit');
+        throw new OpenAIError('Chat completion stream exceeded its structured JSON fragment limit');
     }
     let bytes = 0;
     let { depth, escaped, has_non_whitespace: hasNonWhitespace, in_string: inString } = state;
@@ -16539,11 +16568,11 @@ function recordPartialJSONFragment(state, budget, fragment, validationWorkBudget
         }
         firstCharacter = false;
         if (budget.bytes + bytes > MAX_PARTIAL_JSON_BYTES) {
-            throw new error_OpenAIError('Chat completion stream exceeded its structured JSON byte limit');
+            throw new OpenAIError('Chat completion stream exceeded its structured JSON byte limit');
         }
         if (validationWorkBudget && validationWorkBudget.work + bytes > MAX_PARTIAL_JSON_PARSE_WORK) {
             validationWorkBudget.work += previousBytes;
-            throw new error_OpenAIError('Chat completion stream exceeded its structured JSON parse-work limit');
+            throw new OpenAIError('Chat completion stream exceeded its structured JSON parse-work limit');
         }
         if (character !== ' ' && character !== '\n' && character !== '\r' && character !== '\t') {
             hasNonWhitespace = true;
@@ -16567,7 +16596,7 @@ function recordPartialJSONFragment(state, budget, fragment, validationWorkBudget
         else if (character === '{' || character === '[') {
             depth += 1;
             if (depth > MAX_PARTIAL_JSON_DEPTH) {
-                throw new error_OpenAIError('Chat completion stream exceeded its structured JSON nesting depth limit');
+                throw new OpenAIError('Chat completion stream exceeded its structured JSON nesting depth limit');
             }
         }
         else if ((character === '}' || character === ']') && depth > 0) {
@@ -16617,7 +16646,7 @@ function captureStructuredJSONSnapshot(snapshot, property) {
         let prototype = Object.getPrototypeOf(snapshot);
         for (let depth = 0; prototype !== null; depth += 1) {
             if (depth >= MAX_PARTIAL_JSON_DEPTH || Object.getOwnPropertyDescriptor(prototype, property)) {
-                throw new error_OpenAIError('Chat completion stream contains an unsafe structured JSON snapshot');
+                throw new OpenAIError('Chat completion stream contains an unsafe structured JSON snapshot');
             }
             // SAFETY: Object.getPrototypeOf returns an object or null; the following traversal checks inherited properties without assuming a specific prototype type.
             prototype = Object.getPrototypeOf(prototype);
@@ -16626,7 +16655,7 @@ function captureStructuredJSONSnapshot(snapshot, property) {
     }
     if (!('value' in descriptor) ||
         (typeof descriptor.value !== 'string' && descriptor.value !== null && descriptor.value !== undefined)) {
-        throw new error_OpenAIError('Chat completion stream contains an unsafe structured JSON snapshot');
+        throw new OpenAIError('Chat completion stream contains an unsafe structured JSON snapshot');
     }
     // SAFETY: The own data descriptor was explicitly checked to contain only a string, null, or undefined.
     return descriptor.value;
@@ -16637,7 +16666,7 @@ function captureStructuredMessageSnapshot(choice) {
         !('value' in descriptor) ||
         typeof descriptor.value !== 'object' ||
         descriptor.value === null) {
-        throw new error_OpenAIError('Chat completion stream contains an unsafe structured JSON snapshot');
+        throw new OpenAIError('Chat completion stream contains an unsafe structured JSON snapshot');
     }
     // SAFETY: The choice contract supplies a message; the own data descriptor check prevents getters from changing which object is captured.
     return descriptor.value;
@@ -16649,7 +16678,7 @@ function captureSnapshotArray(snapshot, property, maximum, kind) {
         let prototype = Object.getPrototypeOf(snapshot);
         for (let depth = 0; prototype !== null; depth += 1) {
             if (depth >= MAX_PARTIAL_JSON_DEPTH || Object.getOwnPropertyDescriptor(prototype, property)) {
-                throw new error_OpenAIError(`Chat completion stream contains an unsafe snapshot ${kind} collection`);
+                throw new OpenAIError(`Chat completion stream contains an unsafe snapshot ${kind} collection`);
             }
             // SAFETY: Object.getPrototypeOf returns an object or null; the following traversal checks inherited properties without assuming a specific prototype type.
             prototype = Object.getPrototypeOf(prototype);
@@ -16657,11 +16686,11 @@ function captureSnapshotArray(snapshot, property, maximum, kind) {
         return undefined;
     }
     if (!('value' in descriptor) || !Array.isArray(descriptor.value)) {
-        throw new error_OpenAIError(`Chat completion stream contains an unsafe snapshot ${kind} collection`);
+        throw new OpenAIError(`Chat completion stream contains an unsafe snapshot ${kind} collection`);
     }
     const length = Object.getOwnPropertyDescriptor(descriptor.value, 'length');
     if (!length || !('value' in length) || !Number.isSafeInteger(length.value) || length.value > maximum) {
-        throw new error_OpenAIError(`Chat completion stream exceeded its snapshot ${kind} limit`);
+        throw new OpenAIError(`Chat completion stream exceeded its snapshot ${kind} limit`);
     }
     // SAFETY: The captured data property is an array with a checked bounded length; Item comes from the owning snapshot collection's contract.
     return descriptor.value;
@@ -16672,7 +16701,7 @@ function captureSnapshotArrayItem(array, index) {
         return undefined;
     }
     if (!('value' in descriptor)) {
-        throw new error_OpenAIError('Chat completion stream contains an unsafe structured JSON snapshot');
+        throw new OpenAIError('Chat completion stream contains an unsafe structured JSON snapshot');
     }
     // SAFETY: The descriptor is a data property of the typed Item array, so its value retains that array's element contract.
     return descriptor.value;
@@ -16681,7 +16710,7 @@ function mapCapturedSnapshotArray(array, maximum, kind, map) {
     const descriptor = Object.getOwnPropertyDescriptor(array, 'length');
     const length = descriptor && 'value' in descriptor ? descriptor.value : undefined;
     if (typeof length !== 'number' || !Number.isSafeInteger(length) || length < 0 || length > maximum) {
-        throw new error_OpenAIError(`Chat completion stream exceeded its snapshot ${kind} limit`);
+        throw new OpenAIError(`Chat completion stream exceeded its snapshot ${kind} limit`);
     }
     const mapped = [];
     mapped.length = length;
@@ -16691,7 +16720,7 @@ function mapCapturedSnapshotArray(array, maximum, kind, map) {
             continue;
         }
         if (!('value' in item)) {
-            throw new error_OpenAIError('Chat completion stream contains an unsafe structured JSON snapshot');
+            throw new OpenAIError('Chat completion stream contains an unsafe structured JSON snapshot');
         }
         // SAFETY: The descriptor is a data property of the typed Item array, so its value retains that array's element contract.
         mapped[index] = map(item.value, index);
@@ -16703,7 +16732,7 @@ function validateStructuredJSONSnapshot(value, budget, validationWorkBudget) {
     const parseBudget = budget ?? { bytes: 0, fragments: 0, work: 0 };
     recordPartialJSONFragment(state, parseBudget, value, validationWorkBudget);
     if (!reservePartialJSONParse(state, parseBudget)) {
-        throw new error_OpenAIError('Chat completion stream exceeded its structured JSON parse-work limit');
+        throw new OpenAIError('Chat completion stream exceeded its structured JSON parse-work limit');
     }
     return value;
 }
@@ -16725,12 +16754,12 @@ function ownFunctionToolIdentity(toolCall) {
 function assertBoundToolCallIdentity(toolCall, identity) {
     const current = ownFunctionToolIdentity(toolCall);
     if (!current || current.name !== identity.name || current.type !== identity.type) {
-        throw new error_OpenAIError('Chat completion stream contains a changed tool call identity');
+        throw new OpenAIError('Chat completion stream contains a changed tool call identity');
     }
 }
 // oxlint-disable-next-line anti-slop/no-object-parameters -- This assignment primitive copies own properties from heterogeneous snapshot and delta objects.
 function assignOwnProperties(target, source) {
-    if (Object.prototype.propertyIsEnumerable.call(source, '__proto__') && !values_hasOwn(target, '__proto__')) {
+    if (Object.prototype.propertyIsEnumerable.call(source, '__proto__') && !hasOwn(target, '__proto__')) {
         Object.defineProperty(target, '__proto__', {
             value: undefined,
             writable: true,
@@ -17333,7 +17362,7 @@ class ChatCompletionStream extends AbstractChatCompletionRunner {
         const stream = Stream.fromReadableStream(readableStream, this.controller);
         let chatId;
         for await (const item of stream) {
-            if ('error' in item && values_hasOwn(item, 'error') && typeof item.error === 'object' && item.error !== null) {
+            if ('error' in item && hasOwn(item, 'error') && typeof item.error === 'object' && item.error !== null) {
                 throw new APIError(undefined, item.error, undefined, undefined);
             }
             if (isChatCompletionReadableStreamMessage(item)) {
@@ -17372,7 +17401,7 @@ class ChatCompletionStream extends AbstractChatCompletionRunner {
         if (lastChatCompletion) {
             return lastChatCompletion;
         }
-        throw new error_OpenAIError(`request ended without sending any chunks`);
+        throw new OpenAIError(`request ended without sending any chunks`);
     }
     /** Iterates over raw API chunks; stopping iteration early aborts the underlying request. */
     [(_ChatCompletionStream_params = new WeakMap(), _ChatCompletionStream_rejectsUnfinishedTurns = new WeakMap(), _ChatCompletionStream_audioDoneChoiceIndexes = new WeakMap(), _ChatCompletionStream_choiceEventStates = new WeakMap(), _ChatCompletionStream_currentChatCompletionSnapshot = new WeakMap(), _ChatCompletionStream_hasAutoParseableTool = new WeakMap(), _ChatCompletionStream_partialJSONParseBudget = new WeakMap(), _ChatCompletionStream_instances = new WeakSet(), _ChatCompletionStream_beginRequest = function _ChatCompletionStream_beginRequest() {
@@ -17478,7 +17507,7 @@ class ChatCompletionStream extends AbstractChatCompletionRunner {
                     if (boundIdentity?.parseable) {
                         const capturedArguments = captureStructuredJSONSnapshot(toolCallSnapshot.function, 'arguments');
                         if (typeof capturedArguments !== 'string') {
-                            throw new error_OpenAIError('Chat completion stream contains an unsafe structured JSON snapshot');
+                            throw new OpenAIError('Chat completion stream contains an unsafe structured JSON snapshot');
                         }
                         argumentsSnapshot = capturedArguments;
                     }
@@ -17531,7 +17560,7 @@ class ChatCompletionStream extends AbstractChatCompletionRunner {
                 }
                 const capturedArguments = captureStructuredJSONSnapshot(toolCallSnapshot.function, 'arguments');
                 if (typeof capturedArguments !== 'string') {
-                    throw new error_OpenAIError('Chat completion stream contains an unsafe structured JSON snapshot');
+                    throw new OpenAIError('Chat completion stream contains an unsafe structured JSON snapshot');
                 }
                 argumentsSnapshot = capturedArguments;
             }
@@ -17604,7 +17633,7 @@ class ChatCompletionStream extends AbstractChatCompletionRunner {
         const validatedMessages = new WeakMap();
         const choices = captureSnapshotArray(snapshot, 'choices', MAX_STREAM_CHOICES, 'choice');
         if (!choices) {
-            throw new error_OpenAIError('Chat completion stream contains an unsafe snapshot choice collection');
+            throw new OpenAIError('Chat completion stream contains an unsafe snapshot choice collection');
         }
         for (let choiceIndex = 0; choiceIndex < choices.length; choiceIndex += 1) {
             const choice = captureSnapshotArrayItem(choices, choiceIndex);
@@ -17630,7 +17659,7 @@ class ChatCompletionStream extends AbstractChatCompletionRunner {
             for (const [index, identity] of state?.tool_call_identities ?? []) {
                 const toolCall = toolCalls && captureSnapshotArrayItem(toolCalls, index);
                 if (!toolCall) {
-                    throw new error_OpenAIError('Chat completion stream contains a changed tool call identity');
+                    throw new OpenAIError('Chat completion stream contains a changed tool call identity');
                 }
                 assertBoundToolCallIdentity(toolCall, identity);
             }
@@ -17646,19 +17675,19 @@ class ChatCompletionStream extends AbstractChatCompletionRunner {
                 if (!identity) {
                     const type = Object.getOwnPropertyDescriptor(toolCall, 'type');
                     if (type && !('value' in type)) {
-                        throw new error_OpenAIError('Chat completion stream contains an unsafe structured JSON snapshot');
+                        throw new OpenAIError('Chat completion stream contains an unsafe structured JSON snapshot');
                     }
                     if (type?.value !== 'function') {
                         continue;
                     }
                     const fn = Object.getOwnPropertyDescriptor(toolCall, 'function');
                     if (fn && !('value' in fn)) {
-                        throw new error_OpenAIError('Chat completion stream contains an unsafe structured JSON snapshot');
+                        throw new OpenAIError('Chat completion stream contains an unsafe structured JSON snapshot');
                     }
                     if (fn && typeof fn.value === 'object' && fn.value !== null) {
                         const name = Object.getOwnPropertyDescriptor(fn.value, 'name');
                         if (name && !('value' in name)) {
-                            throw new error_OpenAIError('Chat completion stream contains an unsafe structured JSON snapshot');
+                            throw new OpenAIError('Chat completion stream contains an unsafe structured JSON snapshot');
                         }
                     }
                     continue;
@@ -17671,13 +17700,13 @@ class ChatCompletionStream extends AbstractChatCompletionRunner {
                 }
                 const descriptor = Object.getOwnPropertyDescriptor(toolCall, 'function');
                 if (!descriptor || !('value' in descriptor)) {
-                    throw new error_OpenAIError('Chat completion stream contains an unsafe structured JSON snapshot');
+                    throw new OpenAIError('Chat completion stream contains an unsafe structured JSON snapshot');
                 }
                 // SAFETY: The tool-call function is captured through an own data descriptor; its fields are subsequently checked by the structured snapshot reader.
                 const fn = descriptor.value;
                 const argumentsSnapshot = captureStructuredJSONSnapshot(fn, 'arguments');
                 if (typeof argumentsSnapshot !== 'string') {
-                    throw new error_OpenAIError('Chat completion stream contains an unsafe structured JSON snapshot');
+                    throw new OpenAIError('Chat completion stream contains an unsafe structured JSON snapshot');
                 }
                 validateStructuredJSONSnapshot(argumentsSnapshot, finalJSONBudget, __classPrivateFieldGet(this, _ChatCompletionStream_partialJSONParseBudget, "f"));
                 validatedTools.set(toolCallIndex, Object.freeze({
@@ -17692,11 +17721,11 @@ class ChatCompletionStream extends AbstractChatCompletionRunner {
         return validatedMessages;
     }, _ChatCompletionStream_endRequest = function _ChatCompletionStream_endRequest() {
         if (this.ended) {
-            throw new error_OpenAIError(`stream has ended, this shouldn't happen`);
+            throw new OpenAIError(`stream has ended, this shouldn't happen`);
         }
         const snapshot = __classPrivateFieldGet(this, _ChatCompletionStream_currentChatCompletionSnapshot, "f");
         if (!snapshot) {
-            throw new error_OpenAIError(`request ended without sending any chunks`);
+            throw new OpenAIError(`request ended without sending any chunks`);
         }
         const validatedMessages = __classPrivateFieldGet(this, _ChatCompletionStream_instances, "m", _ChatCompletionStream_validateStructuredSnapshots).call(this, snapshot);
         const audioDoneChoiceIndexes = __classPrivateFieldGet(this, _ChatCompletionStream_audioDoneChoiceIndexes, "f");
@@ -17730,7 +17759,7 @@ class ChatCompletionStream extends AbstractChatCompletionRunner {
             const capturedToolCalls = [];
             capturedChoiceFrames.set(chunkChoice, Object.freeze({ index, tool_calls: capturedToolCalls }));
             if (!Number.isSafeInteger(index) || index < 0 || index >= maxChoices) {
-                throw new error_OpenAIError(`Chat completion stream contains an invalid choice index: ${index}`);
+                throw new OpenAIError(`Chat completion stream contains an invalid choice index: ${index}`);
             }
             let choice = snapshot.choices[index];
             if (!choice) {
@@ -17791,7 +17820,7 @@ class ChatCompletionStream extends AbstractChatCompletionRunner {
             // SAFETY: Streaming audio fields arrive incrementally even though the generated delta type omits them; each present field is merged below.
             const { audio, content, refusal, function_call, role, ...capturedDeltaFields } = delta;
             const { tool_calls: capturedToolCallDelta, ...rest } = capturedDeltaFields;
-            const tool_calls = values_hasOwn(capturedDeltaFields, 'tool_calls') ? capturedToolCallDelta : delta.tool_calls;
+            const tool_calls = hasOwn(capturedDeltaFields, 'tool_calls') ? capturedToolCallDelta : delta.tool_calls;
             assertIsEmpty(rest);
             assignOwnProperties(choice.message, rest);
             if (audio?.expires_at != null &&
@@ -17873,7 +17902,7 @@ class ChatCompletionStream extends AbstractChatCompletionRunner {
                 for (const toolCallDelta of tool_calls) {
                     const { index, id, type, function: fn, custom, ...rest } = toolCallDelta;
                     if (!Number.isSafeInteger(index) || index < 0 || index >= MAX_STREAM_TOOL_CALLS) {
-                        throw new error_OpenAIError(`Chat completion stream contains an invalid tool call index: ${index}`);
+                        throw new OpenAIError(`Chat completion stream contains an invalid tool call index: ${index}`);
                     }
                     let argumentsDelta = '';
                     const tool_call = (toolCallSnapshots[index] ?? (toolCallSnapshots[index] = {}));
@@ -17884,7 +17913,7 @@ class ChatCompletionStream extends AbstractChatCompletionRunner {
                         assertBoundToolCallIdentity(tool_call, boundIdentity);
                         if ((type !== undefined && type !== boundIdentity.type) ||
                             (functionName !== undefined && functionName !== boundIdentity.name)) {
-                            throw new error_OpenAIError('Chat completion stream contains a changed tool call identity');
+                            throw new OpenAIError('Chat completion stream contains a changed tool call identity');
                         }
                     }
                     assignOwnProperties(tool_call, rest);
@@ -17945,7 +17974,7 @@ class ChatCompletionStream extends AbstractChatCompletionRunner {
                                 const shouldParse = recordPartialJSONFragment(parseState, __classPrivateFieldGet(this, _ChatCompletionStream_partialJSONParseBudget, "f"), argumentFragment);
                                 const previousArguments = captureStructuredJSONSnapshot(functionSnapshot, 'arguments');
                                 if (typeof previousArguments !== 'string') {
-                                    throw new error_OpenAIError('Chat completion stream contains an unsafe structured JSON snapshot');
+                                    throw new OpenAIError('Chat completion stream contains an unsafe structured JSON snapshot');
                                 }
                                 functionSnapshot.arguments = previousArguments + argumentFragment;
                                 if (shouldParse &&
@@ -17954,7 +17983,7 @@ class ChatCompletionStream extends AbstractChatCompletionRunner {
                                     __classPrivateFieldGet(this, _ChatCompletionStream_instances, "m", _ChatCompletionStream_validateStructuredSnapshots).call(this, snapshot);
                                     functionSnapshot.parsed_arguments = parseStructuredStreamingJSON(validateStructuredJSONSnapshot(functionSnapshot.arguments));
                                 }
-                                else if (argumentFragment.length > 0 && values_hasOwn(functionSnapshot, 'parsed_arguments')) {
+                                else if (argumentFragment.length > 0 && hasOwn(functionSnapshot, 'parsed_arguments')) {
                                     functionSnapshot.parsed_arguments = undefined;
                                 }
                             }
@@ -17990,7 +18019,7 @@ function finalizeChatCompletion(snapshot, params, audioDoneChoiceIndexes, valida
         choices: mapCapturedSnapshotArray(choices, MAX_STREAM_CHOICES, 'choice', (choice) => {
             const validated = validatedMessages.get(choice);
             if (!validated) {
-                throw new error_OpenAIError('Chat completion stream contains an unsafe structured JSON snapshot');
+                throw new OpenAIError('Chat completion stream contains an unsafe structured JSON snapshot');
             }
             const stableChoice = new Proxy(choice, {
                 get(target, property, receiver) {
@@ -18019,22 +18048,22 @@ function finalizeChatCompletion(snapshot, params, audioDoneChoiceIndexes, valida
             // generated audio, without a separate finish_reason.
             const finishReason = finish_reason ?? (audioDoneChoiceIndexes.has(index) && isCompleteAudio(audio) ? 'stop' : null);
             if (!finishReason) {
-                throw new error_OpenAIError(`missing finish_reason for choice ${index}`);
+                throw new OpenAIError(`missing finish_reason for choice ${index}`);
             }
             // SAFETY: The completed API response contract supplies the audio fields; this preserves the existing pass-through behavior at finalization.
             const audioResponse = audio ? { audio: audio } : {};
             // SAFETY: The API completion contract uses assistant role; retaining the wire role preserves existing behavior without adding runtime rejection.
             const role = message.role; // this is what we expect; in theory it could be different which would make our types a slight lie but would be fine.
             if (!role) {
-                throw new error_OpenAIError(`missing role for choice ${index}`);
+                throw new OpenAIError(`missing role for choice ${index}`);
             }
             if (function_call) {
                 const { arguments: args, name } = function_call;
                 if (args == null) {
-                    throw new error_OpenAIError(`missing function_call.arguments for choice ${index}`);
+                    throw new OpenAIError(`missing function_call.arguments for choice ${index}`);
                 }
                 if (!name) {
-                    throw new error_OpenAIError(`missing function_call.name for choice ${index}`);
+                    throw new OpenAIError(`missing function_call.name for choice ${index}`);
                 }
                 return {
                     ...choiceRest,
@@ -18071,11 +18100,11 @@ function finalizeChatCompletion(snapshot, params, audioDoneChoiceIndexes, valida
                                         type: identity.type,
                                         function: { name: identity.name },
                                     })) {
-                                    throw new error_OpenAIError('Chat completion stream contains an unsafe structured JSON snapshot');
+                                    throw new OpenAIError('Chat completion stream contains an unsafe structured JSON snapshot');
                                 }
                             }
                             if (captured && captured.tool !== tool_call) {
-                                throw new error_OpenAIError('Chat completion stream contains a changed tool call identity');
+                                throw new OpenAIError('Chat completion stream contains a changed tool call identity');
                             }
                             const stableFunction = captured &&
                                 new Proxy(captured.function, {
@@ -18105,17 +18134,17 @@ function finalizeChatCompletion(snapshot, params, audioDoneChoiceIndexes, valida
                                 })
                                 : tool_call;
                             if (stableTool.type == null) {
-                                throw new error_OpenAIError(`missing choices[${index}].tool_calls[${i}].type`);
+                                throw new OpenAIError(`missing choices[${index}].tool_calls[${i}].type`);
                             }
                             if (stableTool.type === 'custom') {
                                 const { custom, type, id, ...toolRest } = stableTool;
                                 const { input = '', name, ...customRest } = custom || {};
                                 if (name == null) {
-                                    throw new error_OpenAIError(`missing choices[${index}].tool_calls[${i}].custom.name`);
+                                    throw new OpenAIError(`missing choices[${index}].tool_calls[${i}].custom.name`);
                                 }
                                 return {
                                     ...toolRest,
-                                    id: id || `call_${uuid_uuid4()}`,
+                                    id: id || `call_${uuid4()}`,
                                     type,
                                     custom: { ...customRest, name, input },
                                 };
@@ -18123,14 +18152,14 @@ function finalizeChatCompletion(snapshot, params, audioDoneChoiceIndexes, valida
                             const { function: fn, type, id, ...toolRest } = stableTool;
                             const { arguments: args, name, ...fnRest } = fn || {};
                             if (name == null) {
-                                throw new error_OpenAIError(`missing choices[${index}].tool_calls[${i}].function.name`);
+                                throw new OpenAIError(`missing choices[${index}].tool_calls[${i}].function.name`);
                             }
                             if (args == null) {
-                                throw new error_OpenAIError(`missing choices[${index}].tool_calls[${i}].function.arguments`);
+                                throw new OpenAIError(`missing choices[${index}].tool_calls[${i}].function.arguments`);
                             }
                             return {
                                 ...toolRest,
-                                id: id || `call_${uuid_uuid4()}`,
+                                id: id || `call_${uuid4()}`,
                                 type,
                                 function: { ...fnRest, name, arguments: args },
                             };
@@ -18169,7 +18198,7 @@ function assertNever(_x) {
     return _x;
 }
 //# sourceMappingURL=ChatCompletionStream.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/openai/lib/ChatCompletionStreamingRunner.mjs
+;// ../../node_modules/openai/lib/ChatCompletionStreamingRunner.mjs
 
 
 
@@ -18198,7 +18227,7 @@ class ChatCompletionStreamingRunner extends ChatCompletionStream {
                 }
                 if (isToolMessage(message)) {
                     if (!lastChunk) {
-                        throw new error_OpenAIError('cannot serialize a tool message before receiving any chunks');
+                        throw new OpenAIError('cannot serialize a tool message before receiving any chunks');
                     }
                     push(makeChatCompletionReadableStreamMessageChunk(lastChunk, message, toolCallIds));
                     toolCallIds = undefined;
@@ -18228,7 +18257,7 @@ class ChatCompletionStreamingRunner extends ChatCompletionStream {
     }
 }
 //# sourceMappingURL=ChatCompletionStreamingRunner.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/openai/resources/chat/completions/completions.mjs
+;// ../../node_modules/openai/resources/chat/completions/completions.mjs
 // File generated from our OpenAPI spec by Castiron. See CONTRIBUTING.md for details.
 
 
@@ -18401,7 +18430,7 @@ class Completions extends APIResource {
 
 Completions.Messages = Messages;
 //# sourceMappingURL=completions.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/openai/resources/chat/chat.mjs
+;// ../../node_modules/openai/resources/chat/chat.mjs
 // File generated from our OpenAPI spec by Castiron. See CONTRIBUTING.md for details.
 
 
@@ -18414,17 +18443,17 @@ class Chat extends APIResource {
 }
 Chat.Completions = Completions;
 //# sourceMappingURL=chat.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/openai/resources/chat/completions/index.mjs
+;// ../../node_modules/openai/resources/chat/completions/index.mjs
 // File generated from our OpenAPI spec by Castiron. See CONTRIBUTING.md for details.
 
 
 //# sourceMappingURL=index.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/openai/resources/chat/index.mjs
+;// ../../node_modules/openai/resources/chat/index.mjs
 // File generated from our OpenAPI spec by Castiron. See CONTRIBUTING.md for details.
 
 
 //# sourceMappingURL=index.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/openai/resources/admin/organization/admin-api-keys.mjs
+;// ../../node_modules/openai/resources/admin/organization/admin-api-keys.mjs
 // File generated from our OpenAPI spec by Castiron. See CONTRIBUTING.md for details.
 
 
@@ -18553,7 +18582,7 @@ class AdminAPIKeys extends APIResource {
     }
 }
 //# sourceMappingURL=admin-api-keys.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/openai/resources/admin/organization/audit-logs.mjs
+;// ../../node_modules/openai/resources/admin/organization/audit-logs.mjs
 // File generated from our OpenAPI spec by Castiron. See CONTRIBUTING.md for details.
 
 
@@ -18643,7 +18672,7 @@ class AuditLogs extends APIResource {
     }
 }
 //# sourceMappingURL=audit-logs.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/openai/resources/admin/organization/certificates.mjs
+;// ../../node_modules/openai/resources/admin/organization/certificates.mjs
 // File generated from our OpenAPI spec by Castiron. See CONTRIBUTING.md for details.
 
 
@@ -18837,7 +18866,7 @@ class Certificates extends APIResource {
     }
 }
 //# sourceMappingURL=certificates.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/openai/resources/admin/organization/data-retention.mjs
+;// ../../node_modules/openai/resources/admin/organization/data-retention.mjs
 // File generated from our OpenAPI spec by Castiron. See CONTRIBUTING.md for details.
 
 function data_retention_resolveResourceRequestOptions(options, buildOptions) {
@@ -18879,7 +18908,7 @@ class DataRetention extends APIResource {
     }
 }
 //# sourceMappingURL=data-retention.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/openai/resources/admin/organization/external-keys.mjs
+;// ../../node_modules/openai/resources/admin/organization/external-keys.mjs
 // File generated from our OpenAPI spec by Castiron. See CONTRIBUTING.md for details.
 
 
@@ -19029,7 +19058,7 @@ class ExternalKeys extends APIResource {
     }
 }
 //# sourceMappingURL=external-keys.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/openai/resources/admin/organization/external-storage.mjs
+;// ../../node_modules/openai/resources/admin/organization/external-storage.mjs
 // File generated from our OpenAPI spec by Castiron. See CONTRIBUTING.md for details.
 
 
@@ -19183,7 +19212,7 @@ class ExternalStorage extends APIResource {
     }
 }
 //# sourceMappingURL=external-storage.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/openai/resources/admin/organization/invites.mjs
+;// ../../node_modules/openai/resources/admin/organization/invites.mjs
 // File generated from our OpenAPI spec by Castiron. See CONTRIBUTING.md for details.
 
 
@@ -19314,7 +19343,7 @@ class Invites extends APIResource {
     }
 }
 //# sourceMappingURL=invites.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/openai/resources/admin/organization/roles.mjs
+;// ../../node_modules/openai/resources/admin/organization/roles.mjs
 // File generated from our OpenAPI spec by Castiron. See CONTRIBUTING.md for details.
 
 
@@ -19458,7 +19487,7 @@ class Roles extends APIResource {
     }
 }
 //# sourceMappingURL=roles.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/openai/resources/admin/organization/spend-alerts.mjs
+;// ../../node_modules/openai/resources/admin/organization/spend-alerts.mjs
 // File generated from our OpenAPI spec by Castiron. See CONTRIBUTING.md for details.
 
 
@@ -19620,7 +19649,7 @@ class SpendAlerts extends APIResource {
     }
 }
 //# sourceMappingURL=spend-alerts.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/openai/resources/admin/organization/spend-limit.mjs
+;// ../../node_modules/openai/resources/admin/organization/spend-limit.mjs
 // File generated from our OpenAPI spec by Castiron. See CONTRIBUTING.md for details.
 
 function spend_limit_resolveResourceRequestOptions(options, buildOptions) {
@@ -19679,7 +19708,7 @@ class SpendLimit extends APIResource {
     }
 }
 //# sourceMappingURL=spend-limit.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/openai/resources/admin/organization/usage.mjs
+;// ../../node_modules/openai/resources/admin/organization/usage.mjs
 // File generated from our OpenAPI spec by Castiron. See CONTRIBUTING.md for details.
 
 function usage_resolveResourceRequestOptions(options, buildOptions) {
@@ -19904,7 +19933,7 @@ class Usage extends APIResource {
     }
 }
 //# sourceMappingURL=usage.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/openai/resources/admin/organization/groups/roles.mjs
+;// ../../node_modules/openai/resources/admin/organization/groups/roles.mjs
 // File generated from our OpenAPI spec by Castiron. See CONTRIBUTING.md for details.
 
 
@@ -20038,7 +20067,7 @@ class roles_Roles extends APIResource {
     }
 }
 //# sourceMappingURL=roles.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/openai/resources/admin/organization/groups/users.mjs
+;// ../../node_modules/openai/resources/admin/organization/groups/users.mjs
 // File generated from our OpenAPI spec by Castiron. See CONTRIBUTING.md for details.
 
 
@@ -20172,7 +20201,7 @@ class Users extends APIResource {
     }
 }
 //# sourceMappingURL=users.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/openai/resources/admin/organization/groups/groups.mjs
+;// ../../node_modules/openai/resources/admin/organization/groups/groups.mjs
 // File generated from our OpenAPI spec by Castiron. See CONTRIBUTING.md for details.
 
 
@@ -20328,7 +20357,7 @@ class Groups extends APIResource {
 Groups.Users = Users;
 Groups.Roles = roles_Roles;
 //# sourceMappingURL=groups.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/openai/resources/admin/organization/projects/api-keys.mjs
+;// ../../node_modules/openai/resources/admin/organization/projects/api-keys.mjs
 // File generated from our OpenAPI spec by Castiron. See CONTRIBUTING.md for details.
 
 
@@ -20489,7 +20518,7 @@ class APIKeys extends APIResource {
     }
 }
 //# sourceMappingURL=api-keys.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/openai/resources/admin/organization/projects/certificates.mjs
+;// ../../node_modules/openai/resources/admin/organization/projects/certificates.mjs
 // File generated from our OpenAPI spec by Castiron. See CONTRIBUTING.md for details.
 
 
@@ -20613,7 +20642,7 @@ class certificates_Certificates extends APIResource {
     }
 }
 //# sourceMappingURL=certificates.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/openai/resources/admin/organization/projects/data-retention.mjs
+;// ../../node_modules/openai/resources/admin/organization/projects/data-retention.mjs
 // File generated from our OpenAPI spec by Castiron. See CONTRIBUTING.md for details.
 
 
@@ -20659,7 +20688,7 @@ class data_retention_DataRetention extends APIResource {
     }
 }
 //# sourceMappingURL=data-retention.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/openai/resources/admin/organization/projects/hosted-tool-permissions.mjs
+;// ../../node_modules/openai/resources/admin/organization/projects/hosted-tool-permissions.mjs
 // File generated from our OpenAPI spec by Castiron. See CONTRIBUTING.md for details.
 
 
@@ -20704,7 +20733,7 @@ class HostedToolPermissions extends APIResource {
     }
 }
 //# sourceMappingURL=hosted-tool-permissions.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/openai/resources/admin/organization/projects/model-permissions.mjs
+;// ../../node_modules/openai/resources/admin/organization/projects/model-permissions.mjs
 // File generated from our OpenAPI spec by Castiron. See CONTRIBUTING.md for details.
 
 
@@ -20767,7 +20796,7 @@ class ModelPermissions extends APIResource {
     }
 }
 //# sourceMappingURL=model-permissions.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/openai/resources/admin/organization/projects/rate-limits.mjs
+;// ../../node_modules/openai/resources/admin/organization/projects/rate-limits.mjs
 // File generated from our OpenAPI spec by Castiron. See CONTRIBUTING.md for details.
 
 
@@ -20864,7 +20893,7 @@ class RateLimits extends APIResource {
     }
 }
 //# sourceMappingURL=rate-limits.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/openai/resources/admin/organization/projects/roles.mjs
+;// ../../node_modules/openai/resources/admin/organization/projects/roles.mjs
 // File generated from our OpenAPI spec by Castiron. See CONTRIBUTING.md for details.
 
 
@@ -21018,7 +21047,7 @@ class projects_roles_Roles extends APIResource {
     }
 }
 //# sourceMappingURL=roles.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/openai/resources/admin/organization/projects/service-tier-settings.mjs
+;// ../../node_modules/openai/resources/admin/organization/projects/service-tier-settings.mjs
 // File generated from our OpenAPI spec by Castiron. See CONTRIBUTING.md for details.
 
 
@@ -21065,7 +21094,7 @@ class ServiceTierSettings extends APIResource {
     }
 }
 //# sourceMappingURL=service-tier-settings.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/openai/resources/admin/organization/projects/spend-alerts.mjs
+;// ../../node_modules/openai/resources/admin/organization/projects/spend-alerts.mjs
 // File generated from our OpenAPI spec by Castiron. See CONTRIBUTING.md for details.
 
 
@@ -21236,7 +21265,7 @@ class spend_alerts_SpendAlerts extends APIResource {
     }
 }
 //# sourceMappingURL=spend-alerts.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/openai/resources/admin/organization/projects/spend-limit.mjs
+;// ../../node_modules/openai/resources/admin/organization/projects/spend-limit.mjs
 // File generated from our OpenAPI spec by Castiron. See CONTRIBUTING.md for details.
 
 
@@ -21303,7 +21332,7 @@ class spend_limit_SpendLimit extends APIResource {
     }
 }
 //# sourceMappingURL=spend-limit.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/openai/resources/admin/organization/projects/groups/roles.mjs
+;// ../../node_modules/openai/resources/admin/organization/projects/groups/roles.mjs
 // File generated from our OpenAPI spec by Castiron. See CONTRIBUTING.md for details.
 
 
@@ -21394,7 +21423,7 @@ class groups_roles_Roles extends APIResource {
     }
 }
 //# sourceMappingURL=roles.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/openai/resources/admin/organization/projects/groups/groups.mjs
+;// ../../node_modules/openai/resources/admin/organization/projects/groups/groups.mjs
 // File generated from our OpenAPI spec by Castiron. See CONTRIBUTING.md for details.
 
 
@@ -21536,7 +21565,7 @@ class groups_Groups extends APIResource {
 }
 groups_Groups.Roles = groups_roles_Roles;
 //# sourceMappingURL=groups.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/openai/resources/admin/organization/projects/service-accounts/api-keys.mjs
+;// ../../node_modules/openai/resources/admin/organization/projects/service-accounts/api-keys.mjs
 // File generated from our OpenAPI spec by Castiron. See CONTRIBUTING.md for details.
 
 
@@ -21566,7 +21595,7 @@ class api_keys_APIKeys extends APIResource {
     }
 }
 //# sourceMappingURL=api-keys.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/openai/resources/admin/organization/projects/service-accounts/service-accounts.mjs
+;// ../../node_modules/openai/resources/admin/organization/projects/service-accounts/service-accounts.mjs
 // File generated from our OpenAPI spec by Castiron. See CONTRIBUTING.md for details.
 
 
@@ -21731,7 +21760,7 @@ class ServiceAccounts extends APIResource {
 }
 ServiceAccounts.APIKeys = api_keys_APIKeys;
 //# sourceMappingURL=service-accounts.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/openai/resources/admin/organization/projects/users/roles.mjs
+;// ../../node_modules/openai/resources/admin/organization/projects/users/roles.mjs
 // File generated from our OpenAPI spec by Castiron. See CONTRIBUTING.md for details.
 
 
@@ -21822,7 +21851,7 @@ class users_roles_Roles extends APIResource {
     }
 }
 //# sourceMappingURL=roles.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/openai/resources/admin/organization/projects/users/users.mjs
+;// ../../node_modules/openai/resources/admin/organization/projects/users/users.mjs
 // File generated from our OpenAPI spec by Castiron. See CONTRIBUTING.md for details.
 
 
@@ -21987,7 +22016,7 @@ class users_Users extends APIResource {
 }
 users_Users.Roles = users_roles_Roles;
 //# sourceMappingURL=users.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/openai/resources/admin/organization/projects/projects.mjs
+;// ../../node_modules/openai/resources/admin/organization/projects/projects.mjs
 // File generated from our OpenAPI spec by Castiron. See CONTRIBUTING.md for details.
 
 
@@ -22191,7 +22220,7 @@ Projects.SpendLimit = spend_limit_SpendLimit;
 Projects.SpendAlerts = spend_alerts_SpendAlerts;
 Projects.Certificates = certificates_Certificates;
 //# sourceMappingURL=projects.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/openai/resources/admin/organization/users/roles.mjs
+;// ../../node_modules/openai/resources/admin/organization/users/roles.mjs
 // File generated from our OpenAPI spec by Castiron. See CONTRIBUTING.md for details.
 
 
@@ -22325,7 +22354,7 @@ class organization_users_roles_Roles extends APIResource {
     }
 }
 //# sourceMappingURL=roles.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/openai/resources/admin/organization/users/users.mjs
+;// ../../node_modules/openai/resources/admin/organization/users/users.mjs
 // File generated from our OpenAPI spec by Castiron. See CONTRIBUTING.md for details.
 
 
@@ -22456,7 +22485,7 @@ class users_users_Users extends APIResource {
 }
 users_users_Users.Roles = organization_users_roles_Roles;
 //# sourceMappingURL=users.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/openai/resources/admin/organization/workload-identity-providers/federation-rules.mjs
+;// ../../node_modules/openai/resources/admin/organization/workload-identity-providers/federation-rules.mjs
 // File generated from our OpenAPI spec by Castiron. See CONTRIBUTING.md for details.
 
 
@@ -22614,7 +22643,7 @@ class FederationRules extends APIResource {
     }
 }
 //# sourceMappingURL=federation-rules.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/openai/resources/admin/organization/workload-identity-providers/workload-identity-providers.mjs
+;// ../../node_modules/openai/resources/admin/organization/workload-identity-providers/workload-identity-providers.mjs
 // File generated from our OpenAPI spec by Castiron. See CONTRIBUTING.md for details.
 
 
@@ -22773,7 +22802,7 @@ class WorkloadIdentityProviders extends APIResource {
 }
 WorkloadIdentityProviders.FederationRules = FederationRules;
 //# sourceMappingURL=workload-identity-providers.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/openai/resources/admin/organization/organization.mjs
+;// ../../node_modules/openai/resources/admin/organization/organization.mjs
 // File generated from our OpenAPI spec by Castiron. See CONTRIBUTING.md for details.
 
 
@@ -22842,7 +22871,7 @@ Organization.SpendAlerts = SpendAlerts;
 Organization.Certificates = Certificates;
 Organization.Projects = Projects;
 //# sourceMappingURL=organization.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/openai/resources/admin/admin.mjs
+;// ../../node_modules/openai/resources/admin/admin.mjs
 // File generated from our OpenAPI spec by Castiron. See CONTRIBUTING.md for details.
 
 
@@ -22855,7 +22884,7 @@ class Admin extends APIResource {
 }
 Admin.Organization = Organization;
 //# sourceMappingURL=admin.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/openai/resources/audio/speech.mjs
+;// ../../node_modules/openai/resources/audio/speech.mjs
 // File generated from our OpenAPI spec by Castiron. See CONTRIBUTING.md for details.
 
 
@@ -22895,14 +22924,14 @@ class Speech extends APIResource {
         return this._client.post('/audio/speech', speech_resolveResourceRequestOptions(options, (options) => ({
             body,
             ...options,
-            headers: headers_buildHeaders([{ Accept: 'application/octet-stream' }, options?.headers]),
+            headers: buildHeaders([{ Accept: 'application/octet-stream' }, options?.headers]),
             __security: { bearerAuth: true },
             __binaryResponse: true,
         })));
     }
 }
 //# sourceMappingURL=speech.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/openai/resources/audio/transcriptions.mjs
+;// ../../node_modules/openai/resources/audio/transcriptions.mjs
 // File generated from our OpenAPI spec by Castiron. See CONTRIBUTING.md for details.
 
 
@@ -22926,7 +22955,7 @@ class Transcriptions extends APIResource {
     }
 }
 //# sourceMappingURL=transcriptions.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/openai/resources/audio/translations.mjs
+;// ../../node_modules/openai/resources/audio/translations.mjs
 // File generated from our OpenAPI spec by Castiron. See CONTRIBUTING.md for details.
 
 
@@ -22946,7 +22975,7 @@ class Translations extends APIResource {
     }
 }
 //# sourceMappingURL=translations.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/openai/resources/audio/voice-consents.mjs
+;// ../../node_modules/openai/resources/audio/voice-consents.mjs
 // File generated from our OpenAPI spec by Castiron. See CONTRIBUTING.md for details.
 
 
@@ -23086,7 +23115,7 @@ class VoiceConsents extends APIResource {
     }
 }
 //# sourceMappingURL=voice-consents.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/openai/resources/audio/voices.mjs
+;// ../../node_modules/openai/resources/audio/voices.mjs
 // File generated from our OpenAPI spec by Castiron. See CONTRIBUTING.md for details.
 
 
@@ -23145,7 +23174,7 @@ class Voices extends APIResource {
     }
 }
 //# sourceMappingURL=voices.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/openai/resources/audio/audio.mjs
+;// ../../node_modules/openai/resources/audio/audio.mjs
 // File generated from our OpenAPI spec by Castiron. See CONTRIBUTING.md for details.
 
 
@@ -23174,7 +23203,7 @@ Audio.Speech = Speech;
 Audio.Voices = Voices;
 Audio.VoiceConsents = VoiceConsents;
 //# sourceMappingURL=audio.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/openai/resources/batches.mjs
+;// ../../node_modules/openai/resources/batches.mjs
 // File generated from our OpenAPI spec by Castiron. See CONTRIBUTING.md for details.
 
 
@@ -23278,7 +23307,7 @@ class Batches extends APIResource {
     }
 }
 //# sourceMappingURL=batches.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/openai/resources/beta/assistants.mjs
+;// ../../node_modules/openai/resources/beta/assistants.mjs
 // File generated from our OpenAPI spec by Castiron. See CONTRIBUTING.md for details.
 
 
@@ -23353,7 +23382,7 @@ class Assistants extends APIResource {
         return this._client.post('/assistants', assistants_resolveResourceRequestOptions(options, (options) => ({
             body,
             ...options,
-            headers: headers_buildHeaders([{ 'OpenAI-Beta': 'assistants=v2' }, options?.headers]),
+            headers: buildHeaders([{ 'OpenAI-Beta': 'assistants=v2' }, options?.headers]),
             __security: { bearerAuth: true },
         })));
     }
@@ -23365,7 +23394,7 @@ class Assistants extends APIResource {
     retrieve(assistantID, options) {
         return this._client.get(path `/assistants/${assistantID}`, assistants_resolveResourceRequestOptions(options, (options) => ({
             ...options,
-            headers: headers_buildHeaders([{ 'OpenAI-Beta': 'assistants=v2' }, options?.headers]),
+            headers: buildHeaders([{ 'OpenAI-Beta': 'assistants=v2' }, options?.headers]),
             __security: { bearerAuth: true },
         })));
     }
@@ -23378,7 +23407,7 @@ class Assistants extends APIResource {
         return this._client.post(path `/assistants/${assistantID}`, assistants_resolveResourceRequestOptions(options, (options) => ({
             body,
             ...options,
-            headers: headers_buildHeaders([{ 'OpenAI-Beta': 'assistants=v2' }, options?.headers]),
+            headers: buildHeaders([{ 'OpenAI-Beta': 'assistants=v2' }, options?.headers]),
             __security: { bearerAuth: true },
         })));
     }
@@ -23392,7 +23421,7 @@ class Assistants extends APIResource {
         return this._client.getAPIList('/assistants', (CursorPage), assistants_resolveResourceRequestOptions(options, (options) => ({
             query,
             ...options,
-            headers: headers_buildHeaders([{ 'OpenAI-Beta': 'assistants=v2' }, options?.headers]),
+            headers: buildHeaders([{ 'OpenAI-Beta': 'assistants=v2' }, options?.headers]),
             __security: { bearerAuth: true },
         })));
     }
@@ -23404,13 +23433,13 @@ class Assistants extends APIResource {
     delete(assistantID, options) {
         return this._client.delete(path `/assistants/${assistantID}`, assistants_resolveResourceRequestOptions(options, (options) => ({
             ...options,
-            headers: headers_buildHeaders([{ 'OpenAI-Beta': 'assistants=v2' }, options?.headers]),
+            headers: buildHeaders([{ 'OpenAI-Beta': 'assistants=v2' }, options?.headers]),
             __security: { bearerAuth: true },
         })));
     }
 }
 //# sourceMappingURL=assistants.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/openai/resources/beta/agents/automations/invocations.mjs
+;// ../../node_modules/openai/resources/beta/agents/automations/invocations.mjs
 // File generated from our OpenAPI spec by Castiron. See CONTRIBUTING.md for details.
 
 
@@ -23487,7 +23516,7 @@ class Invocations extends APIResource {
     create(automationID, options) {
         return this._client.post(path `/agents/automations/${automationID}/invocations`, invocations_resolveResourceRequestOptions(options, (options) => ({
             ...options,
-            headers: headers_buildHeaders([{ 'OpenAI-Beta': 'agents=v1' }, options?.headers]),
+            headers: buildHeaders([{ 'OpenAI-Beta': 'agents=v1' }, options?.headers]),
             __security: { bearerAuth: true },
         })));
     }
@@ -23507,7 +23536,7 @@ class Invocations extends APIResource {
         const { automation_id } = params;
         return this._client.get(path `/agents/automations/${automation_id}/invocations/${invocationID}`, invocations_resolveResourceRequestOptions(options, (options) => ({
             ...options,
-            headers: headers_buildHeaders([{ 'OpenAI-Beta': 'agents=v1' }, options?.headers]),
+            headers: buildHeaders([{ 'OpenAI-Beta': 'agents=v1' }, options?.headers]),
             __security: { bearerAuth: true },
         })));
     }
@@ -23521,13 +23550,13 @@ class Invocations extends APIResource {
         return this._client.getAPIList(path `/agents/automations/${automationID}/invocations`, (CursorPage), invocations_resolveResourceRequestOptions(options, (options) => ({
             query,
             ...options,
-            headers: headers_buildHeaders([{ 'OpenAI-Beta': 'agents=v1' }, options?.headers]),
+            headers: buildHeaders([{ 'OpenAI-Beta': 'agents=v1' }, options?.headers]),
             __security: { bearerAuth: true },
         })));
     }
 }
 //# sourceMappingURL=invocations.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/openai/resources/beta/agents/automations/automations.mjs
+;// ../../node_modules/openai/resources/beta/agents/automations/automations.mjs
 // File generated from our OpenAPI spec by Castiron. See CONTRIBUTING.md for details.
 
 
@@ -23624,7 +23653,7 @@ class Automations extends APIResource {
         return this._client.post('/agents/automations', automations_resolveResourceRequestOptions(options, (options) => ({
             body,
             ...options,
-            headers: headers_buildHeaders([{ 'OpenAI-Beta': 'agents=v1' }, options?.headers]),
+            headers: buildHeaders([{ 'OpenAI-Beta': 'agents=v1' }, options?.headers]),
             __security: { bearerAuth: true },
         })));
     }
@@ -23642,7 +23671,7 @@ class Automations extends APIResource {
     retrieve(automationID, options) {
         return this._client.get(path `/agents/automations/${automationID}`, automations_resolveResourceRequestOptions(options, (options) => ({
             ...options,
-            headers: headers_buildHeaders([{ 'OpenAI-Beta': 'agents=v1' }, options?.headers]),
+            headers: buildHeaders([{ 'OpenAI-Beta': 'agents=v1' }, options?.headers]),
             __security: { bearerAuth: true },
         })));
     }
@@ -23661,7 +23690,7 @@ class Automations extends APIResource {
         return this._client.post(path `/agents/automations/${automationID}`, automations_resolveResourceRequestOptions(options, (options) => ({
             body,
             ...options,
-            headers: headers_buildHeaders([{ 'OpenAI-Beta': 'agents=v1' }, options?.headers]),
+            headers: buildHeaders([{ 'OpenAI-Beta': 'agents=v1' }, options?.headers]),
             __security: { bearerAuth: true },
         })));
     }
@@ -23675,7 +23704,7 @@ class Automations extends APIResource {
         return this._client.getAPIList('/agents/automations', (CursorPage), automations_resolveResourceRequestOptions(options, (options) => ({
             query,
             ...options,
-            headers: headers_buildHeaders([{ 'OpenAI-Beta': 'agents=v1' }, options?.headers]),
+            headers: buildHeaders([{ 'OpenAI-Beta': 'agents=v1' }, options?.headers]),
             __security: { bearerAuth: true },
         })));
     }
@@ -23694,7 +23723,7 @@ class Automations extends APIResource {
     delete(automationID, options) {
         return this._client.delete(path `/agents/automations/${automationID}`, automations_resolveResourceRequestOptions(options, (options) => ({
             ...options,
-            headers: headers_buildHeaders([{ 'OpenAI-Beta': 'agents=v1' }, options?.headers]),
+            headers: buildHeaders([{ 'OpenAI-Beta': 'agents=v1' }, options?.headers]),
             __security: { bearerAuth: true },
         })));
     }
@@ -23712,7 +23741,7 @@ class Automations extends APIResource {
     pause(automationID, options) {
         return this._client.post(path `/agents/automations/${automationID}/pause`, automations_resolveResourceRequestOptions(options, (options) => ({
             ...options,
-            headers: headers_buildHeaders([{ 'OpenAI-Beta': 'agents=v1' }, options?.headers]),
+            headers: buildHeaders([{ 'OpenAI-Beta': 'agents=v1' }, options?.headers]),
             __security: { bearerAuth: true },
         })));
     }
@@ -23731,18 +23760,18 @@ class Automations extends APIResource {
     resume(automationID, options) {
         return this._client.post(path `/agents/automations/${automationID}/resume`, automations_resolveResourceRequestOptions(options, (options) => ({
             ...options,
-            headers: headers_buildHeaders([{ 'OpenAI-Beta': 'agents=v1' }, options?.headers]),
+            headers: buildHeaders([{ 'OpenAI-Beta': 'agents=v1' }, options?.headers]),
             __security: { bearerAuth: true },
         })));
     }
 }
 Automations.Invocations = Invocations;
 //# sourceMappingURL=automations.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/openai/lib/beta/agents/files.mjs
+;// ../../node_modules/openai/lib/beta/agents/files.mjs
 
 
 /** Beta: uploaded file IDs remain available after partial preparation or staging failure. */
-class AgentFileUploadError extends error_OpenAIError {
+class AgentFileUploadError extends OpenAIError {
     constructor(uploadedFiles, cause) {
         super('Agent file preparation or staging failed; uploaded files remain caller-owned.');
         this.name = 'AgentFileUploadError';
@@ -23762,16 +23791,16 @@ function validateAgentFilePath(path) {
         root === '.managed-agents' ||
         root.startsWith('.managed-agents-') ||
         path === '/workspace/outputs') {
-        throw new error_OpenAIError('Agent files require a non-reserved absolute file path inside /workspace');
+        throw new OpenAIError('Agent files require a non-reserved absolute file path inside /workspace');
     }
 }
 function preflight(files, options) {
     const entries = Object.entries(files);
-    const headers = headers_buildHeaders([options.headers]);
+    const headers = buildHeaders([options.headers]);
     if (entries.length > 1 &&
         (headers.values.has('idempotency-key') ||
             (!headers.nulls.has('idempotency-key') && options?.idempotencyKey !== undefined))) {
-        throw new error_OpenAIError('Do not reuse an Idempotency-Key across multiple file uploads');
+        throw new OpenAIError('Do not reuse an Idempotency-Key across multiple file uploads');
     }
     const paths = { children: new Map() };
     for (const [path] of entries) {
@@ -23780,7 +23809,7 @@ function preflight(files, options) {
         let node = paths;
         for (const part of path.split('/')) {
             if (node.file) {
-                throw new error_OpenAIError('Agent file destinations conflict');
+                throw new OpenAIError('Agent file destinations conflict');
             }
             let child = node.children.get(part);
             if (!child) {
@@ -23790,7 +23819,7 @@ function preflight(files, options) {
             node = child;
         }
         if (node.children.size > 0) {
-            throw new error_OpenAIError('Agent file destinations conflict');
+            throw new OpenAIError('Agent file destinations conflict');
         }
         node.file = true;
     }
@@ -23800,7 +23829,7 @@ function preflight(files, options) {
 async function prepareAgentFiles(client, files, options) {
     const requestOptions = { ...options };
     // Internal SDK read: capture effective headers once, including defaults and explicit omissions.
-    const headers = headers_buildHeaders([client['_options'].defaultHeaders, requestOptions.headers]);
+    const headers = buildHeaders([client['_options'].defaultHeaders, requestOptions.headers]);
     requestOptions.headers = headers;
     const entries = preflight(files, requestOptions);
     if (entries.length > 1) {
@@ -23827,7 +23856,7 @@ async function uploadAgentFile(client, resource, environmentID, params, options)
     const [reference] = prepared.files;
     const [uploadedFile] = prepared.uploadedFiles;
     if (!reference || !uploadedFile) {
-        throw new error_OpenAIError('Missing prepared agent file');
+        throw new OpenAIError('Missing prepared agent file');
     }
     try {
         return { uploadedFile, environmentFile: await resource.create(environmentID, reference, options) };
@@ -23837,7 +23866,7 @@ async function uploadAgentFile(client, resource, environmentID, params, options)
     }
 }
 //# sourceMappingURL=files.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/openai/resources/beta/agents/environments/files.mjs
+;// ../../node_modules/openai/resources/beta/agents/environments/files.mjs
 // File generated from our OpenAPI spec by Castiron. See CONTRIBUTING.md for details.
 
 
@@ -23867,7 +23896,7 @@ class Files extends APIResource {
         return this._client.post(path `/agents/environments/${environmentID}/files`, files_resolveResourceRequestOptions(options, (options) => ({
             body,
             ...options,
-            headers: headers_buildHeaders([{ 'OpenAI-Beta': 'agents=v1' }, options?.headers]),
+            headers: buildHeaders([{ 'OpenAI-Beta': 'agents=v1' }, options?.headers]),
             __security: { bearerAuth: true },
         })));
     }
@@ -23890,7 +23919,7 @@ class Files extends APIResource {
         return this._client.getAPIList(path `/agents/environments/${environmentID}/files`, (TokenPage), files_resolveResourceRequestOptions(options, (options) => ({
             query,
             ...options,
-            headers: headers_buildHeaders([{ 'OpenAI-Beta': 'agents=v1' }, options?.headers]),
+            headers: buildHeaders([{ 'OpenAI-Beta': 'agents=v1' }, options?.headers]),
             __security: { bearerAuth: true },
         })));
     }
@@ -23904,7 +23933,7 @@ class Files extends APIResource {
     }
 }
 //# sourceMappingURL=files.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/openai/resources/beta/agents/environments/templates.mjs
+;// ../../node_modules/openai/resources/beta/agents/environments/templates.mjs
 // File generated from our OpenAPI spec by Castiron. See CONTRIBUTING.md for details.
 
 
@@ -23982,7 +24011,7 @@ class Templates extends APIResource {
         return this._client.post('/agents/environments/templates', templates_resolveResourceRequestOptions(options, (options) => ({
             body,
             ...options,
-            headers: headers_buildHeaders([{ 'OpenAI-Beta': 'agents=v1' }, options?.headers]),
+            headers: buildHeaders([{ 'OpenAI-Beta': 'agents=v1' }, options?.headers]),
             __security: { bearerAuth: true },
         })));
     }
@@ -24002,7 +24031,7 @@ class Templates extends APIResource {
     retrieve(environmentTemplateID, options) {
         return this._client.get(path `/agents/environments/templates/${environmentTemplateID}`, templates_resolveResourceRequestOptions(options, (options) => ({
             ...options,
-            headers: headers_buildHeaders([{ 'OpenAI-Beta': 'agents=v1' }, options?.headers]),
+            headers: buildHeaders([{ 'OpenAI-Beta': 'agents=v1' }, options?.headers]),
             __security: { bearerAuth: true },
         })));
     }
@@ -24023,7 +24052,7 @@ class Templates extends APIResource {
         return this._client.post(path `/agents/environments/templates/${environmentTemplateID}`, templates_resolveResourceRequestOptions(options, (options) => ({
             body,
             ...options,
-            headers: headers_buildHeaders([{ 'OpenAI-Beta': 'agents=v1' }, options?.headers]),
+            headers: buildHeaders([{ 'OpenAI-Beta': 'agents=v1' }, options?.headers]),
             __security: { bearerAuth: true },
         })));
     }
@@ -24037,7 +24066,7 @@ class Templates extends APIResource {
         return this._client.getAPIList('/agents/environments/templates', (CursorPage), templates_resolveResourceRequestOptions(options, (options) => ({
             query,
             ...options,
-            headers: headers_buildHeaders([{ 'OpenAI-Beta': 'agents=v1' }, options?.headers]),
+            headers: buildHeaders([{ 'OpenAI-Beta': 'agents=v1' }, options?.headers]),
             __security: { bearerAuth: true },
         })));
     }
@@ -24057,13 +24086,13 @@ class Templates extends APIResource {
     delete(environmentTemplateID, options) {
         return this._client.delete(path `/agents/environments/templates/${environmentTemplateID}`, templates_resolveResourceRequestOptions(options, (options) => ({
             ...options,
-            headers: headers_buildHeaders([{ 'OpenAI-Beta': 'agents=v1' }, options?.headers]),
+            headers: buildHeaders([{ 'OpenAI-Beta': 'agents=v1' }, options?.headers]),
             __security: { bearerAuth: true },
         })));
     }
 }
 //# sourceMappingURL=templates.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/openai/resources/beta/agents/environments/environments.mjs
+;// ../../node_modules/openai/resources/beta/agents/environments/environments.mjs
 // File generated from our OpenAPI spec by Castiron. See CONTRIBUTING.md for details.
 
 
@@ -24152,7 +24181,7 @@ class Environments extends APIResource {
         return this._client.post('/agents/environments', environments_resolveResourceRequestOptions(options, (options) => ({
             body,
             ...options,
-            headers: headers_buildHeaders([
+            headers: buildHeaders([
                 {
                     'OpenAI-Beta': 'agents=v1',
                     ...(idempotencyKey != null ? { 'Idempotency-Key': idempotencyKey } : undefined),
@@ -24178,7 +24207,7 @@ class Environments extends APIResource {
     retrieve(environmentID, options) {
         return this._client.get(path `/agents/environments/${environmentID}`, environments_resolveResourceRequestOptions(options, (options) => ({
             ...options,
-            headers: headers_buildHeaders([{ 'OpenAI-Beta': 'agents=v1' }, options?.headers]),
+            headers: buildHeaders([{ 'OpenAI-Beta': 'agents=v1' }, options?.headers]),
             __security: { bearerAuth: true },
         })));
     }
@@ -24192,7 +24221,7 @@ class Environments extends APIResource {
         return this._client.getAPIList('/agents/environments', EnvironmentInfosPage, environments_resolveResourceRequestOptions(options, (options) => ({
             query,
             ...options,
-            headers: headers_buildHeaders([{ 'OpenAI-Beta': 'agents=v1' }, options?.headers]),
+            headers: buildHeaders([{ 'OpenAI-Beta': 'agents=v1' }, options?.headers]),
             __security: { bearerAuth: true },
         })));
     }
@@ -24208,7 +24237,7 @@ class EnvironmentInfosPage extends CursorPage {
 Environments.Files = Files;
 Environments.Templates = Templates;
 //# sourceMappingURL=environments.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/openai/lib/beta/agents/pages.mjs
+;// ../../node_modules/openai/lib/beta/agents/pages.mjs
 
 
 /** Retain server cursor metadata for legacy Agents items with nullable IDs.
@@ -24230,15 +24259,15 @@ async function* agentItems(load) {
         // oxlint-disable-next-line unicorn/prefer-at -- Keep published source compatible with ES2020 declarations.
         const last = page.data[page.data.length - 1];
         // oxlint-disable-next-line anti-slop/no-runtime-typeof -- Validate only the opaque cursor from response metadata.
-        const cursor = values_isObj(body) && typeof body['last_id'] === 'string' ? body['last_id'] : last?.id;
+        const cursor = isObj(body) && typeof body['last_id'] === 'string' ? body['last_id'] : last?.id;
         if (!cursor || cursor === after) {
-            throw new error_OpenAIError('Agent pagination cannot advance to the next page');
+            throw new OpenAIError('Agent pagination cannot advance to the next page');
         }
         after = cursor;
     }
 }
 //# sourceMappingURL=pages.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/openai/lib/beta/agents/result-artifacts.mjs
+;// ../../node_modules/openai/lib/beta/agents/result-artifacts.mjs
 var _AgentResultArtifacts_resource, _AgentResultArtifacts_sessionID, _AgentResultArtifacts_turnID;
 
 
@@ -24261,13 +24290,13 @@ class AgentResultArtifacts {
                 artifact.turn_id === __classPrivateFieldGet(this, _AgentResultArtifacts_turnID, "f") &&
                 artifact.path === path) {
                 if (selected) {
-                    throw new error_OpenAIError('Multiple artifacts match this result and path');
+                    throw new OpenAIError('Multiple artifacts match this result and path');
                 }
                 selected = artifact;
             }
         }
         if (!selected) {
-            throw new error_OpenAIError('No artifact matches this result and path');
+            throw new OpenAIError('No artifact matches this result and path');
         }
         return selected;
     }
@@ -24282,7 +24311,7 @@ class AgentResultArtifacts {
         const artifact = await this.retrieve(path, options);
         const response = await __classPrivateFieldGet(this, _AgentResultArtifacts_resource, "f").content(artifact.id, { session_id: __classPrivateFieldGet(this, _AgentResultArtifacts_sessionID, "f") }, options);
         if (!response.body) {
-            throw new error_OpenAIError('Artifact response has no content stream');
+            throw new OpenAIError('Artifact response has no content stream');
         }
         try {
             await response.body.pipeTo(to, options?.signal ? { signal: options.signal } : {});
@@ -24302,7 +24331,7 @@ class AgentResultArtifacts {
 }
 _AgentResultArtifacts_resource = new WeakMap(), _AgentResultArtifacts_sessionID = new WeakMap(), _AgentResultArtifacts_turnID = new WeakMap();
 //# sourceMappingURL=result-artifacts.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/openai/resources/beta/agents/sessions/artifacts.mjs
+;// ../../node_modules/openai/resources/beta/agents/sessions/artifacts.mjs
 // File generated from our OpenAPI spec by Castiron. See CONTRIBUTING.md for details.
 
 
@@ -24383,7 +24412,7 @@ class Artifacts extends APIResource {
         const { session_id } = params;
         return this._client.get(path `/agents/sessions/${session_id}/artifacts/${artifactID}`, artifacts_resolveResourceRequestOptions(options, (options) => ({
             ...options,
-            headers: headers_buildHeaders([{ 'OpenAI-Beta': 'agents=v1' }, options?.headers]),
+            headers: buildHeaders([{ 'OpenAI-Beta': 'agents=v1' }, options?.headers]),
             __security: { bearerAuth: true },
         })));
     }
@@ -24397,7 +24426,7 @@ class Artifacts extends APIResource {
         return this._client.getAPIList(path `/agents/sessions/${sessionID}/artifacts`, (CursorPage), artifacts_resolveResourceRequestOptions(options, (options) => ({
             query,
             ...options,
-            headers: headers_buildHeaders([{ 'OpenAI-Beta': 'agents=v1' }, options?.headers]),
+            headers: buildHeaders([{ 'OpenAI-Beta': 'agents=v1' }, options?.headers]),
             __security: { bearerAuth: true },
         })));
     }
@@ -24419,7 +24448,7 @@ class Artifacts extends APIResource {
         const { session_id } = params;
         return this._client.delete(path `/agents/sessions/${session_id}/artifacts/${artifactID}`, artifacts_resolveResourceRequestOptions(options, (options) => ({
             ...options,
-            headers: headers_buildHeaders([{ 'OpenAI-Beta': 'agents=v1' }, options?.headers]),
+            headers: buildHeaders([{ 'OpenAI-Beta': 'agents=v1' }, options?.headers]),
             __security: { bearerAuth: true },
         })));
     }
@@ -24444,7 +24473,7 @@ class Artifacts extends APIResource {
         const { session_id } = params;
         return this._client.get(path `/agents/sessions/${session_id}/artifacts/${artifactID}/content`, artifacts_resolveResourceRequestOptions(options, (options) => ({
             ...options,
-            headers: headers_buildHeaders([
+            headers: buildHeaders([
                 { 'OpenAI-Beta': 'agents=v1', Accept: 'application/octet-stream' },
                 options?.headers,
             ]),
@@ -24458,7 +24487,7 @@ class Artifacts extends APIResource {
     }
 }
 //# sourceMappingURL=artifacts.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/openai/resources/beta/agents/sessions/events.mjs
+;// ../../node_modules/openai/resources/beta/agents/sessions/events.mjs
 // File generated from our OpenAPI spec by Castiron. See CONTRIBUTING.md for details.
 
 
@@ -24501,7 +24530,7 @@ class Events extends APIResource {
         return this._client.post(path `/agents/sessions/${sessionID}/events`, events_resolveResourceRequestOptions(options, (options) => ({
             body,
             ...options,
-            headers: headers_buildHeaders([
+            headers: buildHeaders([
                 {
                     'OpenAI-Beta': 'agents=v1',
                     Accept: '*/*',
@@ -24521,7 +24550,7 @@ class Events extends APIResource {
         return this._client.get(path `/agents/sessions/${sessionID}/events`, events_resolveResourceRequestOptions(options, (options) => ({
             query,
             ...options,
-            headers: headers_buildHeaders([
+            headers: buildHeaders([
                 { 'OpenAI-Beta': 'agents=v1', Accept: 'text/event-stream' },
                 options?.headers,
             ]),
@@ -24532,7 +24561,7 @@ class Events extends APIResource {
     }
 }
 //# sourceMappingURL=events.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/openai/resources/beta/agents/sessions/items.mjs
+;// ../../node_modules/openai/resources/beta/agents/sessions/items.mjs
 // File generated from our OpenAPI spec by Castiron. See CONTRIBUTING.md for details.
 
 
@@ -24605,13 +24634,13 @@ class Items extends APIResource {
         return this._client.getAPIList(path `/agents/sessions/${sessionID}/items`, (CursorPage), items_resolveResourceRequestOptions(options, (options) => ({
             query,
             ...options,
-            headers: headers_buildHeaders([{ 'OpenAI-Beta': 'agents=v1' }, options?.headers]),
+            headers: buildHeaders([{ 'OpenAI-Beta': 'agents=v1' }, options?.headers]),
             __security: { bearerAuth: true },
         })));
     }
 }
 //# sourceMappingURL=items.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/openai/resources/beta/agents/sessions/traces.mjs
+;// ../../node_modules/openai/resources/beta/agents/sessions/traces.mjs
 // File generated from our OpenAPI spec by Castiron. See CONTRIBUTING.md for details.
 
 
@@ -24684,13 +24713,13 @@ class Traces extends APIResource {
         return this._client.getAPIList(path `/agents/sessions/${sessionID}/traces`, (CursorPage), traces_resolveResourceRequestOptions(options, (options) => ({
             query,
             ...options,
-            headers: headers_buildHeaders([{ 'OpenAI-Beta': 'agents=v1' }, options?.headers]),
+            headers: buildHeaders([{ 'OpenAI-Beta': 'agents=v1' }, options?.headers]),
             __security: { bearerAuth: true },
         })));
     }
 }
 //# sourceMappingURL=traces.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/openai/resources/beta/agents/sessions/subagents/items.mjs
+;// ../../node_modules/openai/resources/beta/agents/sessions/subagents/items.mjs
 // File generated from our OpenAPI spec by Castiron. See CONTRIBUTING.md for details.
 
 
@@ -24720,13 +24749,13 @@ class items_Items extends APIResource {
         return this._client.getAPIList(path `/agents/sessions/${session_id}/subagents/${subagentID}/items`, (CursorPage), subagents_items_resolveResourceRequestOptions(options, (options) => ({
             query,
             ...options,
-            headers: headers_buildHeaders([{ 'OpenAI-Beta': 'agents=v1' }, options?.headers]),
+            headers: buildHeaders([{ 'OpenAI-Beta': 'agents=v1' }, options?.headers]),
             __security: { bearerAuth: true },
         })));
     }
 }
 //# sourceMappingURL=items.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/openai/resources/beta/agents/sessions/subagents/turns/items.mjs
+;// ../../node_modules/openai/resources/beta/agents/sessions/subagents/turns/items.mjs
 // File generated from our OpenAPI spec by Castiron. See CONTRIBUTING.md for details.
 
 
@@ -24756,13 +24785,13 @@ class turns_items_Items extends APIResource {
         return this._client.getAPIList(path `/agents/sessions/${session_id}/subagents/${subagent_id}/turns/${turnID}/items`, (CursorPage), turns_items_resolveResourceRequestOptions(options, (options) => ({
             query,
             ...options,
-            headers: headers_buildHeaders([{ 'OpenAI-Beta': 'agents=v1' }, options?.headers]),
+            headers: buildHeaders([{ 'OpenAI-Beta': 'agents=v1' }, options?.headers]),
             __security: { bearerAuth: true },
         })));
     }
 }
 //# sourceMappingURL=items.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/openai/resources/beta/agents/sessions/subagents/turns/turns.mjs
+;// ../../node_modules/openai/resources/beta/agents/sessions/subagents/turns/turns.mjs
 // File generated from our OpenAPI spec by Castiron. See CONTRIBUTING.md for details.
 
 
@@ -24798,7 +24827,7 @@ class Turns extends APIResource {
         const { session_id, subagent_id } = params;
         return this._client.get(path `/agents/sessions/${session_id}/subagents/${subagent_id}/turns/${turnID}`, turns_resolveResourceRequestOptions(options, (options) => ({
             ...options,
-            headers: headers_buildHeaders([{ 'OpenAI-Beta': 'agents=v1' }, options?.headers]),
+            headers: buildHeaders([{ 'OpenAI-Beta': 'agents=v1' }, options?.headers]),
             __security: { bearerAuth: true },
         })));
     }
@@ -24822,14 +24851,14 @@ class Turns extends APIResource {
         return this._client.getAPIList(path `/agents/sessions/${session_id}/subagents/${subagentID}/turns`, (CursorPage), turns_resolveResourceRequestOptions(options, (options) => ({
             query,
             ...options,
-            headers: headers_buildHeaders([{ 'OpenAI-Beta': 'agents=v1' }, options?.headers]),
+            headers: buildHeaders([{ 'OpenAI-Beta': 'agents=v1' }, options?.headers]),
             __security: { bearerAuth: true },
         })));
     }
 }
 Turns.Items = turns_items_Items;
 //# sourceMappingURL=turns.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/openai/resources/beta/agents/sessions/subagents/subagents.mjs
+;// ../../node_modules/openai/resources/beta/agents/sessions/subagents/subagents.mjs
 // File generated from our OpenAPI spec by Castiron. See CONTRIBUTING.md for details.
 
 
@@ -24918,7 +24947,7 @@ class Subagents extends APIResource {
         const { session_id } = params;
         return this._client.get(path `/agents/sessions/${session_id}/subagents/${subagentID}`, subagents_resolveResourceRequestOptions(options, (options) => ({
             ...options,
-            headers: headers_buildHeaders([{ 'OpenAI-Beta': 'agents=v1' }, options?.headers]),
+            headers: buildHeaders([{ 'OpenAI-Beta': 'agents=v1' }, options?.headers]),
             __security: { bearerAuth: true },
         })));
     }
@@ -24932,7 +24961,7 @@ class Subagents extends APIResource {
         return this._client.getAPIList(path `/agents/sessions/${sessionID}/subagents`, (CursorPage), subagents_resolveResourceRequestOptions(options, (options) => ({
             query,
             ...options,
-            headers: headers_buildHeaders([{ 'OpenAI-Beta': 'agents=v1' }, options?.headers]),
+            headers: buildHeaders([{ 'OpenAI-Beta': 'agents=v1' }, options?.headers]),
             __security: { bearerAuth: true },
         })));
     }
@@ -24940,7 +24969,7 @@ class Subagents extends APIResource {
 Subagents.Items = items_Items;
 Subagents.Turns = Turns;
 //# sourceMappingURL=subagents.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/openai/resources/beta/agents/sessions/turns/items.mjs
+;// ../../node_modules/openai/resources/beta/agents/sessions/turns/items.mjs
 // File generated from our OpenAPI spec by Castiron. See CONTRIBUTING.md for details.
 
 
@@ -24971,13 +25000,13 @@ class sessions_turns_items_Items extends APIResource {
         return this._client.getAPIList(path `/agents/sessions/${session_id}/turns/${turnID}/items`, (ConversationCursorPage), sessions_turns_items_resolveResourceRequestOptions(options, (options) => ({
             query,
             ...options,
-            headers: headers_buildHeaders([{ 'OpenAI-Beta': 'agents=v1' }, options?.headers]),
+            headers: buildHeaders([{ 'OpenAI-Beta': 'agents=v1' }, options?.headers]),
             __security: { bearerAuth: true },
         })));
     }
 }
 //# sourceMappingURL=items.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/openai/resources/beta/agents/sessions/turns/turns.mjs
+;// ../../node_modules/openai/resources/beta/agents/sessions/turns/turns.mjs
 // File generated from our OpenAPI spec by Castiron. See CONTRIBUTING.md for details.
 
 
@@ -25064,7 +25093,7 @@ class turns_Turns extends APIResource {
         const { session_id } = params;
         return this._client.get(path `/agents/sessions/${session_id}/turns/${turnID}`, turns_turns_resolveResourceRequestOptions(options, (options) => ({
             ...options,
-            headers: headers_buildHeaders([{ 'OpenAI-Beta': 'agents=v1' }, options?.headers]),
+            headers: buildHeaders([{ 'OpenAI-Beta': 'agents=v1' }, options?.headers]),
             __security: { bearerAuth: true },
         })));
     }
@@ -25078,14 +25107,14 @@ class turns_Turns extends APIResource {
         return this._client.getAPIList(path `/agents/sessions/${sessionID}/turns`, (CursorPage), turns_turns_resolveResourceRequestOptions(options, (options) => ({
             query,
             ...options,
-            headers: headers_buildHeaders([{ 'OpenAI-Beta': 'agents=v1' }, options?.headers]),
+            headers: buildHeaders([{ 'OpenAI-Beta': 'agents=v1' }, options?.headers]),
             __security: { bearerAuth: true },
         })));
     }
 }
 turns_Turns.Items = sessions_turns_items_Items;
 //# sourceMappingURL=turns.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/openai/lib/agents/turn-state.mjs
+;// ../../node_modules/openai/lib/agents/turn-state.mjs
 var _TurnState_turnID, _TurnState_turnEnded, _TurnState_eventIDs, _TurnState_calls;
 
 /** Tracks one helper invocation's coordinator turn and duplicate deliveries.
@@ -25150,14 +25179,14 @@ class TurnState {
 }
 _TurnState_turnID = new WeakMap(), _TurnState_turnEnded = new WeakMap(), _TurnState_eventIDs = new WeakMap(), _TurnState_calls = new WeakMap();
 //# sourceMappingURL=turn-state.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/openai/lib/beta/agents/tool-output.mjs
+;// ../../node_modules/openai/lib/beta/agents/tool-output.mjs
 
 /**
  * Recognizes supported content blocks without confusing JSON business data with content.
  * @internal
  */
 function isInputContent(value) {
-    if (!values_isObj(value)) {
+    if (!isObj(value)) {
         return false;
     }
     const content = value;
@@ -25171,14 +25200,14 @@ function isInputContent(value) {
     else {
         return false;
     }
-    return values_hasOwn(content, 'type') && values_hasOwn(content, field) && typeof content[field] === 'string';
+    return hasOwn(content, 'type') && hasOwn(content, field) && typeof content[field] === 'string';
 }
 //# sourceMappingURL=tool-output.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/openai/lib/beta/agents/tool-stages.mjs
+;// ../../node_modules/openai/lib/beta/agents/tool-stages.mjs
 /** @internal */
 const toolStages = Symbol.for('openai.beta.agents.toolStages');
 //# sourceMappingURL=tool-stages.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/openai/lib/beta/agents/tool-dispatcher.mjs
+;// ../../node_modules/openai/lib/beta/agents/tool-dispatcher.mjs
 var _AgentToolDispatcher_instances, _AgentToolDispatcher_handlers, _AgentToolDispatcher_options, _AgentToolDispatcher_sessions, _AgentToolDispatcher_controller, _AgentToolDispatcher_onToolError, _AgentToolDispatcher_result, _AgentToolDispatcher_checkAbort, _AgentToolDispatcher_abortError, _AgentToolDispatcher_wait, _AgentToolDispatcher_submit;
 
 
@@ -25194,15 +25223,15 @@ function normalizedOutput(value) {
     if (typeof value === 'string' || (Array.isArray(value) && value.every(isInputContent))) {
         return value;
     }
-    throw new error_OpenAIError('Tool output must be text, content, a JSON object, or null');
+    throw new OpenAIError('Tool output must be text, content, a JSON object, or null');
 }
 // oxlint-disable-next-line anti-slop/no-object-parameters -- The public AgentToolOutput contract accepts arbitrary JSON-serializable object results.
 function toolResult(call, value) {
-    const output = values_isObj(value) ? JSON.stringify(value) : value;
+    const output = isObj(value) ? JSON.stringify(value) : value;
     // Detect unserializable callback results inside the redacted failure boundary.
     const serialized = JSON.stringify(output);
     if (serialized === undefined) {
-        throw new error_OpenAIError('Tool output must be JSON serializable');
+        throw new OpenAIError('Tool output must be JSON serializable');
     }
     return {
         type: 'agent.session.input.tool_result',
@@ -25225,7 +25254,7 @@ class AgentToolDispatcher {
         __classPrivateFieldSet(this, _AgentToolDispatcher_controller, controller, "f");
         __classPrivateFieldSet(this, _AgentToolDispatcher_onToolError, onToolError, "f");
         __classPrivateFieldSet(this, _AgentToolDispatcher_handlers, new Map(Object.entries(handlers)), "f");
-        const headers = headers_buildHeaders([options?.headers]);
+        const headers = buildHeaders([options?.headers]);
         headers.values.delete('idempotency-key');
         headers.nulls.delete('idempotency-key');
         const { idempotencyKey: _key, ...rest } = options ?? {};
@@ -25241,7 +25270,7 @@ class AgentToolDispatcher {
             return;
         }
         if (!sessionID) {
-            throw new error_OpenAIError('Tool call received before the session creation event');
+            throw new OpenAIError('Tool call received before the session creation event');
         }
         const snapshot = structuredClone(call);
         return async () => {
@@ -25256,8 +25285,8 @@ _AgentToolDispatcher_handlers = new WeakMap(), _AgentToolDispatcher_options = ne
     let stage = 'arguments';
     try {
         const args = typeof call.arguments === 'string' ? JSON.parse(call.arguments) : call.arguments;
-        if (!values_isObj(args)) {
-            throw new error_OpenAIError('Function arguments must be a JSON object');
+        if (!isObj(args)) {
+            throw new OpenAIError('Function arguments must be a JSON object');
         }
         stage = 'execution';
         // SAFETY: Arguments were parsed as JSON and checked to be a non-null non-array object before invoking the handler.
@@ -25328,7 +25357,7 @@ _AgentToolDispatcher_handlers = new WeakMap(), _AgentToolDispatcher_options = ne
             __classPrivateFieldGet(this, _AgentToolDispatcher_controller, "f").signal.removeEventListener('abort', onAbort);
         }
     }
-}, _AgentToolDispatcher_submit = async function _AgentToolDispatcher_submit(sessionID, result, key = uuid_uuid4(), attempt = 0) {
+}, _AgentToolDispatcher_submit = async function _AgentToolDispatcher_submit(sessionID, result, key = uuid4(), attempt = 0) {
     __classPrivateFieldGet(this, _AgentToolDispatcher_instances, "m", _AgentToolDispatcher_checkAbort).call(this);
     try {
         await __classPrivateFieldGet(this, _AgentToolDispatcher_sessions, "f").events.create(sessionID, { events: [result], 'Idempotency-Key': key }, __classPrivateFieldGet(this, _AgentToolDispatcher_options, "f"));
@@ -25360,13 +25389,13 @@ _AgentToolDispatcher_handlers = new WeakMap(), _AgentToolDispatcher_options = ne
     }
 };
 //# sourceMappingURL=tool-dispatcher.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/openai/lib/agents/output-text.mjs
+;// ../../node_modules/openai/lib/agents/output-text.mjs
 /** Joins output_text blocks in content order, without filtering phase, fetching, or mutating the message. */
 function outputText(message) {
     return message.content.map((block) => (block.type === 'output_text' ? block.text : '')).join('');
 }
 //# sourceMappingURL=output-text.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/openai/lib/beta/agents/agent-turn-result.mjs
+;// ../../node_modules/openai/lib/beta/agents/agent-turn-result.mjs
 
 /** Beta: the completed final assistant messages from one hosted root turn. */
 class AgentTurnResult {
@@ -25385,7 +25414,7 @@ class AgentTurnResult {
     }
 }
 //# sourceMappingURL=agent-turn-result.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/openai/lib/beta/agents/parsed-agent-turn-result.mjs
+;// ../../node_modules/openai/lib/beta/agents/parsed-agent-turn-result.mjs
 
 /** Beta: a completed hosted turn whose output passed the local parser. */
 class ParsedAgentTurnResult extends AgentTurnResult {
@@ -25396,12 +25425,12 @@ class ParsedAgentTurnResult extends AgentTurnResult {
     }
 }
 //# sourceMappingURL=parsed-agent-turn-result.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/openai/lib/beta/agents/output-parse-error.mjs
+;// ../../node_modules/openai/lib/beta/agents/output-parse-error.mjs
 var _AgentOutputParseError_rawResult;
 
 
 /** Beta: hosted execution completed, but local output parsing failed. */
-class AgentOutputParseError extends error_OpenAIError {
+class AgentOutputParseError extends OpenAIError {
     constructor(result) {
         super('The completed agent output could not be parsed');
         this.name = 'AgentOutputParseError';
@@ -25415,7 +25444,7 @@ class AgentOutputParseError extends error_OpenAIError {
 }
 _AgentOutputParseError_rawResult = new WeakMap();
 //# sourceMappingURL=output-parse-error.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/openai/lib/beta/agents/parse-result.mjs
+;// ../../node_modules/openai/lib/beta/agents/parse-result.mjs
 
 
 
@@ -25464,7 +25493,7 @@ function agentFormatParser(format) {
     // SAFETY: Inspect the schema data descriptor without evaluating a caller getter; validate its discriminator below.
     const schema = ownJSONValue(format, 'schema');
     if (ownJSONValue(format, 'type') !== 'json_schema' || !schema) {
-        throw new error_OpenAIError('Typed agent formats require own enumerable type and schema data properties');
+        throw new OpenAIError('Typed agent formats require own enumerable type and schema data properties');
     }
     // SAFETY: The own descriptor was checked for a callable parser; retain its receiver and never reread the property.
     const parse = descriptor.value;
@@ -25500,13 +25529,13 @@ function captureAgentOutput(input, options) {
     const schema = structuredClone(format.schema);
     for (const envelope of [body, agent, text]) {
         if (envelope && 'toJSON' in envelope) {
-            throw new error_OpenAIError('Typed agent requests cannot customize body, agent, or text serialization');
+            throw new OpenAIError('Typed agent requests cannot customize body, agent, or text serialization');
         }
     }
     // Snapshot options once, matching the own enumerable fields native request spreading uses.
     const capturedOptions = { ...options };
     if (ownJSONValue(capturedOptions, 'body') !== undefined) {
-        throw new error_OpenAIError('Typed agent requests cannot override the body in request options');
+        throw new OpenAIError('Typed agent requests cannot override the body in request options');
     }
     delete capturedOptions.body;
     return {
@@ -25526,10 +25555,10 @@ async function parseAgentResultPromise(result, format) {
     return parseAgentResult(await result, format);
 }
 //# sourceMappingURL=parse-result.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/openai/lib/beta/agents/agent-turn-result-error.mjs
+;// ../../node_modules/openai/lib/beta/agents/agent-turn-result-error.mjs
 
 /** Beta: final collection failed; partial state is evidence, not a successful result. */
-class AgentTurnResultError extends error_OpenAIError {
+class AgentTurnResultError extends OpenAIError {
     constructor(reason, session_id, turn, messages, required_actions = [], cause) {
         super(`Could not collect the agent turn result: ${reason}`);
         this.name = 'AgentTurnResultError';
@@ -25545,7 +25574,7 @@ class AgentTurnResultError extends error_OpenAIError {
     }
 }
 //# sourceMappingURL=agent-turn-result-error.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/openai/lib/beta/agents/agent-turn-result-collector.mjs
+;// ../../node_modules/openai/lib/beta/agents/agent-turn-result-collector.mjs
 var _AgentTurnResultCollector_instances, _AgentTurnResultCollector_sessionID, _AgentTurnResultCollector_turn, _AgentTurnResultCollector_messages, _AgentTurnResultCollector_requiredActions, _AgentTurnResultCollector_checkedActionsFor, _AgentTurnResultCollector_sessionFailed, _AgentTurnResultCollector_terminal, _AgentTurnResultCollector_idle, _AgentTurnResultCollector_acceptTurn, _AgentTurnResultCollector_acceptOutput, _AgentTurnResultCollector_finalMessages;
 
 
@@ -25653,7 +25682,7 @@ _AgentTurnResultCollector_sessionID = new WeakMap(), _AgentTurnResultCollector_t
         .map(({ message }) => message));
 };
 //# sourceMappingURL=agent-turn-result-collector.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/openai/lib/beta/agents/result-collection.mjs
+;// ../../node_modules/openai/lib/beta/agents/result-collection.mjs
 var _ResultCollection_instances, _ResultCollection_iterator, _ResultCollection_ended, _ResultCollection_enabled, _ResultCollection_uncollectedEvents, _ResultCollection_error, _ResultCollection_result, _ResultCollection_source, _ResultCollection_signal, _ResultCollection_canHandle, _ResultCollection_observe, _ResultCollection_collect;
 
 
@@ -25681,13 +25710,13 @@ class ResultCollection {
     }
     enable() {
         if (!__classPrivateFieldGet(this, _ResultCollection_enabled, "f") && __classPrivateFieldGet(this, _ResultCollection_uncollectedEvents, "f")) {
-            throw new error_OpenAIError('Call withResultCollection() before consuming events, or call finalResult() on a fresh stream.');
+            throw new OpenAIError('Call withResultCollection() before consuming events, or call finalResult() on a fresh stream.');
         }
         __classPrivateFieldSet(this, _ResultCollection_enabled, true, "f");
     }
     iterate() {
         if (__classPrivateFieldGet(this, _ResultCollection_iterator, "f")) {
-            throw new error_OpenAIError('An agent result stream can only be consumed once');
+            throw new OpenAIError('An agent result stream can only be consumed once');
         }
         return (__classPrivateFieldSet(this, _ResultCollection_iterator, __classPrivateFieldGet(this, _ResultCollection_instances, "m", _ResultCollection_observe).call(this), "f"));
     }
@@ -25760,7 +25789,7 @@ _ResultCollection_iterator = new WeakMap(), _ResultCollection_ended = new WeakMa
     }
 };
 //# sourceMappingURL=result-collection.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/openai/lib/agents/agent-session-stream.mjs
+;// ../../node_modules/openai/lib/agents/agent-session-stream.mjs
 var _AgentSessionStream_instances, _AgentSessionStream_consumed, _AgentSessionStream_format, _AgentSessionStream_parsedResult, _AgentSessionStream_collection, _AgentSessionStream_stream, _AgentSessionStream_response, _AgentSessionStream_reading, _AgentSessionStream_sessions, _AgentSessionStream_sessionID, _AgentSessionStream_input, _AgentSessionStream_dispatcher, _AgentSessionStream_inputKey, _AgentSessionStream_options, _AgentSessionStream_iterate, _AgentSessionStream_checkAbort, _AgentSessionStream_abortError;
 
 
@@ -25814,22 +25843,22 @@ class AgentSessionStream {
             ? [{ role: 'user', content: [{ type: 'input_text', text: params.input }] }]
             : params.input;
         if (params.input.length === 0) {
-            throw new error_OpenAIError('input must not be empty');
+            throw new OpenAIError('input must not be empty');
         }
         __classPrivateFieldSet(this, _AgentSessionStream_format, agentFormatParser(params.outputFormat), "f");
         if (params.outputFormat && !__classPrivateFieldGet(this, _AgentSessionStream_format, "f")) {
-            throw new error_OpenAIError('outputFormat must have its own parser function');
+            throw new OpenAIError('outputFormat must have its own parser function');
         }
         __classPrivateFieldSet(this, _AgentSessionStream_sessions, sessions, "f");
         __classPrivateFieldSet(this, _AgentSessionStream_sessionID, sessionID, "f");
         __classPrivateFieldSet(this, _AgentSessionStream_input, { type: 'agent.session.input.message', input }, "f");
-        const headers = headers_buildHeaders([options?.headers]);
+        const headers = buildHeaders([options?.headers]);
         __classPrivateFieldSet(this, _AgentSessionStream_inputKey, headers.nulls.has('idempotency-key')
             ? undefined
             : (headers.values.get('idempotency-key') ??
                 params.idempotencyKey ??
                 options?.idempotencyKey ??
-                uuid_uuid4()), "f");
+                uuid4()), "f");
         headers.values.delete('idempotency-key');
         headers.nulls.delete('idempotency-key');
         const { idempotencyKey: _key, ...rest } = options ?? {};
@@ -25848,7 +25877,7 @@ class AgentSessionStream {
     /** Starts iteration once; use for await to ensure early exits close the connection. */
     [(_AgentSessionStream_consumed = new WeakMap(), _AgentSessionStream_format = new WeakMap(), _AgentSessionStream_parsedResult = new WeakMap(), _AgentSessionStream_collection = new WeakMap(), _AgentSessionStream_stream = new WeakMap(), _AgentSessionStream_response = new WeakMap(), _AgentSessionStream_reading = new WeakMap(), _AgentSessionStream_sessions = new WeakMap(), _AgentSessionStream_sessionID = new WeakMap(), _AgentSessionStream_input = new WeakMap(), _AgentSessionStream_dispatcher = new WeakMap(), _AgentSessionStream_inputKey = new WeakMap(), _AgentSessionStream_options = new WeakMap(), _AgentSessionStream_instances = new WeakSet(), Symbol.asyncIterator)]() {
         if (__classPrivateFieldGet(this, _AgentSessionStream_consumed, "f")) {
-            throw new error_OpenAIError('An AgentSessionStream can only be consumed once');
+            throw new OpenAIError('An AgentSessionStream can only be consumed once');
         }
         __classPrivateFieldSet(this, _AgentSessionStream_consumed, true, "f");
         return __classPrivateFieldGet(this, _AgentSessionStream_collection, "f").iterate();
@@ -25877,7 +25906,7 @@ _AgentSessionStream_iterate = async function* _AgentSessionStream_iterate() {
         __classPrivateFieldGet(this, _AgentSessionStream_instances, "m", _AgentSessionStream_checkAbort).call(this);
         const session = await __classPrivateFieldGet(this, _AgentSessionStream_sessions, "f").retrieve(__classPrivateFieldGet(this, _AgentSessionStream_sessionID, "f"), options);
         if (session.status !== 'idle') {
-            throw new error_OpenAIError('sessions.stream requires an idle session; use sessions.events.stream for active sessions');
+            throw new OpenAIError('sessions.stream requires an idle session; use sessions.events.stream for active sessions');
         }
         const subscription = await __classPrivateFieldGet(this, _AgentSessionStream_sessions, "f").events.stream(__classPrivateFieldGet(this, _AgentSessionStream_sessionID, "f"), {}, options).withResponse();
         __classPrivateFieldSet(this, _AgentSessionStream_stream, subscription.data, "f");
@@ -25889,7 +25918,7 @@ _AgentSessionStream_iterate = async function* _AgentSessionStream_iterate() {
             ...(__classPrivateFieldGet(this, _AgentSessionStream_inputKey, "f") === undefined ? {} : { 'Idempotency-Key': __classPrivateFieldGet(this, _AgentSessionStream_inputKey, "f") }),
         }, {
             ...options,
-            headers: headers_buildHeaders([options.headers, { 'Idempotency-Key': __classPrivateFieldGet(this, _AgentSessionStream_inputKey, "f") ?? null }]),
+            headers: buildHeaders([options.headers, { 'Idempotency-Key': __classPrivateFieldGet(this, _AgentSessionStream_inputKey, "f") ?? null }]),
         });
         __classPrivateFieldGet(this, _AgentSessionStream_instances, "m", _AgentSessionStream_checkAbort).call(this);
         __classPrivateFieldSet(this, _AgentSessionStream_reading, true, "f");
@@ -25911,7 +25940,7 @@ _AgentSessionStream_iterate = async function* _AgentSessionStream_iterate() {
             await dispatch?.();
         }
         __classPrivateFieldGet(this, _AgentSessionStream_instances, "m", _AgentSessionStream_checkAbort).call(this);
-        throw new error_OpenAIError('Session event stream ended before the turn reached idle or failed');
+        throw new OpenAIError('Session event stream ended before the turn reached idle or failed');
     }
     finally {
         externalSignal?.removeEventListener('abort', abort);
@@ -25932,7 +25961,7 @@ _AgentSessionStream_iterate = async function* _AgentSessionStream_iterate() {
     return error;
 };
 //# sourceMappingURL=agent-session-stream.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/openai/lib/beta/agents/agent-session-create-stream.mjs
+;// ../../node_modules/openai/lib/beta/agents/agent-session-create-stream.mjs
 
 
 
@@ -25998,7 +26027,7 @@ function captureCreationTools(body, options) {
     delete descriptors.toolHandlers;
     const capturedOptions = { ...options };
     if ('toJSON' in body || capturedOptions.body !== undefined) {
-        throw new error_OpenAIError('Creation tool handlers cannot customize request body serialization');
+        throw new OpenAIError('Creation tool handlers cannot customize request body serialization');
     }
     if (handlers === undefined) {
         // SAFETY: Preserve request fields while removing the accessor so serialization cannot evaluate it again.
@@ -26009,9 +26038,9 @@ function captureCreationTools(body, options) {
     }
     const { stream } = body;
     if (stream !== true) {
-        throw new error_OpenAIError('toolHandlers requires stream: true');
+        throw new OpenAIError('toolHandlers requires stream: true');
     }
-    capturedOptions.headers = headers_buildHeaders([capturedOptions.headers]);
+    capturedOptions.headers = buildHeaders([capturedOptions.headers]);
     descriptors.stream = { value: stream, enumerable: true, configurable: true, writable: true };
     // SAFETY: Preserve request fields, omitting callbacks and fixing the validated streaming mode.
     const request = Object.create(Object.getPrototypeOf(body), descriptors);
@@ -26022,7 +26051,7 @@ function captureCreationTools(body, options) {
     };
 }
 //# sourceMappingURL=agent-session-create-stream.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/openai/resources/beta/agents/sessions/sessions.mjs
+;// ../../node_modules/openai/resources/beta/agents/sessions/sessions.mjs
 // File generated from our OpenAPI spec by Castiron. See CONTRIBUTING.md for details.
 
 
@@ -26118,7 +26147,7 @@ class Sessions extends APIResource {
         const request = (body, options) => this._client.post('/agents/sessions', sessions_resolveResourceRequestOptions(options, (options) => sessions_withBodyFinalization({
             body,
             ...options,
-            headers: headers_buildHeaders([{ 'OpenAI-Beta': 'agents=v1' }, options?.headers]),
+            headers: buildHeaders([{ 'OpenAI-Beta': 'agents=v1' }, options?.headers]),
             stream: body.stream ?? false,
             __streamMode: 'events',
             __security: { bearerAuth: true },
@@ -26144,7 +26173,7 @@ class Sessions extends APIResource {
     retrieve(sessionID, options) {
         return this._client.get(path `/agents/sessions/${sessionID}`, sessions_resolveResourceRequestOptions(options, (options) => ({
             ...options,
-            headers: headers_buildHeaders([{ 'OpenAI-Beta': 'agents=v1' }, options?.headers]),
+            headers: buildHeaders([{ 'OpenAI-Beta': 'agents=v1' }, options?.headers]),
             __security: { bearerAuth: true },
         })));
     }
@@ -26164,7 +26193,7 @@ class Sessions extends APIResource {
         return this._client.post(path `/agents/sessions/${sessionID}`, sessions_resolveResourceRequestOptions(options, (options) => ({
             body,
             ...options,
-            headers: headers_buildHeaders([{ 'OpenAI-Beta': 'agents=v1' }, options?.headers]),
+            headers: buildHeaders([{ 'OpenAI-Beta': 'agents=v1' }, options?.headers]),
             __security: { bearerAuth: true },
         })));
     }
@@ -26178,7 +26207,7 @@ class Sessions extends APIResource {
         return this._client.getAPIList('/agents/sessions', (CursorPage), sessions_resolveResourceRequestOptions(options, (options) => ({
             query,
             ...options,
-            headers: headers_buildHeaders([{ 'OpenAI-Beta': 'agents=v1' }, options?.headers]),
+            headers: buildHeaders([{ 'OpenAI-Beta': 'agents=v1' }, options?.headers]),
             __security: { bearerAuth: true },
         })));
     }
@@ -26198,7 +26227,7 @@ class Sessions extends APIResource {
     delete(sessionID, options) {
         return this._client.delete(path `/agents/sessions/${sessionID}`, sessions_resolveResourceRequestOptions(options, (options) => ({
             ...options,
-            headers: headers_buildHeaders([{ 'OpenAI-Beta': 'agents=v1' }, options?.headers]),
+            headers: buildHeaders([{ 'OpenAI-Beta': 'agents=v1' }, options?.headers]),
             __security: { bearerAuth: true },
         })));
     }
@@ -26214,7 +26243,7 @@ Sessions.Events = Events;
 Sessions.Traces = Traces;
 Sessions.Turns = turns_Turns;
 //# sourceMappingURL=sessions.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/openai/resources/beta/agents/vaults/credentials.mjs
+;// ../../node_modules/openai/resources/beta/agents/vaults/credentials.mjs
 // File generated from our OpenAPI spec by Castiron. See CONTRIBUTING.md for details.
 
 
@@ -26302,7 +26331,7 @@ class Credentials extends APIResource {
         return this._client.post(path `/vaults/${vaultID}/credentials`, credentials_resolveResourceRequestOptions(options, (options) => ({
             body,
             ...options,
-            headers: headers_buildHeaders([{ 'OpenAI-Beta': 'agents=v1' }, options?.headers]),
+            headers: buildHeaders([{ 'OpenAI-Beta': 'agents=v1' }, options?.headers]),
             __security: { bearerAuth: true },
         })));
     }
@@ -26323,7 +26352,7 @@ class Credentials extends APIResource {
         const { vault_id } = params;
         return this._client.get(path `/vaults/${vault_id}/credentials/${credentialID}`, credentials_resolveResourceRequestOptions(options, (options) => ({
             ...options,
-            headers: headers_buildHeaders([{ 'OpenAI-Beta': 'agents=v1' }, options?.headers]),
+            headers: buildHeaders([{ 'OpenAI-Beta': 'agents=v1' }, options?.headers]),
             __security: { bearerAuth: true },
         })));
     }
@@ -26348,7 +26377,7 @@ class Credentials extends APIResource {
         return this._client.post(path `/vaults/${vault_id}/credentials/${credentialID}`, credentials_resolveResourceRequestOptions(options, (options) => ({
             body,
             ...options,
-            headers: headers_buildHeaders([{ 'OpenAI-Beta': 'agents=v1' }, options?.headers]),
+            headers: buildHeaders([{ 'OpenAI-Beta': 'agents=v1' }, options?.headers]),
             __security: { bearerAuth: true },
         })));
     }
@@ -26362,7 +26391,7 @@ class Credentials extends APIResource {
         return this._client.getAPIList(path `/vaults/${vaultID}/credentials`, (CursorPage), credentials_resolveResourceRequestOptions(options, (options) => ({
             query,
             ...options,
-            headers: headers_buildHeaders([{ 'OpenAI-Beta': 'agents=v1' }, options?.headers]),
+            headers: buildHeaders([{ 'OpenAI-Beta': 'agents=v1' }, options?.headers]),
             __security: { bearerAuth: true },
         })));
     }
@@ -26383,13 +26412,13 @@ class Credentials extends APIResource {
         const { vault_id } = params;
         return this._client.delete(path `/vaults/${vault_id}/credentials/${credentialID}`, credentials_resolveResourceRequestOptions(options, (options) => ({
             ...options,
-            headers: headers_buildHeaders([{ 'OpenAI-Beta': 'agents=v1' }, options?.headers]),
+            headers: buildHeaders([{ 'OpenAI-Beta': 'agents=v1' }, options?.headers]),
             __security: { bearerAuth: true },
         })));
     }
 }
 //# sourceMappingURL=credentials.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/openai/resources/beta/agents/vaults/vaults.mjs
+;// ../../node_modules/openai/resources/beta/agents/vaults/vaults.mjs
 // File generated from our OpenAPI spec by Castiron. See CONTRIBUTING.md for details.
 
 
@@ -26471,7 +26500,7 @@ class Vaults extends APIResource {
         return this._client.post('/vaults', vaults_resolveResourceRequestOptions(options, (options) => ({
             body,
             ...options,
-            headers: headers_buildHeaders([{ 'OpenAI-Beta': 'agents=v1' }, options?.headers]),
+            headers: buildHeaders([{ 'OpenAI-Beta': 'agents=v1' }, options?.headers]),
             __security: { bearerAuth: true },
         })));
     }
@@ -26489,7 +26518,7 @@ class Vaults extends APIResource {
     retrieve(vaultID, options) {
         return this._client.get(path `/vaults/${vaultID}`, vaults_resolveResourceRequestOptions(options, (options) => ({
             ...options,
-            headers: headers_buildHeaders([{ 'OpenAI-Beta': 'agents=v1' }, options?.headers]),
+            headers: buildHeaders([{ 'OpenAI-Beta': 'agents=v1' }, options?.headers]),
             __security: { bearerAuth: true },
         })));
     }
@@ -26510,7 +26539,7 @@ class Vaults extends APIResource {
         return this._client.post(path `/vaults/${vaultID}`, vaults_resolveResourceRequestOptions(options, (options) => ({
             body,
             ...options,
-            headers: headers_buildHeaders([{ 'OpenAI-Beta': 'agents=v1' }, options?.headers]),
+            headers: buildHeaders([{ 'OpenAI-Beta': 'agents=v1' }, options?.headers]),
             __security: { bearerAuth: true },
         })));
     }
@@ -26524,7 +26553,7 @@ class Vaults extends APIResource {
         return this._client.getAPIList('/vaults', (CursorPage), vaults_resolveResourceRequestOptions(options, (options) => ({
             query,
             ...options,
-            headers: headers_buildHeaders([{ 'OpenAI-Beta': 'agents=v1' }, options?.headers]),
+            headers: buildHeaders([{ 'OpenAI-Beta': 'agents=v1' }, options?.headers]),
             __security: { bearerAuth: true },
         })));
     }
@@ -26542,14 +26571,14 @@ class Vaults extends APIResource {
     delete(vaultID, options) {
         return this._client.delete(path `/vaults/${vaultID}`, vaults_resolveResourceRequestOptions(options, (options) => ({
             ...options,
-            headers: headers_buildHeaders([{ 'OpenAI-Beta': 'agents=v1' }, options?.headers]),
+            headers: buildHeaders([{ 'OpenAI-Beta': 'agents=v1' }, options?.headers]),
             __security: { bearerAuth: true },
         })));
     }
 }
 Vaults.Credentials = Credentials;
 //# sourceMappingURL=vaults.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/openai/resources/beta/agents/agents.mjs
+;// ../../node_modules/openai/resources/beta/agents/agents.mjs
 // File generated from our OpenAPI spec by Castiron. See CONTRIBUTING.md for details.
 
 
@@ -26642,7 +26671,7 @@ class Agents extends APIResource {
         return this._client.post('/agents', agents_resolveResourceRequestOptions(options, (options) => ({
             body,
             ...options,
-            headers: headers_buildHeaders([{ 'OpenAI-Beta': 'agents=v1' }, options?.headers]),
+            headers: buildHeaders([{ 'OpenAI-Beta': 'agents=v1' }, options?.headers]),
             __security: { bearerAuth: true },
         })));
     }
@@ -26658,7 +26687,7 @@ class Agents extends APIResource {
     retrieve(agentID, options) {
         return this._client.get(path `/agents/${agentID}`, agents_resolveResourceRequestOptions(options, (options) => ({
             ...options,
-            headers: headers_buildHeaders([{ 'OpenAI-Beta': 'agents=v1' }, options?.headers]),
+            headers: buildHeaders([{ 'OpenAI-Beta': 'agents=v1' }, options?.headers]),
             __security: { bearerAuth: true },
         })));
     }
@@ -26675,7 +26704,7 @@ class Agents extends APIResource {
         return this._client.post(path `/agents/${agentID}`, agents_resolveResourceRequestOptions(options, (options) => ({
             body,
             ...options,
-            headers: headers_buildHeaders([{ 'OpenAI-Beta': 'agents=v1' }, options?.headers]),
+            headers: buildHeaders([{ 'OpenAI-Beta': 'agents=v1' }, options?.headers]),
             __security: { bearerAuth: true },
         })));
     }
@@ -26689,7 +26718,7 @@ class Agents extends APIResource {
         return this._client.getAPIList('/agents', (CursorPage), agents_resolveResourceRequestOptions(options, (options) => ({
             query,
             ...options,
-            headers: headers_buildHeaders([{ 'OpenAI-Beta': 'agents=v1' }, options?.headers]),
+            headers: buildHeaders([{ 'OpenAI-Beta': 'agents=v1' }, options?.headers]),
             __security: { bearerAuth: true },
         })));
     }
@@ -26707,7 +26736,7 @@ class Agents extends APIResource {
     delete(agentID, options) {
         return this._client.delete(path `/agents/${agentID}`, agents_resolveResourceRequestOptions(options, (options) => ({
             ...options,
-            headers: headers_buildHeaders([{ 'OpenAI-Beta': 'agents=v1' }, options?.headers]),
+            headers: buildHeaders([{ 'OpenAI-Beta': 'agents=v1' }, options?.headers]),
             __security: { bearerAuth: true },
         })));
     }
@@ -26717,7 +26746,7 @@ Agents.Environments = Environments;
 Agents.Vaults = Vaults;
 Agents.Sessions = Sessions;
 //# sourceMappingURL=agents.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/openai/resources/beta/chatkit/sessions.mjs
+;// ../../node_modules/openai/resources/beta/chatkit/sessions.mjs
 // File generated from our OpenAPI spec by Castiron. See CONTRIBUTING.md for details.
 
 
@@ -26742,7 +26771,7 @@ class sessions_Sessions extends APIResource {
         return this._client.post('/chatkit/sessions', chatkit_sessions_resolveResourceRequestOptions(options, (options) => ({
             body,
             ...options,
-            headers: headers_buildHeaders([{ 'OpenAI-Beta': 'chatkit_beta=v1' }, options?.headers]),
+            headers: buildHeaders([{ 'OpenAI-Beta': 'chatkit_beta=v1' }, options?.headers]),
             __security: { bearerAuth: true },
         })));
     }
@@ -26760,13 +26789,13 @@ class sessions_Sessions extends APIResource {
     cancel(sessionID, options) {
         return this._client.post(path `/chatkit/sessions/${sessionID}/cancel`, chatkit_sessions_resolveResourceRequestOptions(options, (options) => ({
             ...options,
-            headers: headers_buildHeaders([{ 'OpenAI-Beta': 'chatkit_beta=v1' }, options?.headers]),
+            headers: buildHeaders([{ 'OpenAI-Beta': 'chatkit_beta=v1' }, options?.headers]),
             __security: { bearerAuth: true },
         })));
     }
 }
 //# sourceMappingURL=sessions.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/openai/resources/beta/chatkit/threads.mjs
+;// ../../node_modules/openai/resources/beta/chatkit/threads.mjs
 // File generated from our OpenAPI spec by Castiron. See CONTRIBUTING.md for details.
 
 
@@ -26841,7 +26870,7 @@ class Threads extends APIResource {
     retrieve(threadID, options) {
         return this._client.get(path `/chatkit/threads/${threadID}`, threads_resolveResourceRequestOptions(options, (options) => ({
             ...options,
-            headers: headers_buildHeaders([{ 'OpenAI-Beta': 'chatkit_beta=v1' }, options?.headers]),
+            headers: buildHeaders([{ 'OpenAI-Beta': 'chatkit_beta=v1' }, options?.headers]),
             __security: { bearerAuth: true },
         })));
     }
@@ -26855,7 +26884,7 @@ class Threads extends APIResource {
         return this._client.getAPIList('/chatkit/threads', (ConversationCursorPage), threads_resolveResourceRequestOptions(options, (options) => ({
             query,
             ...options,
-            headers: headers_buildHeaders([{ 'OpenAI-Beta': 'chatkit_beta=v1' }, options?.headers]),
+            headers: buildHeaders([{ 'OpenAI-Beta': 'chatkit_beta=v1' }, options?.headers]),
             __security: { bearerAuth: true },
         })));
     }
@@ -26872,7 +26901,7 @@ class Threads extends APIResource {
     delete(threadID, options) {
         return this._client.delete(path `/chatkit/threads/${threadID}`, threads_resolveResourceRequestOptions(options, (options) => ({
             ...options,
-            headers: headers_buildHeaders([{ 'OpenAI-Beta': 'chatkit_beta=v1' }, options?.headers]),
+            headers: buildHeaders([{ 'OpenAI-Beta': 'chatkit_beta=v1' }, options?.headers]),
             __security: { bearerAuth: true },
         })));
     }
@@ -26886,13 +26915,13 @@ class Threads extends APIResource {
         return this._client.getAPIList(path `/chatkit/threads/${threadID}/items`, (ConversationCursorPage), threads_resolveResourceRequestOptions(options, (options) => ({
             query,
             ...options,
-            headers: headers_buildHeaders([{ 'OpenAI-Beta': 'chatkit_beta=v1' }, options?.headers]),
+            headers: buildHeaders([{ 'OpenAI-Beta': 'chatkit_beta=v1' }, options?.headers]),
             __security: { bearerAuth: true },
         })));
     }
 }
 //# sourceMappingURL=threads.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/openai/resources/beta/chatkit/chatkit.mjs
+;// ../../node_modules/openai/resources/beta/chatkit/chatkit.mjs
 // File generated from our OpenAPI spec by Castiron. See CONTRIBUTING.md for details.
 
 
@@ -26909,7 +26938,7 @@ class ChatKit extends APIResource {
 ChatKit.Sessions = sessions_Sessions;
 ChatKit.Threads = Threads;
 //# sourceMappingURL=chatkit.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/openai/resources/beta/responses/input-items.mjs
+;// ../../node_modules/openai/resources/beta/responses/input-items.mjs
 // File generated from our OpenAPI spec by Castiron. See CONTRIBUTING.md for details.
 
 
@@ -26986,7 +27015,7 @@ class InputItems extends APIResource {
         return this._client.getAPIList(path `/responses/${responseID}/input_items?beta=true`, (CursorPage), input_items_resolveResourceRequestOptions(options, (options) => ({
             query,
             ...options,
-            headers: headers_buildHeaders([
+            headers: buildHeaders([
                 { ...(betas?.toString() != null ? { 'openai-beta': betas?.toString() } : undefined) },
                 options?.headers,
             ]),
@@ -26995,7 +27024,7 @@ class InputItems extends APIResource {
     }
 }
 //# sourceMappingURL=input-items.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/openai/resources/beta/responses/input-tokens.mjs
+;// ../../node_modules/openai/resources/beta/responses/input-tokens.mjs
 // File generated from our OpenAPI spec by Castiron. See CONTRIBUTING.md for details.
 
 
@@ -27023,7 +27052,7 @@ class InputTokens extends APIResource {
         return this._client.post('/responses/input_tokens?beta=true', input_tokens_resolveResourceRequestOptions(options, (options) => ({
             body,
             ...options,
-            headers: headers_buildHeaders([
+            headers: buildHeaders([
                 { ...(betas?.toString() != null ? { 'openai-beta': betas?.toString() } : undefined) },
                 options?.headers,
             ]),
@@ -27032,7 +27061,7 @@ class InputTokens extends APIResource {
     }
 }
 //# sourceMappingURL=input-tokens.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/openai/resources/beta/responses/responses.mjs
+;// ../../node_modules/openai/resources/beta/responses/responses.mjs
 // File generated from our OpenAPI spec by Castiron. See CONTRIBUTING.md for details.
 
 
@@ -27114,7 +27143,7 @@ class Responses extends APIResource {
         return this._client.post('/responses?beta=true', responses_resolveResourceRequestOptions(options, (options) => responses_withBodyFinalization({
             body,
             ...options,
-            headers: headers_buildHeaders([
+            headers: buildHeaders([
                 { ...(betas?.toString() != null ? { 'openai-beta': betas?.toString() } : undefined) },
                 options?.headers,
             ]),
@@ -27133,7 +27162,7 @@ class Responses extends APIResource {
         return this._client.get(path `/responses/${responseID}?beta=true`, responses_resolveResourceRequestOptions(options, (options) => ({
             query,
             ...options,
-            headers: headers_buildHeaders([
+            headers: buildHeaders([
                 { ...(betas?.toString() != null ? { 'openai-beta': betas?.toString() } : undefined) },
                 options?.headers,
             ]),
@@ -27155,7 +27184,7 @@ class Responses extends APIResource {
         const { betas } = params ?? {};
         return this._client.delete(path `/responses/${responseID}?beta=true`, responses_resolveResourceRequestOptions(options, (options) => ({
             ...options,
-            headers: headers_buildHeaders([
+            headers: buildHeaders([
                 {
                     Accept: '*/*',
                     ...(betas?.toString() != null ? { 'openai-beta': betas?.toString() } : undefined),
@@ -27181,7 +27210,7 @@ class Responses extends APIResource {
         const { betas } = params ?? {};
         return this._client.post(path `/responses/${responseID}/cancel?beta=true`, responses_resolveResourceRequestOptions(options, (options) => ({
             ...options,
-            headers: headers_buildHeaders([
+            headers: buildHeaders([
                 { ...(betas?.toString() != null ? { 'openai-beta': betas?.toString() } : undefined) },
                 options?.headers,
             ]),
@@ -27209,7 +27238,7 @@ class Responses extends APIResource {
         return this._client.post('/responses/compact?beta=true', responses_resolveResourceRequestOptions(options, (options) => ({
             body,
             ...options,
-            headers: headers_buildHeaders([
+            headers: buildHeaders([
                 { ...(betas?.toString() != null ? { 'openai-beta': betas?.toString() } : undefined) },
                 options?.headers,
             ]),
@@ -27220,7 +27249,7 @@ class Responses extends APIResource {
 Responses.InputItems = InputItems;
 Responses.InputTokens = InputTokens;
 //# sourceMappingURL=responses.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/openai/resources/beta/threads/messages.mjs
+;// ../../node_modules/openai/resources/beta/threads/messages.mjs
 // File generated from our OpenAPI spec by Castiron. See CONTRIBUTING.md for details.
 
 
@@ -27297,7 +27326,7 @@ class messages_Messages extends APIResource {
         return this._client.post(path `/threads/${threadID}/messages`, messages_resolveResourceRequestOptions(options, (options) => ({
             body,
             ...options,
-            headers: headers_buildHeaders([{ 'OpenAI-Beta': 'assistants=v2' }, options?.headers]),
+            headers: buildHeaders([{ 'OpenAI-Beta': 'assistants=v2' }, options?.headers]),
             __security: { bearerAuth: true },
         })));
     }
@@ -27310,7 +27339,7 @@ class messages_Messages extends APIResource {
         const { thread_id } = params;
         return this._client.get(path `/threads/${thread_id}/messages/${messageID}`, messages_resolveResourceRequestOptions(options, (options) => ({
             ...options,
-            headers: headers_buildHeaders([{ 'OpenAI-Beta': 'assistants=v2' }, options?.headers]),
+            headers: buildHeaders([{ 'OpenAI-Beta': 'assistants=v2' }, options?.headers]),
             __security: { bearerAuth: true },
         })));
     }
@@ -27324,7 +27353,7 @@ class messages_Messages extends APIResource {
         return this._client.post(path `/threads/${thread_id}/messages/${messageID}`, messages_resolveResourceRequestOptions(options, (options) => ({
             body,
             ...options,
-            headers: headers_buildHeaders([{ 'OpenAI-Beta': 'assistants=v2' }, options?.headers]),
+            headers: buildHeaders([{ 'OpenAI-Beta': 'assistants=v2' }, options?.headers]),
             __security: { bearerAuth: true },
         })));
     }
@@ -27338,7 +27367,7 @@ class messages_Messages extends APIResource {
         return this._client.getAPIList(path `/threads/${threadID}/messages`, (CursorPage), messages_resolveResourceRequestOptions(options, (options) => ({
             query,
             ...options,
-            headers: headers_buildHeaders([{ 'OpenAI-Beta': 'assistants=v2' }, options?.headers]),
+            headers: buildHeaders([{ 'OpenAI-Beta': 'assistants=v2' }, options?.headers]),
             __security: { bearerAuth: true },
         })));
     }
@@ -27351,13 +27380,13 @@ class messages_Messages extends APIResource {
         const { thread_id } = params;
         return this._client.delete(path `/threads/${thread_id}/messages/${messageID}`, messages_resolveResourceRequestOptions(options, (options) => ({
             ...options,
-            headers: headers_buildHeaders([{ 'OpenAI-Beta': 'assistants=v2' }, options?.headers]),
+            headers: buildHeaders([{ 'OpenAI-Beta': 'assistants=v2' }, options?.headers]),
             __security: { bearerAuth: true },
         })));
     }
 }
 //# sourceMappingURL=messages.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/openai/resources/beta/threads/runs/steps.mjs
+;// ../../node_modules/openai/resources/beta/threads/runs/steps.mjs
 // File generated from our OpenAPI spec by Castiron. See CONTRIBUTING.md for details.
 
 
@@ -27382,7 +27411,7 @@ class Steps extends APIResource {
         return this._client.get(path `/threads/${thread_id}/runs/${run_id}/steps/${stepID}`, steps_resolveResourceRequestOptions(options, (options) => ({
             query,
             ...options,
-            headers: headers_buildHeaders([{ 'OpenAI-Beta': 'assistants=v2' }, options?.headers]),
+            headers: buildHeaders([{ 'OpenAI-Beta': 'assistants=v2' }, options?.headers]),
             __security: { bearerAuth: true },
         })));
     }
@@ -27396,13 +27425,13 @@ class Steps extends APIResource {
         return this._client.getAPIList(path `/threads/${thread_id}/runs/${runID}/steps`, (CursorPage), steps_resolveResourceRequestOptions(options, (options) => ({
             query,
             ...options,
-            headers: headers_buildHeaders([{ 'OpenAI-Beta': 'assistants=v2' }, options?.headers]),
+            headers: buildHeaders([{ 'OpenAI-Beta': 'assistants=v2' }, options?.headers]),
             __security: { bearerAuth: true },
         })));
     }
 }
 //# sourceMappingURL=steps.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/openai/lib/polling.mjs
+;// ../../node_modules/openai/lib/polling.mjs
 
 
 
@@ -27494,7 +27523,7 @@ function sleepUntilAborted(milliseconds, signal) {
  * @internal
  */
 async function pollWithResponse(retrieve, intermediateStatuses, terminalStatuses, options) {
-    const headers = headers_buildHeaders([
+    const headers = buildHeaders([
         options?.headers,
         {
             'X-Stainless-Poll-Helper': 'true',
@@ -27531,7 +27560,7 @@ async function pollWithResponse(retrieve, intermediateStatuses, terminalStatuses
     }
 }
 //# sourceMappingURL=polling.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/openai/lib/assistant-run-polling.mjs
+;// ../../node_modules/openai/lib/assistant-run-polling.mjs
 
 /**
  * Polls an assistant run through the resource's retrieve method, preserving the
@@ -27546,7 +27575,9 @@ function pollAssistantRun(resource, runID, params, options) {
     }), ['queued', 'in_progress', 'cancelling'], ['requires_action', 'incomplete', 'cancelled', 'completed', 'failed', 'expired'], options);
 }
 //# sourceMappingURL=assistant-run-polling.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/openai/internal/utils/base64.mjs
+;// ../../node_modules/openai/internal/utils/base64.mjs
+/* unused harmony import specifier */ var base64_OpenAIError;
+/* unused harmony import specifier */ var base64_encodeUTF8;
 
 
 const toBase64 = (data) => {
@@ -27556,12 +27587,12 @@ const toBase64 = (data) => {
         return globalThis.Buffer.from(data).toString('base64');
     }
     if (typeof data === 'string') {
-        data = encodeUTF8(data);
+        data = base64_encodeUTF8(data);
     }
     if (typeof btoa !== 'undefined') {
         return btoa(String.fromCharCode.apply(null, data));
     }
-    throw new OpenAIError('Cannot generate base64 string; Expected `Buffer` or `btoa` to be defined');
+    throw new base64_OpenAIError('Cannot generate base64 string; Expected `Buffer` or `btoa` to be defined');
 };
 const fromBase64 = (str) => {
     if (typeof globalThis.Buffer !== 'undefined') {
@@ -27576,7 +27607,7 @@ const fromBase64 = (str) => {
         }
         return buf;
     }
-    throw new error_OpenAIError('Cannot decode base64 string; Expected `Buffer` or `atob` to be defined');
+    throw new OpenAIError('Cannot decode base64 string; Expected `Buffer` or `atob` to be defined');
 };
 /**
  * Converts a Base64 encoded string to a Float32Array.
@@ -27604,7 +27635,7 @@ const toFloat32Array = (base64Str) => {
     }
 };
 //# sourceMappingURL=base64.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/openai/internal/utils/env.mjs
+;// ../../node_modules/openai/internal/utils/env.mjs
 /**
  * Read an environment variable.
  *
@@ -27612,7 +27643,7 @@ const toFloat32Array = (base64Str) => {
  *
  * Will return undefined if the environment variable doesn't exist or cannot be accessed.
  */
-const env_readEnv = (env) => {
+const readEnv = (env) => {
     try {
         if (typeof globalThis.process !== 'undefined') {
             return globalThis.process.env?.[env]?.trim() || undefined;
@@ -27627,7 +27658,7 @@ const env_readEnv = (env) => {
     return undefined;
 };
 //# sourceMappingURL=env.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/openai/internal/utils.mjs
+;// ../../node_modules/openai/internal/utils.mjs
 
 
 
@@ -27636,7 +27667,7 @@ const env_readEnv = (env) => {
 
 
 //# sourceMappingURL=utils.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/openai/internal/assistant-stream-delta.mjs
+;// ../../node_modules/openai/internal/assistant-stream-delta.mjs
 
 
 const MAX_ASSISTANT_STREAM_ARRAY_GROWTH = 1024;
@@ -27719,7 +27750,7 @@ function getAssistantStreamDeltaIndex(deltaEntry, kind, baselineLength) {
         index >= baselineLength + MAX_ASSISTANT_STREAM_ARRAY_GROWTH ||
         index >= MAX_EXTERNALLY_MUTABLE_ASSISTANT_STREAM_ARRAY_LENGTH) {
         const safeIndex = typeof index === 'number' ? index : 'unknown';
-        throw new error_OpenAIError(`Assistant stream delta contains an invalid ${kind} index: ${safeIndex}`);
+        throw new OpenAIError(`Assistant stream delta contains an invalid ${kind} index: ${safeIndex}`);
     }
     // SAFETY: Number.isSafeInteger rejects non-numbers before numeric comparisons; the remaining checks enforce the permitted index range.
     return index;
@@ -27740,7 +27771,7 @@ function assertValidAssistantStreamArrayDelta(accumulator, delta, kind, projecti
         projection.arrays.set(accumulator, projectedArray);
     }
     for (const deltaEntry of delta) {
-        if (!values_isObj(deltaEntry)) {
+        if (!isObj(deltaEntry)) {
             throw new Error('Expected array delta entry to be an object but got an invalid value');
         }
         const validatedIndex = getAssistantStreamDeltaIndex(deltaEntry, kind, projectedArray.baselineLength);
@@ -27748,7 +27779,7 @@ function assertValidAssistantStreamArrayDelta(accumulator, delta, kind, projecti
         if (projectedArray.entries.has(validatedIndex)) {
             accumulatedEntry = projectedArray.entries.get(validatedIndex);
         }
-        else if (values_hasOwn(accumulator, validatedIndex)) {
+        else if (hasOwn(accumulator, validatedIndex)) {
             accumulatedEntry = accumulator[validatedIndex];
             if (accumulatedEntry === null || accumulatedEntry === undefined) {
                 projectedArray.entries.set(validatedIndex, deltaEntry);
@@ -27761,9 +27792,9 @@ function assertValidAssistantStreamArrayDelta(accumulator, delta, kind, projecti
         const projectedLength = Math.max(projectedArray.length, validatedIndex + 1);
         if (projectedArray.enforceSparseHoleBudget &&
             projectedLength - projectedArray.ownEntryCount > MAX_ASSISTANT_STREAM_ARRAY_GROWTH) {
-            throw new error_OpenAIError(`Assistant stream delta contains an invalid ${kind} index: ${validatedIndex}`);
+            throw new OpenAIError(`Assistant stream delta contains an invalid ${kind} index: ${validatedIndex}`);
         }
-        if (values_isObj(accumulatedEntry)) {
+        if (isObj(accumulatedEntry)) {
             validateRecord(accumulatedEntry, deltaEntry, projection);
         }
         projectedArray.length = projectedLength;
@@ -27779,7 +27810,7 @@ function assertValidAssistantStreamDeltaIndices(accumulator, delta, projection) 
         if (projectedValues?.has(key)) {
             accumulatedValue = projectedValues.get(key);
         }
-        else if (values_hasOwn(accumulator, key)) {
+        else if (hasOwn(accumulator, key)) {
             accumulatedValue = accumulator[key];
         }
         if (accumulatedValue === null || accumulatedValue === undefined) {
@@ -27790,7 +27821,7 @@ function assertValidAssistantStreamDeltaIndices(accumulator, delta, projection) 
             projectedValues.set(key, deltaValue);
             continue;
         }
-        if (values_isObj(accumulatedValue) && values_isObj(deltaValue)) {
+        if (isObj(accumulatedValue) && isObj(deltaValue)) {
             assertValidAssistantStreamDeltaIndices(accumulatedValue, deltaValue, projection);
         }
         else if (Array.isArray(accumulatedValue) &&
@@ -27801,10 +27832,10 @@ function assertValidAssistantStreamDeltaIndices(accumulator, delta, projection) 
     }
 }
 function isAssistantStreamValueExternallyMutable(value) {
-    return (values_isObj(value) || Array.isArray(value)) && externallyMutableAssistantStreamValues.has(value);
+    return (isObj(value) || Array.isArray(value)) && externallyMutableAssistantStreamValues.has(value);
 }
 function markAssistantStreamValueExternallyMutable(value) {
-    if ((!values_isObj(value) && !Array.isArray(value)) || externallyMutableAssistantStreamValues.has(value)) {
+    if ((!isObj(value) && !Array.isArray(value)) || externallyMutableAssistantStreamValues.has(value)) {
         return;
     }
     externallyMutableAssistantStreamValues.add(value);
@@ -27846,11 +27877,11 @@ function applyAssistantStreamArrayDelta(accumulator, delta, applyRecord) {
         return;
     }
     for (const deltaEntry of delta) {
-        if (!values_isObj(deltaEntry)) {
+        if (!isObj(deltaEntry)) {
             throw new Error('Expected array delta entry to be an object but got an invalid value');
         }
         const index = getRequiredAssistantStreamArrayIndex(deltaEntry);
-        if (values_hasOwn(accumulator, index)) {
+        if (hasOwn(accumulator, index)) {
             const accumulatedEntry = accumulator[index];
             if (accumulatedEntry === null || accumulatedEntry === undefined) {
                 if (externallyMutableAssistantStreamValues.has(accumulator)) {
@@ -27872,9 +27903,9 @@ function applyAssistantStreamDelta(accumulator, delta) {
     const externallyMutable = externallyMutableAssistantStreamValues.has(accumulator);
     for (const [key, deltaValue] of Object.entries(delta)) {
         if (key === '__proto__' || key === 'constructor' || key === 'prototype') {
-            throw new error_OpenAIError(`Assistant stream delta contains an unsafe property: ${key}`);
+            throw new OpenAIError(`Assistant stream delta contains an unsafe property: ${key}`);
         }
-        if (!values_hasOwn(accumulator, key)) {
+        if (!hasOwn(accumulator, key)) {
             if (externallyMutable) {
                 markAssistantStreamValueExternallyMutable(deltaValue);
             }
@@ -27899,7 +27930,7 @@ function applyAssistantStreamDelta(accumulator, delta) {
         else if (typeof accumulatedValue === 'number' && typeof deltaValue === 'number') {
             accumulatedValue += deltaValue;
         }
-        else if (values_isObj(accumulatedValue) && values_isObj(deltaValue)) {
+        else if (isObj(accumulatedValue) && isObj(deltaValue)) {
             accumulatedValue = applyAssistantStreamDelta(accumulatedValue, deltaValue);
         }
         else if (Array.isArray(accumulatedValue) && Array.isArray(deltaValue)) {
@@ -27914,12 +27945,12 @@ function applyAssistantStreamDelta(accumulator, delta) {
     return accumulator;
 }
 function assertSafeAssistantStreamDelta(value) {
-    if (!values_isObj(value) && !Array.isArray(value)) {
+    if (!isObj(value) && !Array.isArray(value)) {
         return;
     }
     for (const [key, nestedValue] of Object.entries(value)) {
         if (key === '__proto__' || key === 'constructor' || key === 'prototype') {
-            throw new error_OpenAIError(`Assistant stream delta contains an unsafe property: ${key}`);
+            throw new OpenAIError(`Assistant stream delta contains an unsafe property: ${key}`);
         }
         assertSafeAssistantStreamDelta(nestedValue);
     }
@@ -27945,7 +27976,7 @@ function createAssistantStreamArrayDeltaCommit(accumulator, delta, kind, cacheAr
     return () => commitAssistantStreamArrayProjection(projection);
 }
 //# sourceMappingURL=assistant-stream-delta.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/openai/lib/AssistantStream.mjs
+;// ../../node_modules/openai/lib/AssistantStream.mjs
 var _AssistantStream_instances, _AssistantStream_runStepSnapshots, _AssistantStream_runStepIDOwners, _AssistantStream_activeRunStepID, _AssistantStream_messageSnapshots, _AssistantStream_messageIDOwners, _AssistantStream_messageSnapshot, _AssistantStream_activeMessageID, _AssistantStream_finalRun, _AssistantStream_currentContentIndex, _AssistantStream_currentContent, _AssistantStream_currentToolCallIndex, _AssistantStream_currentToolCall, _AssistantStream_currentEvent, _AssistantStream_currentRunSnapshot, _AssistantStream_currentRunStepSnapshot, _AssistantStream_addEvent, _AssistantStream_endRequest, _AssistantStream_validateRunStepEvent, _AssistantStream_reserveRunStepAlias, _AssistantStream_validateMessageEvent, _AssistantStream_reserveMessageAlias, _AssistantStream_handleMessage, _AssistantStream_handleRunStep, _AssistantStream_emitExposed, _AssistantStream_handleEvent, _AssistantStream_accumulateRunStep, _AssistantStream_accumulateMessage, _AssistantStream_accumulateContent, _AssistantStream_handleRun;
 
 
@@ -28259,7 +28290,7 @@ _AssistantStream_addEvent = function _AssistantStream_addEvent(event) {
         case 'thread.run.step.cancelled':
         case 'thread.run.step.expired': {
             if (runStepID === undefined) {
-                throw new error_OpenAIError('Received assistant run-step event without a canonical run-step ID');
+                throw new OpenAIError('Received assistant run-step event without a canonical run-step ID');
             }
             const activeRunStep = __classPrivateFieldGet(this, _AssistantStream_runStepSnapshots, "f")[runStepID];
             if (activeRunStep) {
@@ -28300,7 +28331,7 @@ _AssistantStream_addEvent = function _AssistantStream_addEvent(event) {
     }
 }, _AssistantStream_endRequest = function _AssistantStream_endRequest() {
     if (this.ended) {
-        throw new error_OpenAIError(`stream has ended, this shouldn't happen`);
+        throw new OpenAIError(`stream has ended, this shouldn't happen`);
     }
     if (!__classPrivateFieldGet(this, _AssistantStream_finalRun, "f")) {
         throw new Error('Final run has not been received');
@@ -28310,20 +28341,20 @@ _AssistantStream_addEvent = function _AssistantStream_addEvent(event) {
     const descriptor = Object.getOwnPropertyDescriptor(event.data, 'id');
     const runStepID = descriptor && 'value' in descriptor ? descriptor.value : undefined;
     if (typeof runStepID !== 'string' || runStepID.length === 0) {
-        throw new error_OpenAIError('Received assistant run-step event with an invalid run-step ID');
+        throw new OpenAIError('Received assistant run-step event with an invalid run-step ID');
     }
     if (event.event === 'thread.run.step.delta') {
         const delta = event.data.delta;
-        if (delta && values_hasOwn(delta, 'id')) {
-            throw new error_OpenAIError('Run-step deltas must not contain an id field');
+        if (delta && hasOwn(delta, 'id')) {
+            throw new OpenAIError('Run-step deltas must not contain an id field');
         }
     }
     if (event.event === 'thread.run.step.created') {
         if (__classPrivateFieldGet(this, _AssistantStream_activeRunStepID, "f") !== undefined) {
-            throw new error_OpenAIError(`Received run-step creation for "${runStepID}" before the active run step "${__classPrivateFieldGet(this, _AssistantStream_activeRunStepID, "f")}" reached a terminal state`);
+            throw new OpenAIError(`Received run-step creation for "${runStepID}" before the active run step "${__classPrivateFieldGet(this, _AssistantStream_activeRunStepID, "f")}" reached a terminal state`);
         }
-        if (values_hasOwn(__classPrivateFieldGet(this, _AssistantStream_runStepSnapshots, "f"), runStepID) || __classPrivateFieldGet(this, _AssistantStream_runStepIDOwners, "f").has(runStepID)) {
-            throw new error_OpenAIError(`Received run-step creation for run step "${runStepID}", which has already been created`);
+        if (hasOwn(__classPrivateFieldGet(this, _AssistantStream_runStepSnapshots, "f"), runStepID) || __classPrivateFieldGet(this, _AssistantStream_runStepIDOwners, "f").has(runStepID)) {
+            throw new OpenAIError(`Received run-step creation for run step "${runStepID}", which has already been created`);
         }
         __classPrivateFieldSet(this, _AssistantStream_activeRunStepID, runStepID, "f");
         __classPrivateFieldGet(this, _AssistantStream_runStepIDOwners, "f").set(runStepID, runStepID);
@@ -28331,18 +28362,18 @@ _AssistantStream_addEvent = function _AssistantStream_addEvent(event) {
     }
     if (__classPrivateFieldGet(this, _AssistantStream_activeRunStepID, "f") !== undefined) {
         if (runStepID !== __classPrivateFieldGet(this, _AssistantStream_activeRunStepID, "f")) {
-            throw new error_OpenAIError(`Received ${event.event} for run step "${runStepID}", which does not match the active run step "${__classPrivateFieldGet(this, _AssistantStream_activeRunStepID, "f")}"`);
+            throw new OpenAIError(`Received ${event.event} for run step "${runStepID}", which does not match the active run step "${__classPrivateFieldGet(this, _AssistantStream_activeRunStepID, "f")}"`);
         }
         return runStepID;
     }
     if (event.event === 'thread.run.step.delta') {
-        if (!values_hasOwn(__classPrivateFieldGet(this, _AssistantStream_runStepSnapshots, "f"), runStepID)) {
-            throw new error_OpenAIError('Received a RunStepDelta before creation of a snapshot');
+        if (!hasOwn(__classPrivateFieldGet(this, _AssistantStream_runStepSnapshots, "f"), runStepID)) {
+            throw new OpenAIError('Received a RunStepDelta before creation of a snapshot');
         }
-        throw new error_OpenAIError(`Received run-step delta for "${runStepID}" with no active run step`);
+        throw new OpenAIError(`Received run-step delta for "${runStepID}" with no active run step`);
     }
-    if (values_hasOwn(__classPrivateFieldGet(this, _AssistantStream_runStepSnapshots, "f"), runStepID) || __classPrivateFieldGet(this, _AssistantStream_runStepIDOwners, "f").has(runStepID)) {
-        throw new error_OpenAIError(`Received run-step event for run step "${runStepID}", which has already been created`);
+    if (hasOwn(__classPrivateFieldGet(this, _AssistantStream_runStepSnapshots, "f"), runStepID) || __classPrivateFieldGet(this, _AssistantStream_runStepIDOwners, "f").has(runStepID)) {
+        throw new OpenAIError(`Received run-step event for run step "${runStepID}", which has already been created`);
     }
     __classPrivateFieldGet(this, _AssistantStream_runStepIDOwners, "f").set(runStepID, runStepID);
     if (event.event === 'thread.run.step.in_progress') {
@@ -28353,25 +28384,25 @@ _AssistantStream_addEvent = function _AssistantStream_addEvent(event) {
     const descriptor = Object.getOwnPropertyDescriptor(data, 'id');
     const runStepID = descriptor && 'value' in descriptor ? descriptor.value : undefined;
     if (typeof runStepID !== 'string' || runStepID.length === 0) {
-        throw new error_OpenAIError('Received assistant run-step event with an invalid run-step ID');
+        throw new OpenAIError('Received assistant run-step event with an invalid run-step ID');
     }
     const owner = __classPrivateFieldGet(this, _AssistantStream_runStepIDOwners, "f").get(runStepID);
     if (owner !== undefined && owner !== canonicalID) {
-        throw new error_OpenAIError(`Received run-step creation for run step "${runStepID}", which has already been created`);
+        throw new OpenAIError(`Received run-step creation for run step "${runStepID}", which has already been created`);
     }
     __classPrivateFieldGet(this, _AssistantStream_runStepIDOwners, "f").set(runStepID, canonicalID);
 }, _AssistantStream_validateMessageEvent = function _AssistantStream_validateMessageEvent(event) {
     const descriptor = Object.getOwnPropertyDescriptor(event.data, 'id');
     const messageID = descriptor && 'value' in descriptor ? descriptor.value : undefined;
     if (typeof messageID !== 'string' || messageID.length === 0) {
-        throw new error_OpenAIError('Received assistant message event with an invalid message ID');
+        throw new OpenAIError('Received assistant message event with an invalid message ID');
     }
     if (event.event === 'thread.message.created') {
         if (__classPrivateFieldGet(this, _AssistantStream_messageSnapshot, "f")) {
-            throw new error_OpenAIError(`Received message creation for "${messageID}" before the active message "${__classPrivateFieldGet(this, _AssistantStream_activeMessageID, "f")}" reached a terminal state`);
+            throw new OpenAIError(`Received message creation for "${messageID}" before the active message "${__classPrivateFieldGet(this, _AssistantStream_activeMessageID, "f")}" reached a terminal state`);
         }
-        if (values_hasOwn(__classPrivateFieldGet(this, _AssistantStream_messageSnapshots, "f"), messageID) || __classPrivateFieldGet(this, _AssistantStream_messageIDOwners, "f").has(messageID)) {
-            throw new error_OpenAIError(`Received message creation for message "${messageID}", which has already been created`);
+        if (hasOwn(__classPrivateFieldGet(this, _AssistantStream_messageSnapshots, "f"), messageID) || __classPrivateFieldGet(this, _AssistantStream_messageIDOwners, "f").has(messageID)) {
+            throw new OpenAIError(`Received message creation for message "${messageID}", which has already been created`);
         }
         __classPrivateFieldSet(this, _AssistantStream_activeMessageID, messageID, "f");
         __classPrivateFieldGet(this, _AssistantStream_messageIDOwners, "f").set(messageID, messageID);
@@ -28379,30 +28410,30 @@ _AssistantStream_addEvent = function _AssistantStream_addEvent(event) {
     }
     if (!__classPrivateFieldGet(this, _AssistantStream_messageSnapshot, "f")) {
         if (event.event === 'thread.message.delta') {
-            throw new error_OpenAIError('Received a delta with no existing snapshot (there should be one from message creation)');
+            throw new OpenAIError('Received a delta with no existing snapshot (there should be one from message creation)');
         }
-        throw new error_OpenAIError('Received thread message event with no existing snapshot');
+        throw new OpenAIError('Received thread message event with no existing snapshot');
     }
     if (messageID !== __classPrivateFieldGet(this, _AssistantStream_activeMessageID, "f")) {
-        throw new error_OpenAIError(`Received ${event.event} for message "${messageID}", which does not match the active message "${__classPrivateFieldGet(this, _AssistantStream_activeMessageID, "f")}"`);
+        throw new OpenAIError(`Received ${event.event} for message "${messageID}", which does not match the active message "${__classPrivateFieldGet(this, _AssistantStream_activeMessageID, "f")}"`);
     }
     return messageID;
 }, _AssistantStream_reserveMessageAlias = function _AssistantStream_reserveMessageAlias(data, canonicalID) {
     const descriptor = Object.getOwnPropertyDescriptor(data, 'id');
     const messageID = descriptor && 'value' in descriptor ? descriptor.value : undefined;
     if (typeof messageID !== 'string' || messageID.length === 0) {
-        throw new error_OpenAIError('Received assistant message event with an invalid message ID');
+        throw new OpenAIError('Received assistant message event with an invalid message ID');
     }
     const owner = __classPrivateFieldGet(this, _AssistantStream_messageIDOwners, "f").get(messageID);
     if (owner !== undefined && owner !== canonicalID) {
-        throw new error_OpenAIError(`Received message creation for message "${messageID}", which has already been created`);
+        throw new OpenAIError(`Received message creation for message "${messageID}", which has already been created`);
     }
     __classPrivateFieldGet(this, _AssistantStream_messageIDOwners, "f").set(messageID, canonicalID);
 }, _AssistantStream_handleMessage = function _AssistantStream_handleMessage(event) {
     const [accumulatedMessage, newContent] = __classPrivateFieldGet(this, _AssistantStream_instances, "m", _AssistantStream_accumulateMessage).call(this, event, __classPrivateFieldGet(this, _AssistantStream_messageSnapshot, "f"));
     __classPrivateFieldSet(this, _AssistantStream_messageSnapshot, accumulatedMessage, "f");
     if (!__classPrivateFieldGet(this, _AssistantStream_activeMessageID, "f")) {
-        throw new error_OpenAIError('Received thread message event with no active message ID');
+        throw new OpenAIError('Received thread message event with no active message ID');
     }
     __classPrivateFieldGet(this, _AssistantStream_messageSnapshots, "f")[__classPrivateFieldGet(this, _AssistantStream_activeMessageID, "f")] = accumulatedMessage;
     for (const content of newContent) {
@@ -28563,8 +28594,8 @@ _AssistantStream_addEvent = function _AssistantStream_addEvent(event) {
             const delta = event.data.delta;
             if (delta) {
                 // Raw-event listeners can replace or modify the delta after initial validation.
-                if (values_hasOwn(delta, 'id')) {
-                    throw new error_OpenAIError('Run-step deltas must not contain an id field');
+                if (hasOwn(delta, 'id')) {
+                    throw new OpenAIError('Run-step deltas must not contain an id field');
                 }
                 const accumulated = accumulateAssistantStreamDelta(snapshot, delta, true);
                 __classPrivateFieldGet(this, _AssistantStream_runStepSnapshots, "f")[runStepID] = accumulated;
@@ -28603,7 +28634,7 @@ _AssistantStream_addEvent = function _AssistantStream_addEvent(event) {
                 const cacheArrays = !isAssistantStreamValueExternallyMutable(snapshot);
                 const commitProjection = createAssistantStreamArrayDeltaCommit(snapshot.content, data.delta.content, 'content', cacheArrays);
                 for (const contentElement of data.delta.content) {
-                    if (values_hasOwn(snapshot.content, contentElement.index)) {
+                    if (hasOwn(snapshot.content, contentElement.index)) {
                         const currentContent = snapshot.content[contentElement.index];
                         snapshot.content[contentElement.index] = __classPrivateFieldGet(this, _AssistantStream_instances, "m", _AssistantStream_accumulateContent).call(this, contentElement, currentContent, cacheArrays);
                     }
@@ -28666,7 +28697,7 @@ function AssistantStream_assertNever(_x) {
     return _x;
 }
 //# sourceMappingURL=AssistantStream.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/openai/resources/beta/threads/runs/runs.mjs
+;// ../../node_modules/openai/resources/beta/threads/runs/runs.mjs
 // File generated from our OpenAPI spec by Castiron. See CONTRIBUTING.md for details.
 
 
@@ -28751,7 +28782,7 @@ class Runs extends APIResource {
             query: { include },
             body,
             ...options,
-            headers: headers_buildHeaders([{ 'OpenAI-Beta': 'assistants=v2' }, options?.headers]),
+            headers: buildHeaders([{ 'OpenAI-Beta': 'assistants=v2' }, options?.headers]),
             stream: params.stream ?? false,
             __synthesizeEventData: true,
             __security: { bearerAuth: true },
@@ -28781,7 +28812,7 @@ class Runs extends APIResource {
         const { thread_id } = params;
         return this._client.get(path `/threads/${thread_id}/runs/${runID}`, runs_resolveResourceRequestOptions(options, (options) => ({
             ...options,
-            headers: headers_buildHeaders([{ 'OpenAI-Beta': 'assistants=v2' }, options?.headers]),
+            headers: buildHeaders([{ 'OpenAI-Beta': 'assistants=v2' }, options?.headers]),
             __security: { bearerAuth: true },
         })));
     }
@@ -28795,7 +28826,7 @@ class Runs extends APIResource {
         return this._client.post(path `/threads/${thread_id}/runs/${runID}`, runs_resolveResourceRequestOptions(options, (options) => ({
             body,
             ...options,
-            headers: headers_buildHeaders([{ 'OpenAI-Beta': 'assistants=v2' }, options?.headers]),
+            headers: buildHeaders([{ 'OpenAI-Beta': 'assistants=v2' }, options?.headers]),
             __security: { bearerAuth: true },
         })));
     }
@@ -28809,7 +28840,7 @@ class Runs extends APIResource {
         return this._client.getAPIList(path `/threads/${threadID}/runs`, (CursorPage), runs_resolveResourceRequestOptions(options, (options) => ({
             query,
             ...options,
-            headers: headers_buildHeaders([{ 'OpenAI-Beta': 'assistants=v2' }, options?.headers]),
+            headers: buildHeaders([{ 'OpenAI-Beta': 'assistants=v2' }, options?.headers]),
             __security: { bearerAuth: true },
         })));
     }
@@ -28822,7 +28853,7 @@ class Runs extends APIResource {
         const { thread_id } = params;
         return this._client.post(path `/threads/${thread_id}/runs/${runID}/cancel`, runs_resolveResourceRequestOptions(options, (options) => ({
             ...options,
-            headers: headers_buildHeaders([{ 'OpenAI-Beta': 'assistants=v2' }, options?.headers]),
+            headers: buildHeaders([{ 'OpenAI-Beta': 'assistants=v2' }, options?.headers]),
             __security: { bearerAuth: true },
         })));
     }
@@ -28845,7 +28876,7 @@ class Runs extends APIResource {
         return this._client.post(path `/threads/${thread_id}/runs/${runID}/submit_tool_outputs`, runs_resolveResourceRequestOptions(options, (options) => runs_withBodyFinalization({
             body,
             ...options,
-            headers: headers_buildHeaders([{ 'OpenAI-Beta': 'assistants=v2' }, options?.headers]),
+            headers: buildHeaders([{ 'OpenAI-Beta': 'assistants=v2' }, options?.headers]),
             stream: params.stream ?? false,
             __synthesizeEventData: true,
             __security: { bearerAuth: true },
@@ -28869,7 +28900,7 @@ class Runs extends APIResource {
 }
 Runs.Steps = Steps;
 //# sourceMappingURL=runs.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/openai/resources/beta/threads/threads.mjs
+;// ../../node_modules/openai/resources/beta/threads/threads.mjs
 // File generated from our OpenAPI spec by Castiron. See CONTRIBUTING.md for details.
 
 
@@ -28905,7 +28936,7 @@ class threads_Threads extends APIResource {
         return this._client.post('/threads', threads_threads_resolveResourceRequestOptions(options, (options) => ({
             body,
             ...options,
-            headers: headers_buildHeaders([{ 'OpenAI-Beta': 'assistants=v2' }, options?.headers]),
+            headers: buildHeaders([{ 'OpenAI-Beta': 'assistants=v2' }, options?.headers]),
             __security: { bearerAuth: true },
         })));
     }
@@ -28917,7 +28948,7 @@ class threads_Threads extends APIResource {
     retrieve(threadID, options) {
         return this._client.get(path `/threads/${threadID}`, threads_threads_resolveResourceRequestOptions(options, (options) => ({
             ...options,
-            headers: headers_buildHeaders([{ 'OpenAI-Beta': 'assistants=v2' }, options?.headers]),
+            headers: buildHeaders([{ 'OpenAI-Beta': 'assistants=v2' }, options?.headers]),
             __security: { bearerAuth: true },
         })));
     }
@@ -28930,7 +28961,7 @@ class threads_Threads extends APIResource {
         return this._client.post(path `/threads/${threadID}`, threads_threads_resolveResourceRequestOptions(options, (options) => ({
             body,
             ...options,
-            headers: headers_buildHeaders([{ 'OpenAI-Beta': 'assistants=v2' }, options?.headers]),
+            headers: buildHeaders([{ 'OpenAI-Beta': 'assistants=v2' }, options?.headers]),
             __security: { bearerAuth: true },
         })));
     }
@@ -28942,7 +28973,7 @@ class threads_Threads extends APIResource {
     delete(threadID, options) {
         return this._client.delete(path `/threads/${threadID}`, threads_threads_resolveResourceRequestOptions(options, (options) => ({
             ...options,
-            headers: headers_buildHeaders([{ 'OpenAI-Beta': 'assistants=v2' }, options?.headers]),
+            headers: buildHeaders([{ 'OpenAI-Beta': 'assistants=v2' }, options?.headers]),
             __security: { bearerAuth: true },
         })));
     }
@@ -28950,7 +28981,7 @@ class threads_Threads extends APIResource {
         return this._client.post('/threads/runs', threads_threads_resolveResourceRequestOptions(options, (options) => threads_withBodyFinalization({
             body,
             ...options,
-            headers: headers_buildHeaders([{ 'OpenAI-Beta': 'assistants=v2' }, options?.headers]),
+            headers: buildHeaders([{ 'OpenAI-Beta': 'assistants=v2' }, options?.headers]),
             stream: body.stream ?? false,
             __synthesizeEventData: true,
             __security: { bearerAuth: true },
@@ -28975,7 +29006,7 @@ class threads_Threads extends APIResource {
 threads_Threads.Runs = Runs;
 threads_Threads.Messages = messages_Messages;
 //# sourceMappingURL=threads.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/openai/resources/beta/realtime/sessions.mjs
+;// ../../node_modules/openai/resources/beta/realtime/sessions.mjs
 
 
 class realtime_sessions_Sessions extends APIResource {
@@ -28998,13 +29029,13 @@ class realtime_sessions_Sessions extends APIResource {
         return this._client.post('/realtime/sessions', {
             body,
             ...options,
-            headers: headers_buildHeaders([{ 'OpenAI-Beta': 'assistants=v2' }, options?.headers]),
+            headers: buildHeaders([{ 'OpenAI-Beta': 'assistants=v2' }, options?.headers]),
             __security: { bearerAuth: true },
         });
     }
 }
 //# sourceMappingURL=sessions.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/openai/resources/beta/realtime/transcription-sessions.mjs
+;// ../../node_modules/openai/resources/beta/realtime/transcription-sessions.mjs
 
 
 class TranscriptionSessions extends APIResource {
@@ -29027,13 +29058,13 @@ class TranscriptionSessions extends APIResource {
         return this._client.post('/realtime/transcription_sessions', {
             body,
             ...options,
-            headers: headers_buildHeaders([{ 'OpenAI-Beta': 'assistants=v2' }, options?.headers]),
+            headers: buildHeaders([{ 'OpenAI-Beta': 'assistants=v2' }, options?.headers]),
             __security: { bearerAuth: true },
         });
     }
 }
 //# sourceMappingURL=transcription-sessions.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/openai/resources/beta/realtime/realtime.mjs
+;// ../../node_modules/openai/resources/beta/realtime/realtime.mjs
 
 
 
@@ -29052,7 +29083,7 @@ class Realtime extends APIResource {
 Realtime.Sessions = realtime_sessions_Sessions;
 Realtime.TranscriptionSessions = TranscriptionSessions;
 //# sourceMappingURL=realtime.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/openai/resources/beta/beta.mjs
+;// ../../node_modules/openai/resources/beta/beta.mjs
 // File generated from our OpenAPI spec by Castiron. See CONTRIBUTING.md for details.
 
 
@@ -29086,7 +29117,7 @@ Beta.ChatKit = ChatKit;
 Beta.Assistants = Assistants;
 Beta.Threads = threads_Threads;
 //# sourceMappingURL=beta.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/openai/resources/completions.mjs
+;// ../../node_modules/openai/resources/completions.mjs
 // File generated from our OpenAPI spec by Castiron. See CONTRIBUTING.md for details.
 
 function resources_completions_resolveResourceRequestOptions(options, buildOptions) {
@@ -29104,7 +29135,7 @@ class completions_Completions extends APIResource {
     }
 }
 //# sourceMappingURL=completions.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/openai/resources/containers/files/content.mjs
+;// ../../node_modules/openai/resources/containers/files/content.mjs
 // File generated from our OpenAPI spec by Castiron. See CONTRIBUTING.md for details.
 
 
@@ -29120,14 +29151,14 @@ class Content extends APIResource {
         const { container_id } = params;
         return this._client.get(path `/containers/${container_id}/files/${fileID}/content`, content_resolveResourceRequestOptions(options, (options) => ({
             ...options,
-            headers: headers_buildHeaders([{ Accept: 'application/binary' }, options?.headers]),
+            headers: buildHeaders([{ Accept: 'application/binary' }, options?.headers]),
             __security: { bearerAuth: true },
             __binaryResponse: true,
         })));
     }
 }
 //# sourceMappingURL=content.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/openai/resources/containers/files/files.mjs
+;// ../../node_modules/openai/resources/containers/files/files.mjs
 // File generated from our OpenAPI spec by Castiron. See CONTRIBUTING.md for details.
 
 
@@ -29236,14 +29267,14 @@ class files_Files extends APIResource {
         const { container_id } = params;
         return this._client.delete(path `/containers/${container_id}/files/${fileID}`, files_files_resolveResourceRequestOptions(options, (options) => ({
             ...options,
-            headers: headers_buildHeaders([{ Accept: '*/*' }, options?.headers]),
+            headers: buildHeaders([{ Accept: '*/*' }, options?.headers]),
             __security: { bearerAuth: true },
         })));
     }
 }
 files_Files.Content = Content;
 //# sourceMappingURL=files.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/openai/resources/containers/containers.mjs
+;// ../../node_modules/openai/resources/containers/containers.mjs
 // File generated from our OpenAPI spec by Castiron. See CONTRIBUTING.md for details.
 
 
@@ -29347,14 +29378,14 @@ class Containers extends APIResource {
     delete(containerID, options) {
         return this._client.delete(path `/containers/${containerID}`, containers_resolveResourceRequestOptions(options, (options) => ({
             ...options,
-            headers: headers_buildHeaders([{ Accept: '*/*' }, options?.headers]),
+            headers: buildHeaders([{ Accept: '*/*' }, options?.headers]),
             __security: { bearerAuth: true },
         })));
     }
 }
 Containers.Files = files_Files;
 //# sourceMappingURL=containers.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/openai/resources/content-provenance-checks.mjs
+;// ../../node_modules/openai/resources/content-provenance-checks.mjs
 // File generated from our OpenAPI spec by Castiron. See CONTRIBUTING.md for details.
 
 
@@ -29378,7 +29409,7 @@ class ContentProvenanceChecks extends APIResource {
     }
 }
 //# sourceMappingURL=content-provenance-checks.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/openai/resources/conversations/items.mjs
+;// ../../node_modules/openai/resources/conversations/items.mjs
 // File generated from our OpenAPI spec by Castiron. See CONTRIBUTING.md for details.
 
 
@@ -29488,7 +29519,7 @@ class conversations_items_Items extends APIResource {
     }
 }
 //# sourceMappingURL=items.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/openai/resources/conversations/conversations.mjs
+;// ../../node_modules/openai/resources/conversations/conversations.mjs
 // File generated from our OpenAPI spec by Castiron. See CONTRIBUTING.md for details.
 
 
@@ -29540,7 +29571,7 @@ class Conversations extends APIResource {
 }
 Conversations.Items = conversations_items_Items;
 //# sourceMappingURL=conversations.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/openai/resources/decisions.mjs
+;// ../../node_modules/openai/resources/decisions.mjs
 // File generated from our OpenAPI spec by Castiron. See CONTRIBUTING.md for details.
 
 function decisions_resolveResourceRequestOptions(options, buildOptions) {
@@ -29560,7 +29591,7 @@ class Decisions extends APIResource {
     }
 }
 //# sourceMappingURL=decisions.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/openai/lib/embeddings.mjs
+;// ../../node_modules/openai/lib/embeddings.mjs
 
 /**
  * Sends the optimized embeddings request while preserving explicit encodings and
@@ -29616,7 +29647,7 @@ function createEmbedding(client, body, options) {
     });
 }
 //# sourceMappingURL=embeddings.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/openai/resources/embeddings.mjs
+;// ../../node_modules/openai/resources/embeddings.mjs
 // File generated from our OpenAPI spec by Castiron. See CONTRIBUTING.md for details.
 
 
@@ -29629,7 +29660,7 @@ class Embeddings extends APIResource {
     }
 }
 //# sourceMappingURL=embeddings.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/openai/resources/evals/runs/output-items.mjs
+;// ../../node_modules/openai/resources/evals/runs/output-items.mjs
 // File generated from our OpenAPI spec by Castiron. See CONTRIBUTING.md for details.
 
 
@@ -29661,7 +29692,7 @@ class OutputItems extends APIResource {
     }
 }
 //# sourceMappingURL=output-items.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/openai/resources/evals/runs/runs.mjs
+;// ../../node_modules/openai/resources/evals/runs/runs.mjs
 // File generated from our OpenAPI spec by Castiron. See CONTRIBUTING.md for details.
 
 
@@ -29781,7 +29812,7 @@ class runs_Runs extends APIResource {
 }
 runs_Runs.OutputItems = OutputItems;
 //# sourceMappingURL=runs.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/openai/resources/evals/evals.mjs
+;// ../../node_modules/openai/resources/evals/evals.mjs
 // File generated from our OpenAPI spec by Castiron. See CONTRIBUTING.md for details.
 
 
@@ -29905,7 +29936,7 @@ class Evals extends APIResource {
 }
 Evals.Runs = runs_Runs;
 //# sourceMappingURL=evals.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/openai/lib/file-processing.mjs
+;// ../../node_modules/openai/lib/file-processing.mjs
 
 
 /**
@@ -29926,7 +29957,7 @@ async function waitForFileProcessing(resource, id, pollInterval, maxWait) {
         // oxlint-disable-next-line no-await-in-loop -- The timeout and next iteration depend on this response.
         file = await resource.retrieve(id);
         if (performance.now() - start > maxWait) {
-            throw new error_APIConnectionTimeoutError({
+            throw new APIConnectionTimeoutError({
                 message: `Giving up on waiting for file ${id} to finish processing after ${maxWait} milliseconds.`,
             });
         }
@@ -29934,7 +29965,7 @@ async function waitForFileProcessing(resource, id, pollInterval, maxWait) {
     return file;
 }
 //# sourceMappingURL=file-processing.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/openai/resources/files.mjs
+;// ../../node_modules/openai/resources/files.mjs
 // File generated from our OpenAPI spec by Castiron. See CONTRIBUTING.md for details.
 
 
@@ -30065,7 +30096,7 @@ class resources_files_Files extends APIResource {
     content(fileID, options) {
         return this._client.get(path `/files/${fileID}/content`, resources_files_resolveResourceRequestOptions(options, (options) => ({
             ...options,
-            headers: headers_buildHeaders([{ Accept: 'application/binary' }, options?.headers]),
+            headers: buildHeaders([{ Accept: 'application/binary' }, options?.headers]),
             __security: { bearerAuth: true },
             __binaryResponse: true,
         })));
@@ -30078,13 +30109,13 @@ class resources_files_Files extends APIResource {
     }
 }
 //# sourceMappingURL=files.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/openai/resources/fine-tuning/methods.mjs
+;// ../../node_modules/openai/resources/fine-tuning/methods.mjs
 // File generated from our OpenAPI spec by Castiron. See CONTRIBUTING.md for details.
 
 class Methods extends APIResource {
 }
 //# sourceMappingURL=methods.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/openai/resources/fine-tuning/alpha/graders.mjs
+;// ../../node_modules/openai/resources/fine-tuning/alpha/graders.mjs
 // File generated from our OpenAPI spec by Castiron. See CONTRIBUTING.md for details.
 
 function graders_resolveResourceRequestOptions(options, buildOptions) {
@@ -30144,7 +30175,7 @@ class Graders extends APIResource {
     }
 }
 //# sourceMappingURL=graders.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/openai/resources/fine-tuning/alpha/alpha.mjs
+;// ../../node_modules/openai/resources/fine-tuning/alpha/alpha.mjs
 // File generated from our OpenAPI spec by Castiron. See CONTRIBUTING.md for details.
 
 
@@ -30157,7 +30188,7 @@ class Alpha extends APIResource {
 }
 Alpha.Graders = Graders;
 //# sourceMappingURL=alpha.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/openai/resources/fine-tuning/checkpoints/permissions.mjs
+;// ../../node_modules/openai/resources/fine-tuning/checkpoints/permissions.mjs
 // File generated from our OpenAPI spec by Castiron. See CONTRIBUTING.md for details.
 
 
@@ -30302,7 +30333,7 @@ class Permissions extends APIResource {
     }
 }
 //# sourceMappingURL=permissions.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/openai/resources/fine-tuning/checkpoints/checkpoints.mjs
+;// ../../node_modules/openai/resources/fine-tuning/checkpoints/checkpoints.mjs
 // File generated from our OpenAPI spec by Castiron. See CONTRIBUTING.md for details.
 
 
@@ -30315,7 +30346,7 @@ class Checkpoints extends APIResource {
 }
 Checkpoints.Permissions = Permissions;
 //# sourceMappingURL=checkpoints.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/openai/resources/fine-tuning/jobs/checkpoints.mjs
+;// ../../node_modules/openai/resources/fine-tuning/jobs/checkpoints.mjs
 // File generated from our OpenAPI spec by Castiron. See CONTRIBUTING.md for details.
 
 
@@ -30395,7 +30426,7 @@ class checkpoints_Checkpoints extends APIResource {
     }
 }
 //# sourceMappingURL=checkpoints.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/openai/resources/fine-tuning/jobs/jobs.mjs
+;// ../../node_modules/openai/resources/fine-tuning/jobs/jobs.mjs
 // File generated from our OpenAPI spec by Castiron. See CONTRIBUTING.md for details.
 
 
@@ -30573,7 +30604,7 @@ class Jobs extends APIResource {
 }
 Jobs.Checkpoints = checkpoints_Checkpoints;
 //# sourceMappingURL=jobs.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/openai/resources/fine-tuning/fine-tuning.mjs
+;// ../../node_modules/openai/resources/fine-tuning/fine-tuning.mjs
 // File generated from our OpenAPI spec by Castiron. See CONTRIBUTING.md for details.
 
 
@@ -30598,13 +30629,13 @@ FineTuning.Jobs = Jobs;
 FineTuning.Checkpoints = Checkpoints;
 FineTuning.Alpha = Alpha;
 //# sourceMappingURL=fine-tuning.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/openai/resources/graders/grader-models.mjs
+;// ../../node_modules/openai/resources/graders/grader-models.mjs
 // File generated from our OpenAPI spec by Castiron. See CONTRIBUTING.md for details.
 
 class GraderModels extends APIResource {
 }
 //# sourceMappingURL=grader-models.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/openai/resources/graders/graders.mjs
+;// ../../node_modules/openai/resources/graders/graders.mjs
 // File generated from our OpenAPI spec by Castiron. See CONTRIBUTING.md for details.
 
 
@@ -30617,7 +30648,7 @@ class graders_Graders extends APIResource {
 }
 graders_Graders.GraderModels = GraderModels;
 //# sourceMappingURL=graders.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/openai/resources/images.mjs
+;// ../../node_modules/openai/resources/images.mjs
 // File generated from our OpenAPI spec by Castiron. See CONTRIBUTING.md for details.
 
 
@@ -30678,7 +30709,7 @@ class Images extends APIResource {
     }
 }
 //# sourceMappingURL=images.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/openai/resources/live/sessions.mjs
+;// ../../node_modules/openai/resources/live/sessions.mjs
 // File generated from our OpenAPI spec by Castiron. See CONTRIBUTING.md for details.
 
 
@@ -30705,7 +30736,7 @@ class live_sessions_Sessions extends APIResource {
         return this._client.post(path `/live/sessions/${sessionID}/accept`, live_sessions_resolveResourceRequestOptions(options, (options) => ({
             body,
             ...options,
-            headers: headers_buildHeaders([{ Accept: '*/*' }, options?.headers]),
+            headers: buildHeaders([{ Accept: '*/*' }, options?.headers]),
             __security: { bearerAuth: true },
         })));
     }
@@ -30724,7 +30755,7 @@ class live_sessions_Sessions extends APIResource {
     downloadRecording(sessionID, options) {
         return this._client.get(path `/live/sessions/${sessionID}/content`, live_sessions_resolveResourceRequestOptions(options, (options) => ({
             ...options,
-            headers: headers_buildHeaders([{ Accept: 'application/binary' }, options?.headers]),
+            headers: buildHeaders([{ Accept: 'application/binary' }, options?.headers]),
             __security: { bearerAuth: true },
             __binaryResponse: true,
         })));
@@ -30758,7 +30789,7 @@ class live_sessions_Sessions extends APIResource {
     hangup(sessionID, options) {
         return this._client.post(path `/live/sessions/${sessionID}/hangup`, live_sessions_resolveResourceRequestOptions(options, (options) => ({
             ...options,
-            headers: headers_buildHeaders([{ Accept: '*/*' }, options?.headers]),
+            headers: buildHeaders([{ Accept: '*/*' }, options?.headers]),
             __security: { bearerAuth: true },
         })));
     }
@@ -30777,7 +30808,7 @@ class live_sessions_Sessions extends APIResource {
         return this._client.post(path `/live/sessions/${sessionID}/refer`, live_sessions_resolveResourceRequestOptions(options, (options) => ({
             body,
             ...options,
-            headers: headers_buildHeaders([{ Accept: '*/*' }, options?.headers]),
+            headers: buildHeaders([{ Accept: '*/*' }, options?.headers]),
             __security: { bearerAuth: true },
         })));
     }
@@ -30796,25 +30827,25 @@ class live_sessions_Sessions extends APIResource {
         return this._client.post(path `/live/sessions/${sessionID}/reject`, live_sessions_resolveResourceRequestOptions(options, (options) => ({
             body,
             ...options,
-            headers: headers_buildHeaders([{ Accept: '*/*' }, options?.headers]),
+            headers: buildHeaders([{ Accept: '*/*' }, options?.headers]),
             __security: { bearerAuth: true },
         })));
     }
 }
 //# sourceMappingURL=sessions.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/openai/resources/live/forks/forks.mjs
+;// ../../node_modules/openai/resources/live/forks/forks.mjs
 // File generated from our OpenAPI spec by Castiron. See CONTRIBUTING.md for details.
 
 class Forks extends APIResource {
 }
 //# sourceMappingURL=forks.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/openai/resources/live/sideband/sideband.mjs
+;// ../../node_modules/openai/resources/live/sideband/sideband.mjs
 // File generated from our OpenAPI spec by Castiron. See CONTRIBUTING.md for details.
 
 class Sideband extends APIResource {
 }
 //# sourceMappingURL=sideband.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/openai/resources/live/live.mjs
+;// ../../node_modules/openai/resources/live/live.mjs
 // File generated from our OpenAPI spec by Castiron. See CONTRIBUTING.md for details.
 
 
@@ -30857,7 +30888,7 @@ Live.Sideband = Sideband;
 Live.Forks = Forks;
 Live.Sessions = live_sessions_Sessions;
 //# sourceMappingURL=live.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/openai/resources/models.mjs
+;// ../../node_modules/openai/resources/models.mjs
 // File generated from our OpenAPI spec by Castiron. See CONTRIBUTING.md for details.
 
 
@@ -30892,7 +30923,7 @@ class Models extends APIResource {
     }
 }
 //# sourceMappingURL=models.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/openai/resources/moderations.mjs
+;// ../../node_modules/openai/resources/moderations.mjs
 // File generated from our OpenAPI spec by Castiron. See CONTRIBUTING.md for details.
 
 function moderations_resolveResourceRequestOptions(options, buildOptions) {
@@ -30916,7 +30947,7 @@ class Moderations extends APIResource {
     }
 }
 //# sourceMappingURL=moderations.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/openai/internal/multipart-encoding.mjs
+;// ../../node_modules/openai/internal/multipart-encoding.mjs
 // File generated from our OpenAPI spec by Castiron. See CONTRIBUTING.md for details.
 
 
@@ -30935,7 +30966,7 @@ async function encodedMultipartFormRequestOptions(options, client, encodings, ra
         return {
             ...options,
             body: value,
-            headers: headers_buildHeaders([options.headers, { 'content-type': encodings[rawBodyField].content_type }]),
+            headers: buildHeaders([options.headers, { 'content-type': encodings[rawBodyField].content_type }]),
         };
     }
     const encoded = [];
@@ -30961,11 +30992,11 @@ async function encodedMultipartFormRequestOptions(options, client, encodings, ra
     return {
         ...options,
         body: form,
-        headers: headers_buildHeaders([options.headers, { 'content-type': null }]),
+        headers: buildHeaders([options.headers, { 'content-type': null }]),
     };
 }
 //# sourceMappingURL=multipart-encoding.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/openai/resources/realtime/calls.mjs
+;// ../../node_modules/openai/resources/realtime/calls.mjs
 // File generated from our OpenAPI spec by Castiron. See CONTRIBUTING.md for details.
 
 
@@ -30990,7 +31021,7 @@ class Calls extends APIResource {
         return this._client.post('/realtime/calls', calls_resolveResourceRequestOptions(options, (options) => encodedMultipartFormRequestOptions({
             body,
             ...options,
-            headers: headers_buildHeaders([{ Accept: 'application/sdp' }, options?.headers]),
+            headers: buildHeaders([{ Accept: 'application/sdp' }, options?.headers]),
             __security: { bearerAuth: true },
             __binaryResponse: true,
         }, this._client, {
@@ -31013,7 +31044,7 @@ class Calls extends APIResource {
         return this._client.post(path `/realtime/calls/${callID}/accept`, calls_resolveResourceRequestOptions(options, (options) => ({
             body,
             ...options,
-            headers: headers_buildHeaders([{ Accept: '*/*' }, options?.headers]),
+            headers: buildHeaders([{ Accept: '*/*' }, options?.headers]),
             __security: { bearerAuth: true },
         })));
     }
@@ -31028,7 +31059,7 @@ class Calls extends APIResource {
     hangup(callID, options) {
         return this._client.post(path `/realtime/calls/${callID}/hangup`, calls_resolveResourceRequestOptions(options, (options) => ({
             ...options,
-            headers: headers_buildHeaders([{ Accept: '*/*' }, options?.headers]),
+            headers: buildHeaders([{ Accept: '*/*' }, options?.headers]),
             __security: { bearerAuth: true },
         })));
     }
@@ -31046,7 +31077,7 @@ class Calls extends APIResource {
         return this._client.post(path `/realtime/calls/${callID}/refer`, calls_resolveResourceRequestOptions(options, (options) => ({
             body,
             ...options,
-            headers: headers_buildHeaders([{ Accept: '*/*' }, options?.headers]),
+            headers: buildHeaders([{ Accept: '*/*' }, options?.headers]),
             __security: { bearerAuth: true },
         })));
     }
@@ -31062,13 +31093,13 @@ class Calls extends APIResource {
         return this._client.post(path `/realtime/calls/${callID}/reject`, calls_resolveResourceRequestOptions(options, (options) => ({
             body,
             ...options,
-            headers: headers_buildHeaders([{ Accept: '*/*' }, options?.headers]),
+            headers: buildHeaders([{ Accept: '*/*' }, options?.headers]),
             __security: { bearerAuth: true },
         })));
     }
 }
 //# sourceMappingURL=calls.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/openai/resources/realtime/client-secrets.mjs
+;// ../../node_modules/openai/resources/realtime/client-secrets.mjs
 // File generated from our OpenAPI spec by Castiron. See CONTRIBUTING.md for details.
 
 function client_secrets_resolveResourceRequestOptions(options, buildOptions) {
@@ -31107,7 +31138,7 @@ class ClientSecrets extends APIResource {
     }
 }
 //# sourceMappingURL=client-secrets.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/openai/resources/realtime/translations/client-secrets.mjs
+;// ../../node_modules/openai/resources/realtime/translations/client-secrets.mjs
 // File generated from our OpenAPI spec by Castiron. See CONTRIBUTING.md for details.
 
 function translations_client_secrets_resolveResourceRequestOptions(options, buildOptions) {
@@ -31143,7 +31174,7 @@ class client_secrets_ClientSecrets extends APIResource {
     }
 }
 //# sourceMappingURL=client-secrets.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/openai/resources/realtime/translations/translations.mjs
+;// ../../node_modules/openai/resources/realtime/translations/translations.mjs
 // File generated from our OpenAPI spec by Castiron. See CONTRIBUTING.md for details.
 
 
@@ -31156,7 +31187,7 @@ class translations_Translations extends APIResource {
 }
 translations_Translations.ClientSecrets = client_secrets_ClientSecrets;
 //# sourceMappingURL=translations.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/openai/resources/realtime/realtime.mjs
+;// ../../node_modules/openai/resources/realtime/realtime.mjs
 // File generated from our OpenAPI spec by Castiron. See CONTRIBUTING.md for details.
 
 
@@ -31177,7 +31208,7 @@ realtime_Realtime.ClientSecrets = ClientSecrets;
 realtime_Realtime.Calls = Calls;
 realtime_Realtime.Translations = translations_Translations;
 //# sourceMappingURL=realtime.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/openai/resources/responses/input-items.mjs
+;// ../../node_modules/openai/resources/responses/input-items.mjs
 // File generated from our OpenAPI spec by Castiron. See CONTRIBUTING.md for details.
 
 
@@ -31257,7 +31288,7 @@ class input_items_InputItems extends APIResource {
     }
 }
 //# sourceMappingURL=input-items.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/openai/resources/responses/input-tokens.mjs
+;// ../../node_modules/openai/resources/responses/input-tokens.mjs
 // File generated from our OpenAPI spec by Castiron. See CONTRIBUTING.md for details.
 
 function responses_input_tokens_resolveResourceRequestOptions(options, buildOptions) {
@@ -31287,27 +31318,28 @@ class input_tokens_InputTokens extends APIResource {
     }
 }
 //# sourceMappingURL=input-tokens.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/openai/lib/ResponsesParser.mjs
+;// ../../node_modules/openai/lib/ResponsesParser.mjs
+/* unused harmony import specifier */ var ResponsesParser_OpenAIError;
 
 
 
 function isTextFormat(value) {
-    return values_isObj(value) && typeof value['type'] === 'string';
+    return isObj(value) && typeof value['type'] === 'string';
 }
 /** Select the last visible update to the text format, independently of reasoning updates. */
 function effectiveTextFormat({ body }, parseAs) {
-    if (parseAs === null || !values_isObj(body)) {
+    if (parseAs === null || !isObj(body)) {
         return parseAs ?? null;
     }
     const { input } = body;
     if (Array.isArray(input)) {
         for (let index = input.length - 1; index >= 0; index -= 1) {
             const item = input[index];
-            if (!values_isObj(item) || item['type'] !== 'configuration_update') {
+            if (!isObj(item) || item['type'] !== 'configuration_update') {
                 continue;
             }
             const { text } = item;
-            if (!values_isObj(text)) {
+            if (!isObj(text)) {
                 continue;
             }
             const { format } = text;
@@ -31315,18 +31347,18 @@ function effectiveTextFormat({ body }, parseAs) {
                 continue;
             }
             if (format.type === 'text' && parseAs !== undefined) {
-                throw new error_OpenAIError('Cannot use parseAs with a plain-text format update.');
+                throw new OpenAIError('Cannot use parseAs with a plain-text format update.');
             }
             return parseAs ?? format;
         }
     }
     const { text } = body;
-    const format = values_isObj(text) ? text['format'] : null;
+    const format = isObj(text) ? text['format'] : null;
     return parseAs ?? (isTextFormat(format) ? format : null);
 }
 /** Strip local options before sending and resolve the format against the prepared request body. */
 function resolveResponseParseOptions(params, options) {
-    const parseAs = options && values_hasOwn(options, 'parseAs') ? options.parseAs : undefined;
+    const parseAs = options && hasOwn(options, 'parseAs') ? options.parseAs : undefined;
     // Reject a visible plain-text reset before making the request.
     if (parseAs != null) {
         effectiveTextFormat({ body: params }, parseAs);
@@ -31530,10 +31562,10 @@ function ResponsesParser_shouldParseToolCall(params, toolCall) {
 function ResponsesParser_validateInputTools(tools) {
     for (const tool of tools ?? []) {
         if (tool.type !== 'function') {
-            throw new OpenAIError(`Currently only \`function\` tool types support auto-parsing; Received \`${tool.type}\``);
+            throw new ResponsesParser_OpenAIError(`Currently only \`function\` tool types support auto-parsing; Received \`${tool.type}\``);
         }
         if (tool.function.strict !== true) {
-            throw new OpenAIError(`The \`${tool.function.name}\` tool is not marked with \`strict: true\`. Only strict function tools can be auto-parsed`);
+            throw new ResponsesParser_OpenAIError(`The \`${tool.function.name}\` tool is not marked with \`strict: true\`. Only strict function tools can be auto-parsed`);
         }
     }
 }
@@ -31556,7 +31588,7 @@ function addOutputText(rsp) {
     rsp.output_text = texts.join('');
 }
 //# sourceMappingURL=ResponsesParser.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/openai/internal/responses/output-text-index.mjs
+;// ../../node_modules/openai/internal/responses/output-text-index.mjs
 /**
  * Stores output text lengths in a complete binary segment tree.
  *
@@ -31630,7 +31662,7 @@ class OutputTextIndex {
     }
 }
 //# sourceMappingURL=output-text-index.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/openai/internal/responses/canonical-output-text.mjs
+;// ../../node_modules/openai/internal/responses/canonical-output-text.mjs
 
 function createCanonicalResponseContext() {
     return {
@@ -31757,7 +31789,8 @@ function updateOutputText(context, snapshot, outputIndex, previousText, nextText
             snapshot.output_text.slice(offset + previousText.length);
 }
 //# sourceMappingURL=canonical-output-text.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/openai/internal/responses/response-accumulator.mjs
+;// ../../node_modules/openai/internal/responses/response-accumulator.mjs
+/* unused harmony import specifier */ var response_accumulator_OpenAIError;
 
 
 
@@ -31768,13 +31801,13 @@ function validateArrayIndex(collection, index, kind, allowAppend = false) {
         !Number.isSafeInteger(index) ||
         index < 0 ||
         index > collection.length ||
-        (index === collection.length ? !allowAppend || index in collection : !values_hasOwn(collection, index))) {
-        throw new error_OpenAIError(`missing ${kind} at index ${index}`);
+        (index === collection.length ? !allowAppend || index in collection : !hasOwn(collection, index))) {
+        throw new OpenAIError(`missing ${kind} at index ${index}`);
     }
 }
 function validateArrayAppend(collection, index, kind) {
     if (index !== collection.length) {
-        throw new error_OpenAIError(`missing ${kind} at index ${index}`);
+        throw new OpenAIError(`missing ${kind} at index ${index}`);
     }
     validateArrayIndex(collection, index, kind, true);
 }
@@ -31782,7 +31815,7 @@ function getOutput(snapshot, outputIndex) {
     validateArrayIndex(snapshot.output, outputIndex, 'output');
     const output = snapshot.output[outputIndex];
     if (!output) {
-        throw new error_OpenAIError(`missing output at index ${outputIndex}`);
+        throw new OpenAIError(`missing output at index ${outputIndex}`);
     }
     return output;
 }
@@ -31794,27 +31827,27 @@ function hasRoutedOutputCallIdentity(output) {
 }
 function getOutputItemIdentityKeys(output, eventType) {
     // oxlint-disable-next-line anti-slop/no-runtime-typeof -- Validate untrusted streamed item identifiers and discriminators before mutating the response snapshot.
-    if (!values_hasOwn(output, 'type') || typeof output.type !== 'string') {
-        throw new error_OpenAIError(`expected an own output item type for ${eventType}`);
+    if (!hasOwn(output, 'type') || typeof output.type !== 'string') {
+        throw new OpenAIError(`expected an own output item type for ${eventType}`);
     }
     const optionalPlatformID = output.type === 'function_call' || output.type === 'custom_tool_call';
     const identities = [];
-    if (values_hasOwn(output, 'id')) {
+    if (hasOwn(output, 'id')) {
         // oxlint-disable-next-line anti-slop/no-runtime-typeof -- Validate untrusted streamed item identifiers and discriminators before mutating the response snapshot.
         if (typeof output.id !== 'string' || (output.id.length === 0 && output.type !== 'computer_call')) {
-            throw new error_OpenAIError(`expected a non-empty output item id for ${eventType}`);
+            throw new OpenAIError(`expected a non-empty output item id for ${eventType}`);
         }
         identities.push(`id:${output.id}`);
     }
     else if (!optionalPlatformID) {
-        throw new error_OpenAIError(`expected a non-empty output item id for ${eventType}`);
+        throw new OpenAIError(`expected a non-empty output item id for ${eventType}`);
     }
     if (hasRoutedOutputCallIdentity(output)) {
-        if (!values_hasOwn(output, 'call_id') ||
+        if (!hasOwn(output, 'call_id') ||
             // oxlint-disable-next-line anti-slop/no-runtime-typeof -- Validate untrusted streamed call identifiers before mutating the response snapshot.
             typeof output.call_id !== 'string' ||
             (output.call_id.length === 0 && output.type !== 'function_call')) {
-            throw new error_OpenAIError(`expected a non-empty output item call_id for ${eventType}`);
+            throw new OpenAIError(`expected a non-empty output item call_id for ${eventType}`);
         }
         identities.push(`call:${output.type}:${output.call_id}`);
     }
@@ -31823,7 +31856,7 @@ function getOutputItemIdentityKeys(output, eventType) {
 function assertOutputItemIdentitiesAvailable(identities, keys) {
     for (const key of keys) {
         if (identities.has(key)) {
-            throw new error_OpenAIError(`duplicate output item identity '${key}'`);
+            throw new OpenAIError(`duplicate output item identity '${key}'`);
         }
     }
 }
@@ -31920,19 +31953,19 @@ function getExpectedOutputItemType(event) {
 function validateResponseOutputItemIdentity(output, replacement, eventType) {
     getOutputItemIdentityKeys(output, eventType);
     getOutputItemIdentityKeys(replacement, eventType);
-    if (!values_hasOwn(replacement, 'type') || output.type !== replacement.type) {
-        throw new error_OpenAIError(`expected output item type '${output.type}', got '${replacement.type}'`);
+    if (!hasOwn(replacement, 'type') || output.type !== replacement.type) {
+        throw new OpenAIError(`expected output item type '${output.type}', got '${replacement.type}'`);
     }
-    const outputID = values_hasOwn(output, 'id') ? output.id : undefined;
-    const replacementID = values_hasOwn(replacement, 'id') ? replacement.id : undefined;
+    const outputID = hasOwn(output, 'id') ? output.id : undefined;
+    const replacementID = hasOwn(replacement, 'id') ? replacement.id : undefined;
     const addsOptionalID = outputID === undefined && (output.type === 'function_call' || output.type === 'custom_tool_call');
     if (outputID !== replacementID && !addsOptionalID) {
-        throw new error_OpenAIError(`expected output item id '${outputID}', got '${replacementID}'`);
+        throw new OpenAIError(`expected output item id '${outputID}', got '${replacementID}'`);
     }
     if (hasRoutedOutputCallIdentity(output) &&
         hasRoutedOutputCallIdentity(replacement) &&
         output.call_id !== replacement.call_id) {
-        throw new error_OpenAIError(`expected output item call_id '${output.call_id}', got '${replacement.call_id}'`);
+        throw new OpenAIError(`expected output item call_id '${output.call_id}', got '${replacement.call_id}'`);
     }
 }
 function validateOutputItemIdentity(event, snapshot, rejectInvalidShellTargets) {
@@ -31945,37 +31978,37 @@ function validateOutputItemIdentity(event, snapshot, rejectInvalidShellTargets) 
             event.type === 'response.shell_call_command.delta' ||
             event.type === 'response.shell_call_command.done')) {
         const output = getOutput(snapshot, event.output_index);
-        if (!values_hasOwn(output, 'type') || output.type !== 'shell_call') {
-            throw new error_OpenAIError(`expected output item type 'shell_call', got '${output.type}'`);
+        if (!hasOwn(output, 'type') || output.type !== 'shell_call') {
+            throw new OpenAIError(`expected output item type 'shell_call', got '${output.type}'`);
         }
         return;
     }
     if (event.type !== 'response.content_part.added' &&
         event.type !== 'response.content_part.done' &&
-        !values_hasOwn(expectedOutputItemTypes, event.type)) {
+        !hasOwn(expectedOutputItemTypes, event.type)) {
         return;
     }
     // SAFETY: The event type was classified as item-scoped; the following checks validate its own item_id before use.
     const itemEvent = event;
     // oxlint-disable-next-line anti-slop/no-runtime-typeof -- Validate untrusted streamed item identifiers and discriminators before mutating the response snapshot.
-    if (!values_hasOwn(event, 'item_id') || typeof itemEvent.item_id !== 'string' || itemEvent.item_id.length === 0) {
-        throw new error_OpenAIError(`expected a non-empty item_id for ${event.type}`);
+    if (!hasOwn(event, 'item_id') || typeof itemEvent.item_id !== 'string' || itemEvent.item_id.length === 0) {
+        throw new OpenAIError(`expected a non-empty item_id for ${event.type}`);
     }
     const output = getOutput(snapshot, itemEvent.output_index);
-    const outputID = values_hasOwn(output, 'id') ? output.id : undefined;
+    const outputID = hasOwn(output, 'id') ? output.id : undefined;
     if (outputID !== itemEvent.item_id) {
-        throw new error_OpenAIError(`expected item_id '${outputID}', got '${itemEvent.item_id}'`);
+        throw new OpenAIError(`expected item_id '${outputID}', got '${itemEvent.item_id}'`);
     }
     const expectedType = getExpectedOutputItemType(itemEvent);
     if (output.type !== expectedType) {
-        throw new error_OpenAIError(`expected output item type '${expectedType}', got '${output.type}'`);
+        throw new OpenAIError(`expected output item type '${expectedType}', got '${output.type}'`);
     }
 }
 function getContent(content, contentIndex) {
     validateArrayIndex(content, contentIndex, 'content');
     const part = content[contentIndex];
     if (!part) {
-        throw new error_OpenAIError(`missing content at index ${contentIndex}`);
+        throw new OpenAIError(`missing content at index ${contentIndex}`);
     }
     return part;
 }
@@ -32062,7 +32095,7 @@ const supportedResponseEventTypes = createSupportedResponseEventTypes([
     'error',
 ]);
 function response_accumulator_assertNever(_value) {
-    throw new error_OpenAIError('Unhandled response stream event: unknown');
+    throw new OpenAIError('Unhandled response stream event: unknown');
 }
 const responseEventRoutingFields = [
     'item_id',
@@ -32098,7 +32131,7 @@ function sanitizeResponseEvent(event) {
         type === 'response.shell_call_command.added' ||
         type === 'response.shell_call_command.delta' ||
         type === 'response.shell_call_command.done' ||
-        values_hasOwn(expectedOutputItemTypes, type);
+        hasOwn(expectedOutputItemTypes, type);
     if (itemScoped) {
         try {
             for (const field of responseEventRoutingFields) {
@@ -32128,7 +32161,7 @@ function sanitizeResponseEvent(event) {
 function replaceResponseOutputItem(context, snapshot, outputIndex, replacement, updateText = true) {
     const output = getOutput(snapshot, outputIndex);
     validateResponseOutputItemIdentity(output, replacement, 'response.output_item.done');
-    if (!values_hasOwn(output, 'id') && values_hasOwn(replacement, 'id')) {
+    if (!hasOwn(output, 'id') && hasOwn(replacement, 'id')) {
         const { identities } = getResponseOutputIdentityIndex(context, snapshot);
         addOutputItemIdentities(identities, [`id:${replacement.id}`]);
     }
@@ -32237,7 +32270,7 @@ function accumulateContentPartDoneEvent(event, snapshot, context) {
             else if (output.type === 'reasoning' && part.type === 'reasoning_text') {
                 const { content } = output;
                 if (!content) {
-                    throw new error_OpenAIError(`missing content at index ${event.content_index}`);
+                    throw new OpenAIError(`missing content at index ${event.content_index}`);
                 }
                 getContent(content, event.content_index);
                 content[event.content_index] = part;
@@ -32252,7 +32285,7 @@ function accumulateContentPartDoneEvent(event, snapshot, context) {
 // Streamed logprobs have a looser type than final output: bytes and even the
 // top token fields may be missing. Do not fabricate them in typed SSE snapshots.
 function isLogprobWithBytes(value) {
-    return (values_isObj(value) &&
+    return (isObj(value) &&
         typeof value['token'] === 'string' &&
         typeof value['logprob'] === 'number' &&
         Array.isArray(value['bytes']) &&
@@ -32292,7 +32325,7 @@ function accumulateOutputTextEvent(event, snapshot, context) {
             if (output.type === 'message') {
                 const content = getContent(output.content, event.content_index);
                 if (content.type !== 'output_text') {
-                    throw new error_OpenAIError(`expected content to be 'output_text', got ${content.type}`);
+                    throw new OpenAIError(`expected content to be 'output_text', got ${content.type}`);
                 }
                 accumulateOutputLogprobs(content, event);
                 const previousText = content.text;
@@ -32321,7 +32354,7 @@ function accumulateOutputTextEvent(event, snapshot, context) {
             if (output.type === 'message') {
                 const content = getContent(output.content, event.content_index);
                 if (content.type !== 'output_text') {
-                    throw new error_OpenAIError(`expected content to be 'output_text', got ${content.type}`);
+                    throw new OpenAIError(`expected content to be 'output_text', got ${content.type}`);
                 }
                 accumulateOutputLogprobs(content, event);
                 const previousText = content.text;
@@ -32337,7 +32370,7 @@ function accumulateOutputTextEvent(event, snapshot, context) {
             if (output.type === 'message') {
                 const content = getContent(output.content, event.content_index);
                 if (content.type !== 'output_text') {
-                    throw new error_OpenAIError(`expected content to be 'output_text', got ${content.type}`);
+                    throw new OpenAIError(`expected content to be 'output_text', got ${content.type}`);
                 }
                 validateArrayIndex(content.annotations, event.annotation_index, 'annotation', true);
                 // SAFETY: The output_text discriminator and annotation index were checked; the annotation is cloned from the corresponding API event contract.
@@ -32357,7 +32390,7 @@ function accumulateRefusalAndArgumentsEvent(event, snapshot) {
             if (output.type === 'message') {
                 const content = getContent(output.content, event.content_index);
                 if (content.type !== 'refusal') {
-                    throw new error_OpenAIError(`expected content to be 'refusal', got ${content.type}`);
+                    throw new OpenAIError(`expected content to be 'refusal', got ${content.type}`);
                 }
                 content.refusal += event.delta;
             }
@@ -32368,7 +32401,7 @@ function accumulateRefusalAndArgumentsEvent(event, snapshot) {
             if (output.type === 'message') {
                 const content = getContent(output.content, event.content_index);
                 if (content.type !== 'refusal') {
-                    throw new error_OpenAIError(`expected content to be 'refusal', got ${content.type}`);
+                    throw new OpenAIError(`expected content to be 'refusal', got ${content.type}`);
                 }
                 content.refusal = event.refusal;
             }
@@ -32470,11 +32503,11 @@ function accumulateReasoningEvent(event, snapshot) {
             const output = getOutput(snapshot, event.output_index);
             if (output.type === 'reasoning') {
                 if (!output.content) {
-                    throw new error_OpenAIError(`missing content at index ${event.content_index}`);
+                    throw new OpenAIError(`missing content at index ${event.content_index}`);
                 }
                 const content = getContent(output.content, event.content_index);
                 if (content.type !== 'reasoning_text') {
-                    throw new error_OpenAIError(`expected content to be 'reasoning_text', got ${content.type}`);
+                    throw new OpenAIError(`expected content to be 'reasoning_text', got ${content.type}`);
                 }
                 content.text += event.delta;
             }
@@ -32484,11 +32517,11 @@ function accumulateReasoningEvent(event, snapshot) {
             const output = getOutput(snapshot, event.output_index);
             if (output.type === 'reasoning') {
                 if (!output.content) {
-                    throw new error_OpenAIError(`missing content at index ${event.content_index}`);
+                    throw new OpenAIError(`missing content at index ${event.content_index}`);
                 }
                 const content = getContent(output.content, event.content_index);
                 if (content.type !== 'reasoning_text') {
-                    throw new error_OpenAIError(`expected content to be 'reasoning_text', got ${content.type}`);
+                    throw new OpenAIError(`expected content to be 'reasoning_text', got ${content.type}`);
                 }
                 content.text = event.text;
             }
@@ -32757,7 +32790,7 @@ function isResponseOutputEvent(event) {
 function accumulateWebSocketOutput(event, snapshot, context) {
     const dispatchEvent = sanitizeResponseEvent(event);
     if (!accumulateResponseOutput(dispatchEvent, snapshot, context, true)) {
-        throw new OpenAIError('Unsupported WebSocket output event');
+        throw new response_accumulator_OpenAIError('Unsupported WebSocket output event');
     }
 }
 function accumulateResponseWithContext(event, snapshot, context, rejectInvalidShellTargets = false, prepareSanitizedEvent) {
@@ -32766,7 +32799,7 @@ function accumulateResponseWithContext(event, snapshot, context, rejectInvalidSh
         const prepared = prepareSanitizedEvent(dispatchEvent);
         if (prepared === null) {
             if (!snapshot) {
-                throw new error_OpenAIError('Cannot ignore a response event before response.created.');
+                throw new OpenAIError('Cannot ignore a response event before response.created.');
             }
             return snapshot;
         }
@@ -32774,7 +32807,7 @@ function accumulateResponseWithContext(event, snapshot, context, rejectInvalidSh
     }
     if (!snapshot) {
         if (dispatchEvent.type !== 'response.created') {
-            throw new error_OpenAIError(`When snapshot hasn't been set yet, expected 'response.created' event, got ${dispatchEvent.type}`);
+            throw new OpenAIError(`When snapshot hasn't been set yet, expected 'response.created' event, got ${dispatchEvent.type}`);
         }
         return cloneValidatedResponse(context, dispatchEvent.response);
     }
@@ -32787,7 +32820,7 @@ function accumulateResponseWithContext(event, snapshot, context, rejectInvalidSh
     return response_accumulator_assertNever(dispatchEvent);
 }
 //# sourceMappingURL=response-accumulator.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/openai/lib/responses/ResponseStream.mjs
+;// ../../node_modules/openai/lib/responses/ResponseStream.mjs
 var _ResponseStream_instances, _ResponseStream_params, _ResponseStream_currentResponseSnapshot, _ResponseStream_finalResponse, _ResponseStream_accumulatorContext, _ResponseStream_outputPositions, _ResponseStream_wireByIdentity, _ResponseStream_interimOrderDirty, _ResponseStream_completedOutput, _ResponseStream_unfinishedOutput, _ResponseStream_beginRequest, _ResponseStream_prepareEvent, _ResponseStream_prepareOutputEvent, _ResponseStream_outputAtWireIndex, _ResponseStream_assertComplete, _ResponseStream_recordOutput, _ResponseStream_reorderInterimOutput, _ResponseStream_updateInterimResponse, _ResponseStream_addEvent, _ResponseStream_endRequest;
 
 
@@ -32951,18 +32984,18 @@ class ResponseStream extends EventStream {
             event.type === 'response.completed' ||
             event.type === 'response.failed' ||
             event.type === 'response.incomplete') {
-            if (!values_hasOwn(event, 'response')) {
-                throw new error_OpenAIError('Lifecycle events require their own response field.');
+            if (!hasOwn(event, 'response')) {
+                throw new OpenAIError('Lifecycle events require their own response field.');
             }
             const { response: wireResponse, ...fields } = event;
-            if (!values_isObj(wireResponse)) {
-                throw new error_OpenAIError('Lifecycle events require a response object.');
+            if (!isObj(wireResponse)) {
+                throw new OpenAIError('Lifecycle events require a response object.');
             }
             let response = structuredClone(wireResponse);
             if (__classPrivateFieldGet(this, _ResponseStream_currentResponseSnapshot, "f") && response.id !== __classPrivateFieldGet(this, _ResponseStream_currentResponseSnapshot, "f").id) {
-                throw new error_OpenAIError('Lifecycle response identity changed.');
+                throw new OpenAIError('Lifecycle response identity changed.');
             }
-            if (!values_hasOwn(response, 'output') || response.output == null) {
+            if (!hasOwn(response, 'output') || response.output == null) {
                 let output;
                 if (event.type === 'response.completed') {
                     output = [...__classPrivateFieldGet(this, _ResponseStream_completedOutput, "f")]
@@ -32993,12 +33026,12 @@ class ResponseStream extends EventStream {
         }
         return __classPrivateFieldGet(this, _ResponseStream_instances, "m", _ResponseStream_prepareOutputEvent).call(this, event);
     }, _ResponseStream_prepareOutputEvent = function _ResponseStream_prepareOutputEvent(event) {
-        if (!__classPrivateFieldGet(this, _ResponseStream_currentResponseSnapshot, "f") || !values_hasOwn(event, 'output_index') || !('output_index' in event)) {
+        if (!__classPrivateFieldGet(this, _ResponseStream_currentResponseSnapshot, "f") || !hasOwn(event, 'output_index') || !('output_index' in event)) {
             return event;
         }
         const index = event.output_index;
         if (!Number.isSafeInteger(index) || index < 0) {
-            throw new error_OpenAIError('Invalid response output index.');
+            throw new OpenAIError('Invalid response output index.');
         }
         let position;
         if (event.type === 'response.output_item.added') {
@@ -33006,14 +33039,14 @@ class ResponseStream extends EventStream {
                 return null;
             }
             if (__classPrivateFieldGet(this, _ResponseStream_completedOutput, "f").has(index) || __classPrivateFieldGet(this, _ResponseStream_unfinishedOutput, "f").has(index)) {
-                throw new error_OpenAIError(`Duplicate response output index ${index}.`);
+                throw new OpenAIError(`Duplicate response output index ${index}.`);
             }
             position = __classPrivateFieldGet(this, _ResponseStream_currentResponseSnapshot, "f").output.length;
         }
         else {
             const existing = __classPrivateFieldGet(this, _ResponseStream_outputPositions, "f").get(index);
             if (existing === undefined) {
-                throw new error_OpenAIError(`missing output at index ${index}`);
+                throw new OpenAIError(`missing output at index ${index}`);
             }
             position = existing;
         }
@@ -33041,11 +33074,11 @@ class ResponseStream extends EventStream {
         for (const [wireIndex, identity] of __classPrivateFieldGet(this, _ResponseStream_unfinishedOutput, "f")) {
             const replacement = finalItems.get(identity);
             if (!replacement) {
-                throw new error_OpenAIError('Cannot complete response with unfinished output items.');
+                throw new OpenAIError('Cannot complete response with unfinished output items.');
             }
             const previous = __classPrivateFieldGet(this, _ResponseStream_instances, "m", _ResponseStream_outputAtWireIndex).call(this, wireIndex);
             if (!previous) {
-                throw new error_OpenAIError('Cannot complete response with a missing output identity.');
+                throw new OpenAIError('Cannot complete response with a missing output identity.');
             }
             validateResponseOutputItemIdentity(previous, replacement, 'response.completed');
         }
@@ -33073,7 +33106,7 @@ class ResponseStream extends EventStream {
                 if (positions.has(wireIndex) ||
                     (done && outputIdentity(done) !== identity) ||
                     (unfinished !== undefined && unfinished !== identity)) {
-                    throw new error_OpenAIError('Response snapshot has conflicting output positions.');
+                    throw new OpenAIError('Response snapshot has conflicting output positions.');
                 }
                 const previousItem = __classPrivateFieldGet(this, _ResponseStream_instances, "m", _ResponseStream_outputAtWireIndex).call(this, wireIndex);
                 if (previousItem) {
@@ -33108,7 +33141,7 @@ class ResponseStream extends EventStream {
         else if (event.type === 'response.output_item.done') {
             const item = response.output[position];
             if (!item) {
-                throw new error_OpenAIError(`missing output at index ${event.output_index}`);
+                throw new OpenAIError(`missing output at index ${event.output_index}`);
             }
             __classPrivateFieldGet(this, _ResponseStream_completedOutput, "f").set(event.output_index, structuredClone(item));
             __classPrivateFieldGet(this, _ResponseStream_unfinishedOutput, "f").delete(event.output_index);
@@ -33134,7 +33167,7 @@ class ResponseStream extends EventStream {
         if (!Array.isArray(incoming.output)) {
             return false;
         }
-        const suppliedText = values_hasOwn(incoming, 'output_text') ? incoming.output_text : undefined;
+        const suppliedText = hasOwn(incoming, 'output_text') ? incoming.output_text : undefined;
         if (incoming.output.length !== 0) {
             // The temporary response validates only the supplied items. Its derived
             // output_text is not the aggregate for the retained full response.
@@ -33172,7 +33205,7 @@ class ResponseStream extends EventStream {
             __classPrivateFieldGet(this, _ResponseStream_accumulatorContext, "f").canonicalSnapshot = undefined;
         }
         for (const key of Object.keys(snapshot)) {
-            if (!values_hasOwn(incoming, key)) {
+            if (!hasOwn(incoming, key)) {
                 Reflect.deleteProperty(snapshot, key);
             }
         }
@@ -33202,10 +33235,10 @@ class ResponseStream extends EventStream {
             dispatchEvent = sanitizedEvent;
             const prepared = __classPrivateFieldGet(this, _ResponseStream_instances, "m", _ResponseStream_prepareEvent).call(this, sanitizedEvent);
             if (prepared) {
-                if (values_hasOwn(prepared, 'output_index') && 'output_index' in prepared) {
+                if (hasOwn(prepared, 'output_index') && 'output_index' in prepared) {
                     outputPosition = prepared.output_index;
                 }
-                else if (values_hasOwn(prepared, 'response') && 'response' in prepared) {
+                else if (hasOwn(prepared, 'response') && 'response' in prepared) {
                     dispatchEvent = prepared;
                     if ((prepared.type === 'response.created' ||
                         prepared.type === 'response.queued' ||
@@ -33249,15 +33282,15 @@ class ResponseStream extends EventStream {
             case 'response.output_text.delta': {
                 const output = response.output[outputPosition ?? wireSnapshot.output_index];
                 if (!output) {
-                    throw new error_OpenAIError(`missing output at index ${wireSnapshot.output_index}`);
+                    throw new OpenAIError(`missing output at index ${wireSnapshot.output_index}`);
                 }
                 if (output.type === 'message') {
                     const content = output.content[wireSnapshot.content_index];
                     if (!content) {
-                        throw new error_OpenAIError(`missing content at index ${wireSnapshot.content_index}`);
+                        throw new OpenAIError(`missing content at index ${wireSnapshot.content_index}`);
                     }
                     if (content.type !== 'output_text') {
-                        throw new error_OpenAIError(`expected content to be 'output_text', got ${content.type}`);
+                        throw new OpenAIError(`expected content to be 'output_text', got ${content.type}`);
                     }
                     maybeEmit('response.output_text.delta', {
                         ...structuredClone(wireSnapshot),
@@ -33269,7 +33302,7 @@ class ResponseStream extends EventStream {
             case 'response.function_call_arguments.delta': {
                 const output = response.output[outputPosition ?? wireSnapshot.output_index];
                 if (!output) {
-                    throw new error_OpenAIError(`missing output at index ${wireSnapshot.output_index}`);
+                    throw new OpenAIError(`missing output at index ${wireSnapshot.output_index}`);
                 }
                 if (output.type === 'function_call') {
                     maybeEmit('response.function_call_arguments.delta', {
@@ -33286,11 +33319,11 @@ class ResponseStream extends EventStream {
         }
     }, _ResponseStream_endRequest = function _ResponseStream_endRequest(format) {
         if (this.ended) {
-            throw new error_OpenAIError(`stream has ended, this shouldn't happen`);
+            throw new OpenAIError(`stream has ended, this shouldn't happen`);
         }
         const snapshot = __classPrivateFieldGet(this, _ResponseStream_currentResponseSnapshot, "f");
         if (!snapshot) {
-            throw new error_OpenAIError(`request ended without sending any events`);
+            throw new OpenAIError(`request ended without sending any events`);
         }
         __classPrivateFieldGet(this, _ResponseStream_instances, "m", _ResponseStream_reorderInterimOutput).call(this, snapshot);
         __classPrivateFieldSet(this, _ResponseStream_currentResponseSnapshot, undefined, "f");
@@ -33320,7 +33353,7 @@ class ResponseStream extends EventStream {
         await this.done();
         const response = __classPrivateFieldGet(this, _ResponseStream_finalResponse, "f");
         if (!response) {
-            throw new error_OpenAIError('stream ended without producing a Response');
+            throw new OpenAIError('stream ended without producing a Response');
         }
         return response;
     }
@@ -33336,15 +33369,15 @@ async function cancelUnconsumedBody(body) {
 function outputIdentity(item) {
     return JSON.stringify([
         item.type,
-        !hasRoutedOutputCallIdentity(item) && values_hasOwn(item, 'id') ? item.id : null,
-        values_hasOwn(item, 'call_id') && 'call_id' in item ? item.call_id : null,
+        !hasRoutedOutputCallIdentity(item) && hasOwn(item, 'id') ? item.id : null,
+        hasOwn(item, 'call_id') && 'call_id' in item ? item.call_id : null,
     ]);
 }
 function finalizeResponse(snapshot, params, format) {
     return maybeParseResponse(snapshot, params, format);
 }
 //# sourceMappingURL=ResponseStream.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/openai/resources/responses/responses.mjs
+;// ../../node_modules/openai/resources/responses/responses.mjs
 // File generated from our OpenAPI spec by Castiron. See CONTRIBUTING.md for details.
 
 
@@ -33463,7 +33496,7 @@ class responses_Responses extends APIResource {
     delete(responseID, options) {
         return this._client.delete(path `/responses/${responseID}`, responses_responses_resolveResourceRequestOptions(options, (options) => ({
             ...options,
-            headers: headers_buildHeaders([{ Accept: '*/*' }, options?.headers]),
+            headers: buildHeaders([{ Accept: '*/*' }, options?.headers]),
             __security: { bearerAuth: true },
         })));
     }
@@ -33519,7 +33552,7 @@ class responses_Responses extends APIResource {
 responses_Responses.InputItems = input_items_InputItems;
 responses_Responses.InputTokens = input_tokens_InputTokens;
 //# sourceMappingURL=responses.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/openai/resources/safety/alerts.mjs
+;// ../../node_modules/openai/resources/safety/alerts.mjs
 // File generated from our OpenAPI spec by Castiron. See CONTRIBUTING.md for details.
 
 
@@ -33535,7 +33568,7 @@ class Alerts extends APIResource {
     }
 }
 //# sourceMappingURL=alerts.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/openai/resources/safety/cases.mjs
+;// ../../node_modules/openai/resources/safety/cases.mjs
 // File generated from our OpenAPI spec by Castiron. See CONTRIBUTING.md for details.
 
 
@@ -33551,7 +33584,7 @@ class Cases extends APIResource {
     }
 }
 //# sourceMappingURL=cases.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/openai/resources/safety/safety.mjs
+;// ../../node_modules/openai/resources/safety/safety.mjs
 // File generated from our OpenAPI spec by Castiron. See CONTRIBUTING.md for details.
 
 
@@ -33568,7 +33601,7 @@ class Safety extends APIResource {
 Safety.Cases = Cases;
 Safety.Alerts = Alerts;
 //# sourceMappingURL=safety.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/openai/resources/skills/content.mjs
+;// ../../node_modules/openai/resources/skills/content.mjs
 // File generated from our OpenAPI spec by Castiron. See CONTRIBUTING.md for details.
 
 
@@ -33583,14 +33616,14 @@ class content_Content extends APIResource {
     retrieve(skillID, options) {
         return this._client.get(path `/skills/${skillID}/content`, skills_content_resolveResourceRequestOptions(options, (options) => ({
             ...options,
-            headers: headers_buildHeaders([{ Accept: 'application/binary' }, options?.headers]),
+            headers: buildHeaders([{ Accept: 'application/binary' }, options?.headers]),
             __security: { bearerAuth: true },
             __binaryResponse: true,
         })));
     }
 }
 //# sourceMappingURL=content.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/openai/resources/skills/versions/content.mjs
+;// ../../node_modules/openai/resources/skills/versions/content.mjs
 // File generated from our OpenAPI spec by Castiron. See CONTRIBUTING.md for details.
 
 
@@ -33606,14 +33639,14 @@ class versions_content_Content extends APIResource {
         const { skill_id } = params;
         return this._client.get(path `/skills/${skill_id}/versions/${version}/content`, versions_content_resolveResourceRequestOptions(options, (options) => ({
             ...options,
-            headers: headers_buildHeaders([{ Accept: 'application/binary' }, options?.headers]),
+            headers: buildHeaders([{ Accept: 'application/binary' }, options?.headers]),
             __security: { bearerAuth: true },
             __binaryResponse: true,
         })));
     }
 }
 //# sourceMappingURL=content.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/openai/resources/skills/versions/versions.mjs
+;// ../../node_modules/openai/resources/skills/versions/versions.mjs
 // File generated from our OpenAPI spec by Castiron. See CONTRIBUTING.md for details.
 
 
@@ -33721,7 +33754,7 @@ class Versions extends APIResource {
 }
 Versions.Content = versions_content_Content;
 //# sourceMappingURL=versions.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/openai/resources/skills/skills.mjs
+;// ../../node_modules/openai/resources/skills/skills.mjs
 // File generated from our OpenAPI spec by Castiron. See CONTRIBUTING.md for details.
 
 
@@ -33841,7 +33874,7 @@ class Skills extends APIResource {
 Skills.Content = content_Content;
 Skills.Versions = Versions;
 //# sourceMappingURL=skills.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/openai/resources/uploads/parts.mjs
+;// ../../node_modules/openai/resources/uploads/parts.mjs
 // File generated from our OpenAPI spec by Castiron. See CONTRIBUTING.md for details.
 
 
@@ -33872,7 +33905,7 @@ class Parts extends APIResource {
     }
 }
 //# sourceMappingURL=parts.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/openai/resources/uploads/uploads.mjs
+;// ../../node_modules/openai/resources/uploads/uploads.mjs
 // File generated from our OpenAPI spec by Castiron. See CONTRIBUTING.md for details.
 
 
@@ -33954,7 +33987,7 @@ class Uploads extends APIResource {
 }
 Uploads.Parts = Parts;
 //# sourceMappingURL=uploads.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/openai/lib/vector-store-polling.mjs
+;// ../../node_modules/openai/lib/vector-store-polling.mjs
 
 /**
  * Polls an attached file through the resource's retrieve method until it completes,
@@ -33975,7 +34008,7 @@ function pollVectorStoreFileBatch(resource, vectorStoreID, batchID, options) {
     return pollWithResponse((headers) => resource.retrieve(batchID, { vector_store_id: vectorStoreID }, { ...options, headers }), ['in_progress'], ['failed', 'cancelled', 'completed'], options);
 }
 //# sourceMappingURL=vector-store-polling.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/openai/lib/Util.mjs
+;// ../../node_modules/openai/lib/Util.mjs
 /**
  * Like `Promise.allSettled()` but throws an error if any promises are rejected.
  * Rejection reasons remain available on the thrown error's non-enumerable `rejections`
@@ -34001,7 +34034,7 @@ const allSettledWithThrow = async (promises) => {
     return values;
 };
 //# sourceMappingURL=Util.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/openai/lib/vector-store-upload.mjs
+;// ../../node_modules/openai/lib/vector-store-upload.mjs
 
 /**
  * Uploads files with a shared iterator, then creates and polls the batch. Every
@@ -34040,7 +34073,7 @@ async function uploadAndPollVectorStoreFileBatch(resource, client, vectorStoreId
     return await resource.createAndPoll(vectorStoreId, { file_ids: allFileIds }, options);
 }
 //# sourceMappingURL=vector-store-upload.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/openai/resources/vector-stores/file-batches.mjs
+;// ../../node_modules/openai/resources/vector-stores/file-batches.mjs
 // File generated from our OpenAPI spec by Castiron. See CONTRIBUTING.md for details.
 
 
@@ -34059,7 +34092,7 @@ class FileBatches extends APIResource {
         return this._client.post(path `/vector_stores/${vectorStoreID}/file_batches`, file_batches_resolveResourceRequestOptions(options, (options) => ({
             body,
             ...options,
-            headers: headers_buildHeaders([{ 'OpenAI-Beta': 'assistants=v2' }, options?.headers]),
+            headers: buildHeaders([{ 'OpenAI-Beta': 'assistants=v2' }, options?.headers]),
             __security: { bearerAuth: true },
         })));
     }
@@ -34070,7 +34103,7 @@ class FileBatches extends APIResource {
         const { vector_store_id } = params;
         return this._client.get(path `/vector_stores/${vector_store_id}/file_batches/${batchID}`, file_batches_resolveResourceRequestOptions(options, (options) => ({
             ...options,
-            headers: headers_buildHeaders([{ 'OpenAI-Beta': 'assistants=v2' }, options?.headers]),
+            headers: buildHeaders([{ 'OpenAI-Beta': 'assistants=v2' }, options?.headers]),
             __security: { bearerAuth: true },
         })));
     }
@@ -34082,7 +34115,7 @@ class FileBatches extends APIResource {
         const { vector_store_id } = params;
         return this._client.post(path `/vector_stores/${vector_store_id}/file_batches/${batchID}/cancel`, file_batches_resolveResourceRequestOptions(options, (options) => ({
             ...options,
-            headers: headers_buildHeaders([{ 'OpenAI-Beta': 'assistants=v2' }, options?.headers]),
+            headers: buildHeaders([{ 'OpenAI-Beta': 'assistants=v2' }, options?.headers]),
             __security: { bearerAuth: true },
         })));
     }
@@ -34101,7 +34134,7 @@ class FileBatches extends APIResource {
         return this._client.getAPIList(path `/vector_stores/${vector_store_id}/file_batches/${batchID}/files`, (CursorPage), file_batches_resolveResourceRequestOptions(options, (options) => ({
             query,
             ...options,
-            headers: headers_buildHeaders([{ 'OpenAI-Beta': 'assistants=v2' }, options?.headers]),
+            headers: buildHeaders([{ 'OpenAI-Beta': 'assistants=v2' }, options?.headers]),
             __security: { bearerAuth: true },
         })));
     }
@@ -34124,7 +34157,7 @@ class FileBatches extends APIResource {
     }
 }
 //# sourceMappingURL=file-batches.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/openai/resources/vector-stores/files.mjs
+;// ../../node_modules/openai/resources/vector-stores/files.mjs
 // File generated from our OpenAPI spec by Castiron. See CONTRIBUTING.md for details.
 
 
@@ -34197,7 +34230,7 @@ class vector_stores_files_Files extends APIResource {
         return this._client.post(path `/vector_stores/${vectorStoreID}/files`, vector_stores_files_resolveResourceRequestOptions(options, (options) => ({
             body,
             ...options,
-            headers: headers_buildHeaders([{ 'OpenAI-Beta': 'assistants=v2' }, options?.headers]),
+            headers: buildHeaders([{ 'OpenAI-Beta': 'assistants=v2' }, options?.headers]),
             __security: { bearerAuth: true },
         })));
     }
@@ -34208,7 +34241,7 @@ class vector_stores_files_Files extends APIResource {
         const { vector_store_id } = params;
         return this._client.get(path `/vector_stores/${vector_store_id}/files/${fileID}`, vector_stores_files_resolveResourceRequestOptions(options, (options) => ({
             ...options,
-            headers: headers_buildHeaders([{ 'OpenAI-Beta': 'assistants=v2' }, options?.headers]),
+            headers: buildHeaders([{ 'OpenAI-Beta': 'assistants=v2' }, options?.headers]),
             __security: { bearerAuth: true },
         })));
     }
@@ -34220,7 +34253,7 @@ class vector_stores_files_Files extends APIResource {
         return this._client.post(path `/vector_stores/${vector_store_id}/files/${fileID}`, vector_stores_files_resolveResourceRequestOptions(options, (options) => ({
             body,
             ...options,
-            headers: headers_buildHeaders([{ 'OpenAI-Beta': 'assistants=v2' }, options?.headers]),
+            headers: buildHeaders([{ 'OpenAI-Beta': 'assistants=v2' }, options?.headers]),
             __security: { bearerAuth: true },
         })));
     }
@@ -34234,7 +34267,7 @@ class vector_stores_files_Files extends APIResource {
         return this._client.getAPIList(path `/vector_stores/${vectorStoreID}/files`, (CursorPage), vector_stores_files_resolveResourceRequestOptions(options, (options) => ({
             query,
             ...options,
-            headers: headers_buildHeaders([{ 'OpenAI-Beta': 'assistants=v2' }, options?.headers]),
+            headers: buildHeaders([{ 'OpenAI-Beta': 'assistants=v2' }, options?.headers]),
             __security: { bearerAuth: true },
         })));
     }
@@ -34248,7 +34281,7 @@ class vector_stores_files_Files extends APIResource {
         const { vector_store_id } = params;
         return this._client.delete(path `/vector_stores/${vector_store_id}/files/${fileID}`, vector_stores_files_resolveResourceRequestOptions(options, (options) => ({
             ...options,
-            headers: headers_buildHeaders([{ 'OpenAI-Beta': 'assistants=v2' }, options?.headers]),
+            headers: buildHeaders([{ 'OpenAI-Beta': 'assistants=v2' }, options?.headers]),
             __security: { bearerAuth: true },
         })));
     }
@@ -34292,13 +34325,13 @@ class vector_stores_files_Files extends APIResource {
         const { vector_store_id } = params;
         return this._client.getAPIList(path `/vector_stores/${vector_store_id}/files/${fileID}/content`, (Page), vector_stores_files_resolveResourceRequestOptions(options, (options) => ({
             ...options,
-            headers: headers_buildHeaders([{ 'OpenAI-Beta': 'assistants=v2' }, options?.headers]),
+            headers: buildHeaders([{ 'OpenAI-Beta': 'assistants=v2' }, options?.headers]),
             __security: { bearerAuth: true },
         })));
     }
 }
 //# sourceMappingURL=files.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/openai/resources/vector-stores/vector-stores.mjs
+;// ../../node_modules/openai/resources/vector-stores/vector-stores.mjs
 // File generated from our OpenAPI spec by Castiron. See CONTRIBUTING.md for details.
 
 
@@ -34377,7 +34410,7 @@ class VectorStores extends APIResource {
         return this._client.post('/vector_stores', vector_stores_resolveResourceRequestOptions(options, (options) => ({
             body,
             ...options,
-            headers: headers_buildHeaders([{ 'OpenAI-Beta': 'assistants=v2' }, options?.headers]),
+            headers: buildHeaders([{ 'OpenAI-Beta': 'assistants=v2' }, options?.headers]),
             __security: { bearerAuth: true },
         })));
     }
@@ -34387,7 +34420,7 @@ class VectorStores extends APIResource {
     retrieve(vectorStoreID, options) {
         return this._client.get(path `/vector_stores/${vectorStoreID}`, vector_stores_resolveResourceRequestOptions(options, (options) => ({
             ...options,
-            headers: headers_buildHeaders([{ 'OpenAI-Beta': 'assistants=v2' }, options?.headers]),
+            headers: buildHeaders([{ 'OpenAI-Beta': 'assistants=v2' }, options?.headers]),
             __security: { bearerAuth: true },
         })));
     }
@@ -34398,7 +34431,7 @@ class VectorStores extends APIResource {
         return this._client.post(path `/vector_stores/${vectorStoreID}`, vector_stores_resolveResourceRequestOptions(options, (options) => ({
             body,
             ...options,
-            headers: headers_buildHeaders([{ 'OpenAI-Beta': 'assistants=v2' }, options?.headers]),
+            headers: buildHeaders([{ 'OpenAI-Beta': 'assistants=v2' }, options?.headers]),
             __security: { bearerAuth: true },
         })));
     }
@@ -34412,7 +34445,7 @@ class VectorStores extends APIResource {
         return this._client.getAPIList('/vector_stores', (CursorPage), vector_stores_resolveResourceRequestOptions(options, (options) => ({
             query,
             ...options,
-            headers: headers_buildHeaders([{ 'OpenAI-Beta': 'assistants=v2' }, options?.headers]),
+            headers: buildHeaders([{ 'OpenAI-Beta': 'assistants=v2' }, options?.headers]),
             __security: { bearerAuth: true },
         })));
     }
@@ -34422,7 +34455,7 @@ class VectorStores extends APIResource {
     delete(vectorStoreID, options) {
         return this._client.delete(path `/vector_stores/${vectorStoreID}`, vector_stores_resolveResourceRequestOptions(options, (options) => ({
             ...options,
-            headers: headers_buildHeaders([{ 'OpenAI-Beta': 'assistants=v2' }, options?.headers]),
+            headers: buildHeaders([{ 'OpenAI-Beta': 'assistants=v2' }, options?.headers]),
             __security: { bearerAuth: true },
         })));
     }
@@ -34435,7 +34468,7 @@ class VectorStores extends APIResource {
             body,
             method: 'post',
             ...options,
-            headers: headers_buildHeaders([{ 'OpenAI-Beta': 'assistants=v2' }, options?.headers]),
+            headers: buildHeaders([{ 'OpenAI-Beta': 'assistants=v2' }, options?.headers]),
             __security: { bearerAuth: true },
         })));
     }
@@ -34443,7 +34476,7 @@ class VectorStores extends APIResource {
 VectorStores.Files = vector_stores_files_Files;
 VectorStores.FileBatches = FileBatches;
 //# sourceMappingURL=vector-stores.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/openai/resources/videos.mjs
+;// ../../node_modules/openai/resources/videos.mjs
 // File generated from our OpenAPI spec by Castiron. See CONTRIBUTING.md for details.
 
 
@@ -34568,7 +34601,7 @@ class Videos extends APIResource {
         return this._client.get(path `/videos/${videoID}/content`, videos_resolveResourceRequestOptions(options, (options) => ({
             query,
             ...options,
-            headers: headers_buildHeaders([{ Accept: 'application/binary' }, options?.headers]),
+            headers: buildHeaders([{ Accept: 'application/binary' }, options?.headers]),
             __security: { bearerAuth: true },
             __binaryResponse: true,
         })));
@@ -34608,7 +34641,7 @@ class Videos extends APIResource {
     }
 }
 //# sourceMappingURL=videos.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/openai/resources/webhooks/event-types.mjs
+;// ../../node_modules/openai/resources/webhooks/event-types.mjs
 // File generated from our OpenAPI spec by Castiron. See CONTRIBUTING.md for details.
 
 function event_types_resolveResourceRequestOptions(options, buildOptions) {
@@ -34629,7 +34662,7 @@ class EventTypes extends APIResource {
     }
 }
 //# sourceMappingURL=event-types.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/openai/lib/webhook-signature.mjs
+;// ../../node_modules/openai/lib/webhook-signature.mjs
 
 
 
@@ -34718,9 +34751,9 @@ async function verifyWebhookSignature(payload, signatureHeader, timestamp, webho
     if (useBoundedVerification && !firstSignature) {
         throw new InvalidWebhookSignatureError('The given webhook signature does not match the expected signature');
     }
-    const decodedSecret = Uint8Array.from(secret.startsWith('whsec_') ? fromBase64(secret.slice('whsec_'.length)) : bytes_encodeUTF8(secret));
+    const decodedSecret = Uint8Array.from(secret.startsWith('whsec_') ? fromBase64(secret.slice('whsec_'.length)) : encodeUTF8(secret));
     const signedPayload = webhookId ? `${webhookId}.${timestamp}.${payload}` : `${timestamp}.${payload}`;
-    const signedPayloadBytes = Uint8Array.from(bytes_encodeUTF8(signedPayload));
+    const signedPayloadBytes = Uint8Array.from(encodeUTF8(signedPayload));
     const key = await crypto.subtle.importKey('raw', decodedSecret, { name: 'HMAC', hash: 'SHA-256' }, false, useBoundedVerification ? ['sign', 'verify'] : ['verify']);
     if (useBoundedVerification && firstSignature) {
         const expectedSignature = new Uint8Array(await crypto.subtle.sign('HMAC', key, signedPayloadBytes));
@@ -34751,7 +34784,7 @@ async function verifyWebhookSignature(payload, signatureHeader, timestamp, webho
     throw new InvalidWebhookSignatureError('The given webhook signature does not match the expected signature');
 }
 //# sourceMappingURL=webhook-signature.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/openai/resources/webhooks/webhooks.mjs
+;// ../../node_modules/openai/resources/webhooks/webhooks.mjs
 // File generated from our OpenAPI spec by Castiron. See CONTRIBUTING.md for details.
 var _Webhooks_instances, _Webhooks_validateSecret, _Webhooks_getRequiredHeader;
 
@@ -34956,7 +34989,7 @@ class Webhooks extends APIResource {
             throw new Error('Webhook signature verification is only supported when the `crypto` global is defined');
         }
         __classPrivateFieldGet(this, _Webhooks_instances, "m", _Webhooks_validateSecret).call(this, secret);
-        const headersObj = headers_buildHeaders([headers]).values;
+        const headersObj = buildHeaders([headers]).values;
         const signatureHeader = __classPrivateFieldGet(this, _Webhooks_instances, "m", _Webhooks_getRequiredHeader).call(this, headersObj, 'webhook-signature');
         const timestamp = __classPrivateFieldGet(this, _Webhooks_instances, "m", _Webhooks_getRequiredHeader).call(this, headersObj, 'webhook-timestamp');
         const webhookId = __classPrivateFieldGet(this, _Webhooks_instances, "m", _Webhooks_getRequiredHeader).call(this, headersObj, 'webhook-id');
@@ -34982,7 +35015,7 @@ _Webhooks_instances = new WeakSet(), _Webhooks_validateSecret = function _Webhoo
 };
 Webhooks.EventTypes = EventTypes;
 //# sourceMappingURL=webhooks.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/openai/resources/index.mjs
+;// ../../node_modules/openai/resources/index.mjs
 // File generated from our OpenAPI spec by Castiron. See CONTRIBUTING.md for details.
 
 
@@ -35013,7 +35046,9 @@ Webhooks.EventTypes = EventTypes;
 
 
 //# sourceMappingURL=index.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/openai/internal/bedrock.mjs
+;// ../../node_modules/openai/internal/bedrock.mjs
+/* unused harmony import specifier */ var Errors;
+/* unused harmony import specifier */ var bedrock_readEnv;
 
 
 /** Identifies legacy Bedrock clients without importing the client class into WebSocket modules. */
@@ -35119,13 +35154,13 @@ function resolveBedrockEndpoint(options) {
         throw new Errors.OpenAIError('The Bedrock `baseURL` must not be empty.');
     }
     const region = normalizeOptionalString(options.region) ??
-        normalizeOptionalString(readEnv('AWS_REGION')) ??
-        normalizeOptionalString(readEnv('AWS_DEFAULT_REGION'));
+        normalizeOptionalString(bedrock_readEnv('AWS_REGION')) ??
+        normalizeOptionalString(bedrock_readEnv('AWS_DEFAULT_REGION'));
     if (region && !/^[a-z]{2,8}(?:-[a-z0-9]+)+-\d+$/.test(region)) {
         throw new Errors.OpenAIError('The Bedrock AWS `region` is invalid. Use a standard AWS region such as `us-east-1`.');
     }
     const configuredBaseURL = options.baseURL === undefined
-        ? normalizeOptionalString(readEnv('AWS_BEDROCK_BASE_URL'))
+        ? normalizeOptionalString(bedrock_readEnv('AWS_BEDROCK_BASE_URL'))
         : normalizeOptionalString(options.baseURL);
     if (configuredBaseURL) {
         const baseURL = normalizeBaseURL(configuredBaseURL);
@@ -35157,7 +35192,7 @@ function assertBedrockRequestOrigin(baseURL, requestURL) {
     if ((expectedURL.protocol !== 'http:' && expectedURL.protocol !== 'https:') ||
         (request.protocol !== 'http:' && request.protocol !== 'https:') ||
         requestOrigin !== expectedOrigin) {
-        throw new error_OpenAIError(`Bedrock request origin \`${requestOrigin}\` does not match the configured base URL origin \`${expectedOrigin}\`.`);
+        throw new OpenAIError(`Bedrock request origin \`${requestOrigin}\` does not match the configured base URL origin \`${expectedOrigin}\`.`);
     }
 }
 /** Validates a final WebSocket URL before a legacy Bedrock client resolves or attaches credentials. */
@@ -35421,12 +35456,12 @@ function resolveBedrockBearerAuth(options, { allowEnvironment = true, } = {}) {
         // oxlint-disable-next-line anti-slop/no-known-value-widening -- Explicit API keys use the same declared auth-factory contract as token providers.
         return { factory: () => new BedrockBearerAuth(async () => apiKey), explicit: true };
     }
-    if (allowEnvironment && options.apiKey !== null && readEnv('AWS_BEARER_TOKEN_BEDROCK')) {
+    if (allowEnvironment && options.apiKey !== null && bedrock_readEnv('AWS_BEARER_TOKEN_BEDROCK')) {
         // oxlint-disable-next-line anti-slop/no-known-value-widening -- Environment credentials must preserve the same declared auth-factory contract as explicit options.
         return {
             explicit: false,
             factory: () => new BedrockBearerAuth(async () => {
-                const token = readEnv('AWS_BEARER_TOKEN_BEDROCK');
+                const token = bedrock_readEnv('AWS_BEARER_TOKEN_BEDROCK');
                 if (!token) {
                     throw new Errors.OpenAIError('Could not find credentials for Bedrock. Set `AWS_BEARER_TOKEN_BEDROCK` or configure AWS credential authentication.');
                 }
@@ -35438,7 +35473,10 @@ function resolveBedrockBearerAuth(options, { allowEnvironment = true, } = {}) {
     return { factory: undefined, explicit: false };
 }
 //# sourceMappingURL=bedrock.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/openai/internal/ws.mjs
+;// ../../node_modules/openai/internal/ws.mjs
+/* unused harmony import specifier */ var ws_concatBytes;
+/* unused harmony import specifier */ var ws_encodeUTF8;
+/* unused harmony import specifier */ var ws_OpenAIError;
 
 
 const webSocketErrors = new WeakMap();
@@ -35454,7 +35492,7 @@ function getWebSocketError(socket) {
 function getMaxBufferedEvents(options) {
     const limit = options?.maxBufferedEvents;
     if (limit !== undefined && (!Number.isSafeInteger(limit) || limit <= 0)) {
-        throw new OpenAIError('maxBufferedEvents must be a positive safe integer');
+        throw new ws_OpenAIError('maxBufferedEvents must be a positive safe integer');
     }
     return limit;
 }
@@ -35499,13 +35537,13 @@ const WEBSOCKET_METADATA_HEADER_NAMES = new Set([
     'b3',
 ]);
 // Request and tracing metadata do not authenticate a Responses socket, but remain protected on redirects.
-const WEBSOCKET_METADATA_HEADERS = {
+const WEBSOCKET_METADATA_HEADERS = (/* unused pure expression or super */ null && ({
     has: (name, values) => WEBSOCKET_METADATA_HEADER_NAMES.has(name) ||
         name.startsWith('x-b3-') ||
         (name === 'sec-websocket-protocol' &&
             !values.some((value) => typeof value === 'string' &&
                 value.split(',').some((protocol) => protocol.trim().startsWith('openai-insecure-api-key.')))),
-};
+}));
 function isWebSocketCredentialHeader(name) {
     return !REDIRECT_SAFE_WEBSOCKET_HEADERS.has(name.toLowerCase().split('_').join('-'));
 }
@@ -35560,7 +35598,7 @@ function mergeWebSocketAuthHeaders(options, authHeaders, removedHeaders) {
 const webSocketHeaderRemovals = new WeakMap();
 const preparedWebSocketHeaders = new WeakMap();
 /** Build a WebSocket handshake with explicit caller headers applied after the client defaults. */
-function ws_buildWebSocketOptions(client, authHeaders, options, removedHeaders, usePreparedHeaders = false) {
+function buildWebSocketOptions(client, authHeaders, options, removedHeaders, usePreparedHeaders = false) {
     // Capture the base result even through older overrides that forward only one argument.
     const previous = webSocketHeaderRemovals.get(client);
     const prepared = usePreparedHeaders && options ? preparedWebSocketHeaders.get(options) : undefined;
@@ -35632,7 +35670,7 @@ function toUint8Array(view) {
  */
 function flattenRawData(data) {
     if (Array.isArray(data)) {
-        return concatBytes(data.map(toUint8Array));
+        return ws_concatBytes(data.map(toUint8Array));
     }
     return data;
 }
@@ -35641,7 +35679,7 @@ function snapshotRawData(data) {
         return data;
     }
     if (Array.isArray(data)) {
-        return concatBytes(data.map(toUint8Array));
+        return ws_concatBytes(data.map(toUint8Array));
     }
     if (ArrayBuffer.isView(data)) {
         const copy = new Uint8Array(data.byteLength);
@@ -35721,7 +35759,7 @@ class SendQueue {
         if (this._queue !== pending) {
             throw new Error('WebSocket send queue was drained during serialization');
         }
-        const byteLength = encodeUTF8(data).byteLength;
+        const byteLength = ws_encodeUTF8(data).byteLength;
         if (this._bytes + byteLength > this._maxBytes &&
             (!this.allowOversizedFirstMessage || this._queue.length > this._cursor)) {
             return false;
@@ -35870,7 +35908,8 @@ function isRecoverableClose(code) {
     }
 }
 //# sourceMappingURL=ws.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/openai/internal/realtime-credentials.mjs
+;// ../../node_modules/openai/internal/realtime-credentials.mjs
+/* unused harmony import specifier */ var realtime_credentials_buildWebSocketOptions;
 
 
 /** Native Realtime accepts routing metadata through these two server-supported subprotocols. */
@@ -35879,7 +35918,7 @@ function realtimeRoutingProtocols(client, apiKey) {
     // oxlint-disable-next-line anti-slop/no-runtime-typeof -- Structural partial clients may omit the callable header hook; check it before using the client's header contract.
     if ('_buildWebSocketHeaders' in client && typeof client._buildWebSocketHeaders === 'function') {
         // SAFETY: The checked client hook owns header precedence; no other OpenAI members are used.
-        const { headers } = buildWebSocketOptions(client, { Authorization: `Bearer ${apiKey}` }, null);
+        const { headers } = realtime_credentials_buildWebSocketOptions(client, { Authorization: `Bearer ${apiKey}` }, null);
         for (const field of ['organization', 'project']) {
             const value = headers[`openai-${field}`];
             if (value !== undefined) {
@@ -35957,15 +35996,16 @@ async function resolveRealtimeAPIKey(client, deferCache = false) {
     };
 }
 //# sourceMappingURL=realtime-credentials.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/openai/internal/provider.mjs
+;// ../../node_modules/openai/internal/provider.mjs
+/* unused harmony import specifier */ var provider_APIConnectionTimeoutError;
 
 const providerTimeoutKey = Symbol.for('openai.node.providerTimeout.v1');
 /** Preserve timeout classification across SDK copies and CJS/ESM entrypoints. */
 function createProviderTimeoutError() {
-    return Object.defineProperty(new APIConnectionTimeoutError(), providerTimeoutKey, { value: true });
+    return Object.defineProperty(new provider_APIConnectionTimeoutError(), providerTimeoutKey, { value: true });
 }
 function isProviderTimeoutError(error) {
-    return (error instanceof error_APIConnectionTimeoutError ||
+    return (error instanceof APIConnectionTimeoutError ||
         (error instanceof Error && providerTimeoutKey in error && error[providerTimeoutKey] === true));
 }
 /**
@@ -36014,7 +36054,7 @@ function configureProvider(provider) {
     return definition.configure();
 }
 //# sourceMappingURL=provider.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/openai/client.mjs
+;// ../../node_modules/openai/client.mjs
 // File generated from our OpenAPI spec by Castiron. See CONTRIBUTING.md for details.
 var _OpenAI_instances, client_a, _OpenAI_encoder, _OpenAI_x509Authentication, _OpenAI_x509Credential, _OpenAI_x509Fetch, _OpenAI_explicitDataResidency, _OpenAI_responseAttempts, _OpenAI_sanitizedLoggers, _OpenAI_baseURLOverridden, _OpenAI_normalizeRetries, _OpenAI_isSensitiveLogKey, _OpenAI_sanitizeLogValue, _OpenAI_sanitizeLogger;
 
@@ -36195,11 +36235,11 @@ class OpenAI {
         clientOptions = normalizedOptions;
         const residencyBaseURL = resolveDataResidency(clientOptions);
         const provider = clientOptions.provider;
-        const { baseURL = provider ? null : env_readEnv('OPENAI_BASE_URL'), dataResidency: _dataResidency, [inheritedDataResidencySelection]: inheritedResidencySelection = false, apiKey = provider ? null : (env_readEnv('OPENAI_API_KEY') ?? null), adminAPIKey = provider ? null : (env_readEnv('OPENAI_ADMIN_KEY') ?? null), organization = provider ? null : (env_readEnv('OPENAI_ORG_ID') ?? null), project = provider ? null : (env_readEnv('OPENAI_PROJECT_ID') ?? null), webhookSecret = env_readEnv('OPENAI_WEBHOOK_SECRET') ?? null, workloadIdentity, x509Transport, credential: _credential, ...opts } = clientOptions;
+        const { baseURL = provider ? null : readEnv('OPENAI_BASE_URL'), dataResidency: _dataResidency, [inheritedDataResidencySelection]: inheritedResidencySelection = false, apiKey = provider ? null : (readEnv('OPENAI_API_KEY') ?? null), adminAPIKey = provider ? null : (readEnv('OPENAI_ADMIN_KEY') ?? null), organization = provider ? null : (readEnv('OPENAI_ORG_ID') ?? null), project = provider ? null : (readEnv('OPENAI_PROJECT_ID') ?? null), webhookSecret = readEnv('OPENAI_WEBHOOK_SECRET') ?? null, workloadIdentity, x509Transport, credential: _credential, ...opts } = clientOptions;
         if (provider) {
             const conflictingOptions = ['apiKey', 'adminAPIKey', 'workloadIdentity', 'x509Transport', 'baseURL', 'dataResidency'].filter((key) => (key === 'workloadIdentity' ? workloadIdentity : clientOptions[key]) != null);
             if (conflictingOptions.length) {
-                throw new error_OpenAIError(`The \`provider\` option cannot be used with ${conflictingOptions
+                throw new OpenAIError(`The \`provider\` option cannot be used with ${conflictingOptions
                     .map((key) => `\`${key}\``)
                     .join(', ')}. Configure authentication and the base URL through the provider instead.`);
             }
@@ -36225,30 +36265,30 @@ class OpenAI {
                 (baseURL || (usesX509Identity ? X509_API_BASE_URL : `https://api.openai.com/v1`)),
         };
         if (x509Transport && !usesX509Identity) {
-            throw new error_OpenAIError('An X.509 transport requires an X.509 workload identity.');
+            throw new OpenAIError('An X.509 transport requires an X.509 workload identity.');
         }
         if (usesX509Identity) {
             if (residencyBaseURL !== undefined || inheritedResidencySelection) {
-                throw new error_OpenAIError('X.509 workload identity does not support data residency selection.');
+                throw new OpenAIError('X.509 workload identity does not support data residency selection.');
             }
             if (clientOptions.fetch !== undefined) {
-                throw new error_OpenAIError('X.509 workload identity does not support a custom fetch implementation.');
+                throw new OpenAIError('X.509 workload identity does not support a custom fetch implementation.');
             }
             assertX509APIOrigin(options.baseURL);
             assertX509RequestOptions(options.fetchOptions);
             if (this.fetchWithAuth !== client_a.prototype.fetchWithAuth ||
                 this.fetchWithTimeout !== client_a.prototype.fetchWithTimeout) {
-                throw new error_OpenAIError('X.509 workload identity does not support overridden fetch dispatch hooks.');
+                throw new OpenAIError('X.509 workload identity does not support overridden fetch dispatch hooks.');
             }
         }
         if (apiKey && workloadIdentity) {
-            throw new error_OpenAIError('The `apiKey` and `workloadIdentity` options are mutually exclusive');
+            throw new OpenAIError('The `apiKey` and `workloadIdentity` options are mutually exclusive');
         }
         if (!providerRuntime && !apiKey && !adminAPIKey && !workloadIdentity) {
-            throw new error_OpenAIError('Missing credentials. Please pass an `apiKey`, `workloadIdentity`, `adminAPIKey`, or set the `OPENAI_API_KEY` or `OPENAI_ADMIN_KEY` environment variable.');
+            throw new OpenAIError('Missing credentials. Please pass an `apiKey`, `workloadIdentity`, `adminAPIKey`, or set the `OPENAI_API_KEY` or `OPENAI_ADMIN_KEY` environment variable.');
         }
         if (!options.dangerouslyAllowBrowser && isRunningInBrowserOrBrowserWorker()) {
-            throw new error_OpenAIError("It looks like you're running in a browser-like environment.\n\nThis is disabled by default, as it risks exposing your secret API credentials to attackers.\nIf you understand the risks and have appropriate mitigations in place,\nyou can set the `dangerouslyAllowBrowser` option to `true`, e.g.,\n\nnew OpenAI({ apiKey, dangerouslyAllowBrowser: true });\n\nhttps://help.openai.com/en/articles/5112595-best-practices-for-api-key-safety\n");
+            throw new OpenAIError("It looks like you're running in a browser-like environment.\n\nThis is disabled by default, as it risks exposing your secret API credentials to attackers.\nIf you understand the risks and have appropriate mitigations in place,\nyou can set the `dangerouslyAllowBrowser` option to `true`, e.g.,\n\nnew OpenAI({ apiKey, dangerouslyAllowBrowser: true });\n\nhttps://help.openai.com/en/articles/5112595-best-practices-for-api-key-safety\n");
         }
         this.baseURL = options.baseURL;
         __classPrivateFieldSet(this, _OpenAI_explicitDataResidency, residencyBaseURL !== undefined || inheritedResidencySelection, "f");
@@ -36259,13 +36299,13 @@ class OpenAI {
         this.logLevel = defaultLogLevel;
         this.logLevel =
             parseLogLevel(options.logLevel, 'ClientOptions.logLevel', this) ??
-                parseLogLevel(env_readEnv('OPENAI_LOG'), "process.env['OPENAI_LOG']", this) ??
+                parseLogLevel(readEnv('OPENAI_LOG'), "process.env['OPENAI_LOG']", this) ??
                 defaultLogLevel;
         this.fetchOptions = options.fetchOptions;
         this.maxRetries = __classPrivateFieldGet(this, _OpenAI_instances, "m", _OpenAI_normalizeRetries).call(this, options.maxRetries);
         this.fetch = options.fetch ?? getDefaultFetch();
         __classPrivateFieldSet(this, _OpenAI_encoder, FallbackEncoder, "f");
-        const customHeadersEnv = provider || credential ? undefined : env_readEnv('OPENAI_CUSTOM_HEADERS');
+        const customHeadersEnv = provider || credential ? undefined : readEnv('OPENAI_CUSTOM_HEADERS');
         if (customHeadersEnv) {
             const parsed = {};
             for (const line of customHeadersEnv.split('\n')) {
@@ -36274,7 +36314,7 @@ class OpenAI {
                     parsed[line.substring(0, colon).trim()] = line.substring(colon + 1).trim();
                 }
             }
-            options.defaultHeaders = headers_buildHeaders([parsed, options.defaultHeaders]);
+            options.defaultHeaders = buildHeaders([parsed, options.defaultHeaders]);
         }
         this._options = options;
         this._provider = providerRuntime;
@@ -36330,7 +36370,7 @@ class OpenAI {
             provider,
             [inheritedDataResidencySelection]: __classPrivateFieldGet(this, _OpenAI_explicitDataResidency, "f") &&
                 residencyBaseURL === undefined &&
-                !values_hasOwn(options, 'baseURL') &&
+                !hasOwn(options, 'baseURL') &&
                 options.credential === undefined &&
                 !provider,
         };
@@ -36366,7 +36406,7 @@ class OpenAI {
         if (context?.baseHeaders) {
             return mergeWebSocketAuthHeaders({ headers: context.baseHeaders }, authHeaders, context.removedHeaders ?? new Set()).headers;
         }
-        const headers = headers_buildHeaders([
+        const headers = buildHeaders([
             {
                 'User-Agent': this.getUserAgent(),
                 'OpenAI-Organization': this.organization,
@@ -36407,7 +36447,7 @@ class OpenAI {
             this.adminAPIKey !== null) {
             return await this.adminAPIKeyAuth(opts);
         }
-        return headers_buildHeaders([
+        return buildHeaders([
             schemes.bearerAuth ? await this.bearerAuth(opts) : null,
             schemes.adminAPIKeyAuth ? await this.adminAPIKeyAuth(opts) : null,
         ]);
@@ -36419,7 +36459,7 @@ class OpenAI {
                 if (authentication === this._workloadIdentityAuth &&
                     (this.fetchWithAuth !== client_a.prototype.fetchWithAuth ||
                         this.fetchWithTimeout !== client_a.prototype.fetchWithTimeout)) {
-                    throw new error_OpenAIError('X.509 workload identity does not support overridden fetch dispatch hooks.');
+                    throw new OpenAIError('X.509 workload identity does not support overridden fetch dispatch hooks.');
                 }
                 const snapshots = authentication.headerSnapshots();
                 if (!X509WorkloadIdentityAuth.shouldAuthenticate(opts, snapshots.defaultHeaders, snapshots.requestHeaders)) {
@@ -36435,19 +36475,19 @@ class OpenAI {
                     ...authentication.tenantSnapshot(),
                 })
                 : await authentication.getToken();
-            return headers_buildHeaders([{ Authorization: `Bearer ${token}` }]);
+            return buildHeaders([{ Authorization: `Bearer ${token}` }]);
         }
         const { apiKey } = await resolveRealtimeAPIKey(this);
         if (apiKey == null) {
             return undefined;
         }
-        return headers_buildHeaders([{ Authorization: `Bearer ${apiKey}` }]);
+        return buildHeaders([{ Authorization: `Bearer ${apiKey}` }]);
     }
     async adminAPIKeyAuth(opts) {
         if (this.adminAPIKey == null) {
             return undefined;
         }
-        return headers_buildHeaders([{ Authorization: `Bearer ${this.adminAPIKey}` }]);
+        return buildHeaders([{ Authorization: `Bearer ${this.adminAPIKey}` }]);
     }
     stringifyQuery(query) {
         return stringifyQuery(query);
@@ -36456,7 +36496,7 @@ class OpenAI {
         return `${this.constructor.name}/JS ${VERSION}`;
     }
     defaultIdempotencyKey() {
-        return `stainless-node-retry-${uuid_uuid4()}`;
+        return `stainless-node-retry-${uuid4()}`;
     }
     makeStatusError(status, error, message, headers) {
         const normalizedError = error && typeof error === 'object' && error.error == null ? { error } : error;
@@ -36487,14 +36527,14 @@ class OpenAI {
             token = await apiKey();
         }
         catch (err) {
-            if (err instanceof error_OpenAIError)
+            if (err instanceof OpenAIError)
                 throw err;
-            throw new error_OpenAIError(`Failed to get token from 'apiKey' function: ${err.message}`, 
+            throw new OpenAIError(`Failed to get token from 'apiKey' function: ${err.message}`, 
             // @ts-ignore
             { cause: err });
         }
         if (typeof token !== 'string' || !token) {
-            throw new error_OpenAIError(`Expected 'apiKey' function argument to return a string but it returned ${token}`);
+            throw new OpenAIError(`Expected 'apiKey' function argument to return a string but it returned ${token}`);
         }
         const resolvedToken = token;
         const commit = () => {
@@ -36548,7 +36588,7 @@ class OpenAI {
                 const seen = new Set();
                 const repeated = new Set();
                 for (const key of baseParams.keys()) {
-                    if (seen.has(key) && !values_hasOwn(overridingQuery, key)) {
+                    if (seen.has(key) && !hasOwn(overridingQuery, key)) {
                         repeated.add(key);
                     }
                     seen.add(key);
@@ -36664,7 +36704,7 @@ class OpenAI {
                     timer = setTimeout(() => {
                         timedOut = true;
                         props.controller.abort();
-                        reject(new error_APIConnectionTimeoutError());
+                        reject(new APIConnectionTimeoutError());
                     }, remaining);
                     if (callerSignal) {
                         abortListener = () => {
@@ -36684,7 +36724,7 @@ class OpenAI {
                     if (x509Authentication && error instanceof SyntaxError) {
                         throw new SyntaxError('X.509 workload identity API response contains invalid JSON.');
                     }
-                    if (x509Authentication && !(error instanceof error_OpenAIError)) {
+                    if (x509Authentication && !(error instanceof OpenAIError)) {
                         throw new APIConnectionError({
                             message: 'X.509 workload identity API response body could not be read.',
                         });
@@ -36703,7 +36743,7 @@ class OpenAI {
                             (Symbol.iterator in props.options.body &&
                                 'next' in props.options.body &&
                                 typeof props.options.body.next === 'function')))) {
-                    throw new error_APIConnectionTimeoutError();
+                    throw new APIConnectionTimeoutError();
                 }
                 if (timer !== undefined)
                     clearTimeout(timer);
@@ -36734,7 +36774,7 @@ class OpenAI {
         try {
             const remaining = authentication.remainingTimeout(options, timeout);
             const expiration = authentication.waitForRetry(remaining, deadline.signal).then(() => {
-                throw new error_APIConnectionTimeoutError();
+                throw new APIConnectionTimeoutError();
             });
             const body = await Promise.race([
                 response.text().catch(() => 'X.509 workload identity API response body could not be read.'),
@@ -36746,7 +36786,7 @@ class OpenAI {
             return body;
         }
         catch (error) {
-            if (error instanceof error_APIConnectionTimeoutError) {
+            if (error instanceof APIConnectionTimeoutError) {
                 timedOut = !callerSignal.aborted;
                 controller.abort();
                 void CancelReadableStream(response.body).catch(() => undefined);
@@ -36808,13 +36848,13 @@ class OpenAI {
                 const security = options.__security ?? { bearerAuth: true };
                 const authenticationHeaders = await this.authHeaders(options, security);
                 const suppliedHeaders = x509Authentication.headerSnapshots();
-                const supplied = headers_buildHeaders([suppliedHeaders.defaultHeaders, suppliedHeaders.requestHeaders]);
+                const supplied = buildHeaders([suppliedHeaders.defaultHeaders, suppliedHeaders.requestHeaders]);
                 for (const [name, value] of authenticationHeaders?.values ?? []) {
                     if (!supplied.nulls.has(name) && !built.req.headers.has(name)) {
                         built.req.headers.set(name, value);
                     }
                 }
-                this.validateHeaders(headers_buildHeaders([supplied, built.req.headers]), security);
+                this.validateHeaders(buildHeaders([supplied, built.req.headers]), security);
             }
         }
         catch (error) {
@@ -36883,7 +36923,7 @@ class OpenAI {
         const remainingTimeout = x509Authentication?.remainingTimeout(options, timeout) ??
             (providerAuthStartedAt ? timeout - (performance.now() - providerAuthStartedAt.monotonicTime) : timeout);
         if (providerAuthStartedAt && remainingTimeout <= 0) {
-            providerAuthTimeout ?? (providerAuthTimeout = new error_APIConnectionTimeoutError());
+            providerAuthTimeout ?? (providerAuthTimeout = new APIConnectionTimeoutError());
         }
         const fetchWithAuth = x509Authentication ? client_a.prototype.fetchWithAuth : this.fetchWithAuth;
         x509Authentication?.releaseRequestBody(req.body);
@@ -36933,13 +36973,13 @@ class OpenAI {
                     'code' in transportCause &&
                     transportCause.code === 'UND_ERR_HEADERS_TIMEOUT';
                 const timeoutError = isHeadersTimeout
-                    ? new error_APIConnectionTimeoutError({
+                    ? new APIConnectionTimeoutError({
                         message: 'Request timed out. Node.js fetch timed out waiting for response headers; ' +
                             'configure a matching undici fetch and fetchOptions.dispatcher with an Agent whose headersTimeout is at least the SDK timeout.',
                     })
-                    : new error_APIConnectionTimeoutError();
+                    : new APIConnectionTimeoutError();
                 if (x509Authentication) {
-                    throw new error_APIConnectionTimeoutError();
+                    throw new APIConnectionTimeoutError();
                 }
                 throw Object.assign(timeoutError, { cause: response });
             }
@@ -37188,7 +37228,7 @@ class OpenAI {
         if (x509Authentication) {
             const remaining = x509Authentication.remainingTimeout(options, x509Authentication.requestSnapshot().timeout);
             if (timeoutMillis >= remaining) {
-                throw new error_APIConnectionTimeoutError();
+                throw new APIConnectionTimeoutError();
             }
         }
         if (x509Authentication) {
@@ -37272,7 +37312,7 @@ class OpenAI {
             : await this.authHeaders(inputOptions, inputOptions.__security ?? { bearerAuth: true });
         if (options.__metadata?.['finalizeMultipart'] === true && hasUploadableValue(options.body)) {
             // Multipart encoding owns its Content-Type; retain all other caller headers.
-            const multipartHeaders = headers_buildHeaders([options.headers]);
+            const multipartHeaders = buildHeaders([options.headers]);
             multipartHeaders.values.delete('content-type');
             multipartHeaders.nulls.delete('content-type');
             const finalized = await maybeMultipartFormRequestOptions({ ...options, headers: multipartHeaders }, this, options.__metadata?.['preserveMultipartFilenames'] === true ? { stripFilenames: false } : undefined);
@@ -37283,7 +37323,7 @@ class OpenAI {
                 ...finalized.__metadata,
                 finalizedMultipart: {
                     body: finalized.body,
-                    contentType: headers_buildHeaders([finalized.headers]).values.get('content-type'),
+                    contentType: buildHeaders([finalized.headers]).values.get('content-type'),
                 },
             };
         }
@@ -37416,7 +37456,7 @@ class OpenAI {
         }
         const helperMethod = options.__metadata?.['helperMethod'];
         const timeout = x509Headers ? x509Timeout : options.timeout;
-        const headers = headers_buildHeaders([
+        const headers = buildHeaders([
             idempotencyHeaders,
             {
                 Accept: 'application/json',
@@ -37459,11 +37499,11 @@ class OpenAI {
             // content-type for those, and only elide it for operations with no body at
             // all (e.g. GET/DELETE).
             if (body === undefined && 'body' in options) {
-                return { ...__classPrivateFieldGet(this, _OpenAI_encoder, "f").call(this, { body, headers: headers_buildHeaders([rawHeaders]) }), isStreamingBody: false };
+                return { ...__classPrivateFieldGet(this, _OpenAI_encoder, "f").call(this, { body, headers: buildHeaders([rawHeaders]) }), isStreamingBody: false };
             }
             return { bodyHeaders: undefined, body: undefined, isStreamingBody: false };
         }
-        const headers = headers_buildHeaders([rawHeaders]);
+        const headers = buildHeaders([rawHeaders]);
         const isReadableStream = typeof globalThis.ReadableStream !== 'undefined' &&
             body instanceof globalThis.ReadableStream;
         const isRetryableBody = !isReadableStream &&
@@ -37835,10 +37875,10 @@ client_a = OpenAI, _OpenAI_encoder = new WeakMap(), _OpenAI_x509Authentication =
 _OpenAI_sanitizedLoggers = { value: new globalThis.WeakSet() };
 OpenAI.OpenAI = client_a;
 OpenAI.DEFAULT_TIMEOUT = 600000; // 10 minutes
-OpenAI.OpenAIError = error_OpenAIError;
+OpenAI.OpenAIError = OpenAIError;
 OpenAI.APIError = APIError;
 OpenAI.APIConnectionError = APIConnectionError;
-OpenAI.APIConnectionTimeoutError = error_APIConnectionTimeoutError;
+OpenAI.APIConnectionTimeoutError = APIConnectionTimeoutError;
 OpenAI.APIUserAbortError = APIUserAbortError;
 OpenAI.NotFoundError = NotFoundError;
 OpenAI.ConflictError = ConflictError;
@@ -37928,65 +37968,14 @@ function isUndiciDispatcherVersionMismatchError(error) {
     return false;
 }
 //# sourceMappingURL=client.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/openai/internal/runner-diagnostics.mjs
-const failureReasons = {
-    run: 'invalid_output',
-    request: 'api_failed',
-    arguments: 'invalid_input',
-    approval: 'policy_failed',
-    action: 'driver_failed',
-    output: 'invalid_output',
-    selection: 'invalid_output',
-    verification: 'invalid_output',
-};
-function diagnosticFailure(stage, signal) {
-    return signal?.aborted ? 'cancelled' : failureReasons[stage];
-}
-async function settleDiagnostic(result) {
-    try {
-        await result;
-    }
-    catch {
-        // Observer failures must not change the execution they describe.
-    }
-}
-function runner_diagnostics_reportDiagnostic(observer, event, started, nativeUsage) {
-    if (!observer) {
-        return;
-    }
-    try {
-        let usage = null;
-        if (nativeUsage) {
-            const { input_tokens, output_tokens, total_tokens } = nativeUsage;
-            if (Number.isSafeInteger(input_tokens) &&
-                input_tokens >= 0 &&
-                Number.isSafeInteger(output_tokens) &&
-                output_tokens >= 0 &&
-                Number.isSafeInteger(total_tokens) &&
-                total_tokens >= 0) {
-                usage = { input_tokens, output_tokens, total_tokens };
-            }
-        }
-        const result = observer({
-            ...event,
-            call_id: event.call_id ?? null,
-            member: event.member ?? null,
-            duration_ms: Math.max(0, performance.now() - started),
-            usage,
-        });
-        // Diagnostics never wait for a sink, and rejected observers cannot change dispatch.
-        void settleDiagnostic(result);
-    }
-    catch {
-        // Even a broken usage field or observer is outside execution policy.
-    }
-}
-//# sourceMappingURL=runner-diagnostics.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/openai/internal/runner-lifecycle.mjs
+;// ../../node_modules/openai/internal/runner-lifecycle.mjs
+/* unused harmony import specifier */ var runner_lifecycle_hasOwn;
+/* unused harmony import specifier */ var runner_lifecycle_buildHeaders;
+/* unused harmony import specifier */ var runner_lifecycle_uuid4;
 
 
 
-function runner_lifecycle_overlayRequestOptions(original, changes) {
+function overlayRequestOptions(original, changes) {
     if (!original) {
         return changes;
     }
@@ -38007,11 +37996,11 @@ function runner_lifecycle_overlayRequestOptions(original, changes) {
             if (local || deleted.has(key) || !Reflect.isExtensible(target)) {
                 return local;
             }
-            const descriptor = Object.getOwnPropertyDescriptor(hasOwn(changes, key) ? changes : original, key);
+            const descriptor = Object.getOwnPropertyDescriptor(runner_lifecycle_hasOwn(changes, key) ? changes : original, key);
             return descriptor ? { ...descriptor, configurable: true } : undefined;
         },
         get(target, key, receiver) {
-            if (hasOwn(target, key)) {
+            if (runner_lifecycle_hasOwn(target, key)) {
                 // oxlint-disable-next-line anti-slop/no-reflect-get -- Wrapper-owned getters must see the complete request view.
                 return Reflect.get(target, key, receiver);
             }
@@ -38020,10 +38009,10 @@ function runner_lifecycle_overlayRequestOptions(original, changes) {
                 return Reflect.get(target, key, original);
             }
             // oxlint-disable-next-line anti-slop/no-reflect-get -- Keep native getter receivers and defer their reads until native create.
-            return hasOwn(changes, key) ? Reflect.get(changes, key, changes) : Reflect.get(original, key, original);
+            return runner_lifecycle_hasOwn(changes, key) ? Reflect.get(changes, key, changes) : Reflect.get(original, key, original);
         },
         set(target, key, value, receiver) {
-            if (hasOwn(target, key)) {
+            if (runner_lifecycle_hasOwn(target, key)) {
                 return Reflect.set(target, key, value, receiver);
             }
             return Reflect.defineProperty(target, key, {
@@ -38044,7 +38033,7 @@ function runner_lifecycle_overlayRequestOptions(original, changes) {
             return (Reflect.has(target, key) ||
                 (Reflect.isExtensible(target) &&
                     !deleted.has(key) &&
-                    (hasOwn(changes, key) || Reflect.has(original, key))));
+                    (runner_lifecycle_hasOwn(changes, key) || Reflect.has(original, key))));
         },
         preventExtensions(target) {
             if (!Reflect.isExtensible(target)) {
@@ -38052,10 +38041,10 @@ function runner_lifecycle_overlayRequestOptions(original, changes) {
             }
             const keys = new Set([...Reflect.ownKeys(original), ...Reflect.ownKeys(changes)]);
             for (const key of keys) {
-                if (deleted.has(key) || hasOwn(target, key)) {
+                if (deleted.has(key) || runner_lifecycle_hasOwn(target, key)) {
                     continue;
                 }
-                const source = hasOwn(changes, key) ? changes : original;
+                const source = runner_lifecycle_hasOwn(changes, key) ? changes : original;
                 const descriptor = Object.getOwnPropertyDescriptor(source, key);
                 if (!descriptor) {
                     continue;
@@ -38086,7 +38075,7 @@ function runner_lifecycle_overlayRequestOptions(original, changes) {
     });
 }
 /** One active owner per helper. Closing admission never waits on caller callbacks. */
-class runner_lifecycle_RunnerLifecycle {
+class RunnerLifecycle {
     constructor() {
         this.state = 'open';
     }
@@ -38106,7 +38095,7 @@ class runner_lifecycle_RunnerLifecycle {
 }
 /** Recognize local Object.prototype and foreign bases with intact native constructor metadata. */
 // oxlint-disable-next-line anti-slop/no-object-parameters -- This boundary inspects arbitrary prototype owners before reading configured fields.
-function runner_lifecycle_isObjectPrototype(value) {
+function isObjectPrototype(value) {
     if (value === Object.prototype) {
         return true;
     }
@@ -38114,7 +38103,7 @@ function runner_lifecycle_isObjectPrototype(value) {
         return false;
     }
     const descriptor = Object.getOwnPropertyDescriptor(value, 'constructor');
-    if (!descriptor || !hasOwn(descriptor, 'value')) {
+    if (!descriptor || !runner_lifecycle_hasOwn(descriptor, 'value')) {
         return false;
     }
     const constructor = descriptor.value;
@@ -38124,14 +38113,14 @@ function runner_lifecycle_isObjectPrototype(value) {
     }
     const prototype = Object.getOwnPropertyDescriptor(constructor, 'prototype');
     return (prototype !== undefined &&
-        hasOwn(prototype, 'value') &&
+        runner_lifecycle_hasOwn(prototype, 'value') &&
         prototype.value === value &&
         Function.prototype.toString.call(constructor) === Function.prototype.toString.call(Object));
 }
 /** Read configured fields before recognized native base prototypes; reuse captured own getters. */
-function runner_lifecycle_configuredOption(options, key, copied) {
+function configuredOption(options, key, copied) {
     let owner = options;
-    while (owner !== null && !runner_lifecycle_isObjectPrototype(owner)) {
+    while (owner !== null && !isObjectPrototype(owner)) {
         const descriptor = Object.getOwnPropertyDescriptor(owner, key);
         if (descriptor) {
             return owner === options && descriptor.enumerable && copied ? copied[key] : options[key];
@@ -38141,11 +38130,11 @@ function runner_lifecycle_configuredOption(options, key, copied) {
     }
     return undefined;
 }
-function runner_lifecycle_continuationRequestOptions(client, options, signal) {
-    const headers = buildHeaders([
+function continuationRequestOptions(client, options, signal) {
+    const headers = runner_lifecycle_buildHeaders([
         options && Object.getOwnPropertyDescriptor(options, 'headers')?.enumerable ? options.headers : undefined,
     ]);
-    const effectiveHeaders = buildHeaders([client['_options'].defaultHeaders, headers]);
+    const effectiveHeaders = runner_lifecycle_buildHeaders([client['_options'].defaultHeaders, headers]);
     const idempotencyKey = options && Object.getOwnPropertyDescriptor(options, 'idempotencyKey')?.enumerable
         ? options.idempotencyKey
         : undefined;
@@ -38166,13 +38155,13 @@ function runner_lifecycle_continuationRequestOptions(client, options, signal) {
                 enumerable: options ? Boolean(Object.getOwnPropertyDescriptor(options, key)?.enumerable) : false,
             });
         }
-        return runner_lifecycle_overlayRequestOptions(options, captured);
+        return overlayRequestOptions(options, captured);
     }
-    const key = `stainless-node-retry-${uuid4()}`;
-    return runner_lifecycle_overlayRequestOptions(options, {
+    const key = `stainless-node-retry-${runner_lifecycle_uuid4()}`;
+    return overlayRequestOptions(options, {
         signal,
         idempotencyKey: key,
-        headers: buildHeaders([
+        headers: runner_lifecycle_buildHeaders([
             headers,
             ...(effectiveHeaders.values.has('idempotency-key') ? [{ 'idempotency-key': key }] : []),
         ]),
@@ -38180,7 +38169,7 @@ function runner_lifecycle_continuationRequestOptions(client, options, signal) {
 }
 // Walk only captured or parsed helper-owned replay and projected continuation data.
 // oxlint-disable-next-line anti-slop/no-object-parameters -- Native JSON here contains heterogeneous helper-owned records and arrays.
-function runner_lifecycle_protectRunnerJSON(value) {
+function protectRunnerJSON(value) {
     const pending = [value];
     const seen = new WeakSet();
     for (const record of pending) {
@@ -38191,7 +38180,7 @@ function runner_lifecycle_protectRunnerJSON(value) {
         }
         // Keep built-in JSON conversion (for example Date) and let the native encoder reject any cycle.
         seen.add(record);
-        if (!hasOwn(record, 'toJSON')) {
+        if (!runner_lifecycle_hasOwn(record, 'toJSON')) {
             Object.defineProperty(record, 'toJSON', { value: undefined, writable: true, configurable: true });
         }
         const entries = Object.values(record);
@@ -38204,13 +38193,15 @@ function runner_lifecycle_protectRunnerJSON(value) {
     }
 }
 //# sourceMappingURL=runner-lifecycle.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/openai/internal/native-response-message.mjs
+;// ../../node_modules/openai/internal/native-response-message.mjs
+/* unused harmony import specifier */ var native_response_message_hasOwn;
+/* unused harmony import specifier */ var native_response_message_isObj;
 // oxlint-disable anti-slop/no-unknown-parameters, anti-slop/no-runtime-typeof -- This validates captured provider data at the native replay boundary.
 
 // Native replay values have already been cloned from provider output.
 // oxlint-disable-next-line anti-slop/no-unknown-returns, anti-slop/no-unsafe-dictionary-type -- The existing variant checks immediately validate this one captured, untrusted field.
 function emitted(value, key) {
-    return hasOwn(value, key) ? value[key] : undefined;
+    return native_response_message_hasOwn(value, key) ? value[key] : undefined;
 }
 // Inspect every captured slot; sparse arrays serialize holes as null.
 function allEntries(value, accepts) {
@@ -38226,7 +38217,7 @@ function allEntries(value, accepts) {
     return true;
 }
 function annotation(value) {
-    if (!isObj(value)) {
+    if (!native_response_message_isObj(value)) {
         return false;
     }
     switch (emitted(value, 'type')) {
@@ -38257,17 +38248,17 @@ function annotation(value) {
     }
 }
 function topLogprob(value) {
-    return (isObj(value) &&
+    return (native_response_message_isObj(value) &&
         typeof emitted(value, 'token') === 'string' &&
         typeof emitted(value, 'logprob') === 'number' &&
         Number.isFinite(emitted(value, 'logprob')) &&
         allEntries(emitted(value, 'bytes'), Number.isInteger));
 }
 function logprob(value) {
-    return isObj(value) && topLogprob(value) && allEntries(emitted(value, 'top_logprobs'), topLogprob);
+    return native_response_message_isObj(value) && topLogprob(value) && allEntries(emitted(value, 'top_logprobs'), topLogprob);
 }
 function contentPart(value) {
-    if (!isObj(value)) {
+    if (!native_response_message_isObj(value)) {
         return false;
     }
     if (emitted(value, 'type') === 'refusal') {
@@ -38281,12 +38272,12 @@ function contentPart(value) {
         (logprobs === undefined || logprobs === null || allEntries(logprobs, logprob)));
 }
 function inputCacheBreakpoint(value) {
-    return value === undefined || (isObj(value) && emitted(value, 'mode') === 'explicit');
+    return value === undefined || (native_response_message_isObj(value) && emitted(value, 'mode') === 'explicit');
 }
 // Validate native replay fields without discarding provider extension fields.
 // Runners impose any stronger completion rule at their own execution boundary.
-function native_response_message_isNativeResponseMessage(value) {
-    if (!isObj(value)) {
+function isNativeResponseMessage(value) {
+    if (!native_response_message_isObj(value)) {
         return false;
     }
     const status = emitted(value, 'status');
@@ -38300,7 +38291,7 @@ function native_response_message_isNativeResponseMessage(value) {
 }
 // Message input also includes earlier assistant output, but assistant easy inputs remain valid.
 function isNativeResponseMessageInput(value) {
-    if (!isObj(value)) {
+    if (!native_response_message_isObj(value)) {
         return false;
     }
     const role = emitted(value, 'role');
@@ -38320,11 +38311,11 @@ function isNativeResponseMessageInput(value) {
         return true;
     }
     if (Array.isArray(content) &&
-        content.some((part) => isObj(part) && (emitted(part, 'type') === 'output_text' || emitted(part, 'type') === 'refusal'))) {
-        return native_response_message_isNativeResponseMessage(value);
+        content.some((part) => native_response_message_isObj(part) && (emitted(part, 'type') === 'output_text' || emitted(part, 'type') === 'refusal'))) {
+        return isNativeResponseMessage(value);
     }
     return allEntries(content, (part) => {
-        if (!isObj(part)) {
+        if (!native_response_message_isObj(part)) {
             return false;
         }
         switch (emitted(part, 'type')) {
@@ -38359,8 +38350,8 @@ function isNativeResponseMessageInput(value) {
     });
 }
 // Accept only native reasoning fields that can be replayed as Responses input.
-function native_response_message_isNativeResponseReasoning(value) {
-    if (!isObj(value)) {
+function isNativeResponseReasoning(value) {
+    if (!native_response_message_isObj(value)) {
         return false;
     }
     const status = emitted(value, 'status');
@@ -38368,9 +38359,9 @@ function native_response_message_isNativeResponseReasoning(value) {
     const encrypted_content = emitted(value, 'encrypted_content');
     return (emitted(value, 'type') === 'reasoning' &&
         typeof emitted(value, 'id') === 'string' &&
-        allEntries(emitted(value, 'summary'), (part) => isObj(part) && emitted(part, 'type') === 'summary_text' && typeof emitted(part, 'text') === 'string') &&
+        allEntries(emitted(value, 'summary'), (part) => native_response_message_isObj(part) && emitted(part, 'type') === 'summary_text' && typeof emitted(part, 'text') === 'string') &&
         (content === undefined ||
-            allEntries(content, (part) => isObj(part) &&
+            allEntries(content, (part) => native_response_message_isObj(part) &&
                 emitted(part, 'type') === 'reasoning_text' &&
                 typeof emitted(part, 'text') === 'string')) &&
         (encrypted_content === undefined ||
@@ -38379,7 +38370,20 @@ function native_response_message_isNativeResponseReasoning(value) {
         (status === undefined || status === 'completed' || status === 'incomplete' || status === 'in_progress'));
 }
 //# sourceMappingURL=native-response-message.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/openai/helpers/computer.mjs
+;// ../../node_modules/openai/helpers/computer.mjs
+/* unused harmony import specifier */ var computer_OpenAIError;
+/* unused harmony import specifier */ var toResponseInputItems;
+/* unused harmony import specifier */ var reportDiagnostic;
+/* unused harmony import specifier */ var computer_configuredOption;
+/* unused harmony import specifier */ var computer_isObjectPrototype;
+/* unused harmony import specifier */ var computer_protectRunnerJSON;
+/* unused harmony import specifier */ var computer_RunnerLifecycle;
+/* unused harmony import specifier */ var computer_overlayRequestOptions;
+/* unused harmony import specifier */ var computer_continuationRequestOptions;
+/* unused harmony import specifier */ var computer_isNativeResponseMessage;
+/* unused harmony import specifier */ var computer_isNativeResponseReasoning;
+/* unused harmony import specifier */ var computer_hasOwn;
+/* unused harmony import specifier */ var computer_isObj;
 
 
 
@@ -38388,30 +38392,30 @@ function native_response_message_isNativeResponseReasoning(value) {
 
 // Modern actions calls may omit the checklist. Legacy single actions still require it.
 function validateComputerSafetyChecks(call) {
-    const checks = configuredOption(call, 'pending_safety_checks');
-    if (!configuredOption(call, 'actions') || checks !== undefined) {
+    const checks = computer_configuredOption(call, 'pending_safety_checks');
+    if (!computer_configuredOption(call, 'actions') || checks !== undefined) {
         if (!Array.isArray(checks)) {
-            throw new OpenAIError('ComputerToolset requires valid pending safety checks before execution.');
+            throw new computer_OpenAIError('ComputerToolset requires valid pending safety checks before execution.');
         }
         // oxlint-disable-next-line typescript/prefer-for-of -- Validate each JSON slot, including holes that must become invalid nulls.
         for (let index = 0; index < checks.length; index += 1) {
-            const check = hasOwn(checks, index) ? checks[index] : undefined;
-            const code = check ? configuredOption(check, 'code') : undefined;
-            const message = check ? configuredOption(check, 'message') : undefined;
+            const check = computer_hasOwn(checks, index) ? checks[index] : undefined;
+            const code = check ? computer_configuredOption(check, 'code') : undefined;
+            const message = check ? computer_configuredOption(check, 'message') : undefined;
             if (!check ||
-                !hasOwn(check, 'id') ||
+                !computer_hasOwn(check, 'id') ||
                 typeof check.id !== 'string' ||
                 (code !== undefined && code !== null && typeof code !== 'string') ||
                 (message !== undefined && message !== null && typeof message !== 'string')) {
-                throw new OpenAIError('ComputerToolset requires valid pending safety checks before execution.');
+                throw new computer_OpenAIError('ComputerToolset requires valid pending safety checks before execution.');
             }
         }
     }
 }
 function validComputerPoint(point) {
-    return (isObj(point) &&
-        hasOwn(point, 'x') &&
-        hasOwn(point, 'y') &&
+    return (computer_isObj(point) &&
+        computer_hasOwn(point, 'x') &&
+        computer_hasOwn(point, 'y') &&
         Number.isInteger(point.x) &&
         Number.isInteger(point.y));
 }
@@ -38421,7 +38425,7 @@ function isDenseArray(values) {
     }
     // oxlint-disable-next-line typescript/prefer-for-of -- Iteration alone cannot distinguish an inherited entry from an owned slot.
     for (let index = 0; index < values.length; index += 1) {
-        if (!hasOwn(values, index)) {
+        if (!computer_hasOwn(values, index)) {
             return false;
         }
     }
@@ -38431,16 +38435,16 @@ function validComputerKeys(keys) {
     return isDenseArray(keys) && keys.every((key) => typeof key === 'string');
 }
 function validComputerAction(action) {
-    if (!action || !hasOwn(action, 'type')) {
+    if (!action || !computer_hasOwn(action, 'type')) {
         return false;
     }
-    const keys = 'keys' in action ? configuredOption(action, 'keys') : undefined;
+    const keys = 'keys' in action ? computer_configuredOption(action, 'keys') : undefined;
     if (keys !== null && keys !== undefined && !validComputerKeys(keys)) {
         return false;
     }
     switch (action.type) {
         case 'click': {
-            const button = configuredOption(action, 'button');
+            const button = computer_configuredOption(action, 'button');
             return (validComputerPoint(action) &&
                 ['left', 'right', 'wheel', 'back', 'forward'].some((value) => value === button));
         }
@@ -38450,18 +38454,18 @@ function validComputerAction(action) {
         }
         case 'scroll': {
             return (validComputerPoint(action) &&
-                Number.isInteger(configuredOption(action, 'scroll_x')) &&
-                Number.isInteger(configuredOption(action, 'scroll_y')));
+                Number.isInteger(computer_configuredOption(action, 'scroll_x')) &&
+                Number.isInteger(computer_configuredOption(action, 'scroll_y')));
         }
         case 'drag': {
-            const path = configuredOption(action, 'path');
+            const path = computer_configuredOption(action, 'path');
             return isDenseArray(path) && path.every(validComputerPoint);
         }
         case 'keypress': {
-            return validComputerKeys(configuredOption(action, 'keys'));
+            return validComputerKeys(computer_configuredOption(action, 'keys'));
         }
         case 'type': {
-            return typeof configuredOption(action, 'text') === 'string';
+            return typeof computer_configuredOption(action, 'text') === 'string';
         }
         case 'screenshot':
         case 'wait': {
@@ -38473,12 +38477,12 @@ function validComputerAction(action) {
     }
 }
 function computerActions(call) {
-    const singleAction = configuredOption(call, 'action');
-    const batch = configuredOption(call, 'actions');
-    if (!hasOwn(call, 'type') ||
-        !hasOwn(call, 'status') ||
-        !hasOwn(call, 'id') ||
-        !hasOwn(call, 'call_id') ||
+    const singleAction = computer_configuredOption(call, 'action');
+    const batch = computer_configuredOption(call, 'actions');
+    if (!computer_hasOwn(call, 'type') ||
+        !computer_hasOwn(call, 'status') ||
+        !computer_hasOwn(call, 'id') ||
+        !computer_hasOwn(call, 'call_id') ||
         call.type !== 'computer_call' ||
         call.status !== 'completed' ||
         typeof call.id !== 'string' ||
@@ -38486,48 +38490,48 @@ function computerActions(call) {
         singleAction === null ||
         batch === null ||
         (singleAction !== undefined) === (batch !== undefined)) {
-        throw new OpenAIError('ComputerToolset requires a completed call with exactly one of action or actions.');
+        throw new computer_OpenAIError('ComputerToolset requires a completed call with exactly one of action or actions.');
     }
     validateComputerSafetyChecks(call);
     // SAFETY: The guard above established exactly one of action/actions is present.
     const actions = batch ?? [singleAction];
     if (!Array.isArray(actions) || actions.length === 0) {
-        throw new OpenAIError('ComputerToolset requires at least one computer action.');
+        throw new computer_OpenAIError('ComputerToolset requires at least one computer action.');
     }
     if (!isDenseArray(actions)) {
-        throw new OpenAIError('ComputerToolset received an invalid computer action.');
+        throw new computer_OpenAIError('ComputerToolset received an invalid computer action.');
     }
     for (const action of actions) {
         if (Array.isArray(action) || !validComputerAction(action)) {
-            throw new OpenAIError('ComputerToolset received an invalid computer action.');
+            throw new computer_OpenAIError('ComputerToolset received an invalid computer action.');
         }
     }
     return actions;
 }
 function snapshotComputerPolicy(options) {
     return {
-        signal: configuredOption(options, 'signal'),
-        approveSafetyChecks: configuredOption(options, 'approveSafetyChecks')?.bind(options),
-        beforeAction: configuredOption(options, 'beforeAction')?.bind(options),
-        onDiagnostic: configuredOption(options, 'onDiagnostic')?.bind(options),
+        signal: computer_configuredOption(options, 'signal'),
+        approveSafetyChecks: computer_configuredOption(options, 'approveSafetyChecks')?.bind(options),
+        beforeAction: computer_configuredOption(options, 'beforeAction')?.bind(options),
+        onDiagnostic: computer_configuredOption(options, 'onDiagnostic')?.bind(options),
     };
 }
 function computerRunTools(params, maxSteps) {
     if (!Number.isSafeInteger(maxSteps) || maxSteps < 1) {
         throw new TypeError('ComputerToolset maxSteps must be a positive safe integer.');
     }
-    const suppliedTools = configuredOption(params, 'tools');
+    const suppliedTools = computer_configuredOption(params, 'tools');
     const tools = suppliedTools === undefined ? [{ type: 'computer' }] : suppliedTools;
-    const conversation = configuredOption(params, 'conversation');
-    const previousResponse = configuredOption(params, 'previous_response_id');
-    if (configuredOption(params, 'stream') ||
-        configuredOption(params, 'background') ||
+    const conversation = computer_configuredOption(params, 'conversation');
+    const previousResponse = computer_configuredOption(params, 'previous_response_id');
+    if (computer_configuredOption(params, 'stream') ||
+        computer_configuredOption(params, 'background') ||
         (conversation !== undefined && conversation !== null) ||
         (previousResponse !== undefined && previousResponse !== null) ||
         !Array.isArray(tools) ||
         tools.length !== 1 ||
         tools.some((tool) => {
-            const type = tool && configuredOption(tool, 'type');
+            const type = tool && computer_configuredOption(tool, 'type');
             return type !== 'computer' && type !== 'computer_use_preview';
         })) {
         throw new TypeError('ComputerToolset.run requires non-streaming, foreground, one computer tool and explicit input history.');
@@ -38537,14 +38541,14 @@ function computerRunTools(params, maxSteps) {
 function releaseForcedComputerChoice(choice) {
     if (choice === 'required' ||
         (typeof choice === 'object' &&
-            hasOwn(choice, 'type') &&
+            computer_hasOwn(choice, 'type') &&
             ['computer', 'computer_use_preview', 'computer_use'].includes(choice.type))) {
         return 'auto';
     }
     if (typeof choice === 'object' &&
-        hasOwn(choice, 'type') &&
+        computer_hasOwn(choice, 'type') &&
         choice.type === 'allowed_tools' &&
-        hasOwn(choice, 'mode') &&
+        computer_hasOwn(choice, 'mode') &&
         choice.mode === 'required') {
         return { ...choice, mode: 'auto' };
     }
@@ -38553,11 +38557,11 @@ function releaseForcedComputerChoice(choice) {
 function validateComputerChecklistOwner(call) {
     // Match configured options' owner boundary without invoking a checklist getter.
     let owner = call;
-    while (owner !== null && !isObjectPrototype(owner)) {
+    while (owner !== null && !computer_isObjectPrototype(owner)) {
         const descriptor = Object.getOwnPropertyDescriptor(owner, 'pending_safety_checks');
         if (descriptor) {
             if (owner !== call || !descriptor.enumerable || !('value' in descriptor)) {
-                throw new OpenAIError('ComputerToolset requires own enumerable data for safety checks.');
+                throw new computer_OpenAIError('ComputerToolset requires own enumerable data for safety checks.');
             }
             break;
         }
@@ -38567,23 +38571,23 @@ function validateComputerChecklistOwner(call) {
 }
 function snapshotComputerCall(call) {
     if (Array.isArray(call)) {
-        throw new OpenAIError('ComputerToolset requires a call object.');
+        throw new computer_OpenAIError('ComputerToolset requires a call object.');
     }
     validateComputerChecklistOwner(call);
     const snapshot = structuredClone(call);
     for (const action of computerActions(snapshot)) {
-        if (action.type === 'double_click' && configuredOption(action, 'keys') === undefined) {
+        if (action.type === 'double_click' && computer_configuredOption(action, 'keys') === undefined) {
             action.keys = null;
         }
     }
     return snapshot;
 }
 function actionApprovalCall(call) {
-    const checks = configuredOption(call, 'pending_safety_checks') ?? [];
-    const actions = configuredOption(call, 'actions');
+    const checks = computer_configuredOption(call, 'pending_safety_checks') ?? [];
+    const actions = computer_configuredOption(call, 'actions');
     if (!Array.isArray(actions)) {
         const view = structuredClone({ ...call, pending_safety_checks: checks });
-        protectRunnerJSON(view);
+        computer_protectRunnerJSON(view);
         return view;
     }
     const sources = { actions, pending_safety_checks: checks };
@@ -38593,7 +38597,7 @@ function actionApprovalCall(call) {
         pending_safety_checks: [],
     });
     // Protect the base before installing accessors so unused batch views stay lazy.
-    protectRunnerJSON(view);
+    computer_protectRunnerJSON(view);
     for (const key of ['actions', 'pending_safety_checks']) {
         const source = sources[key];
         let materialized = false;
@@ -38619,7 +38623,7 @@ function actionApprovalCall(call) {
                     return value;
                 }
                 const captured = structuredClone(source);
-                protectRunnerJSON(captured);
+                computer_protectRunnerJSON(captured);
                 return save(captured);
             },
             set(replacement) {
@@ -38634,27 +38638,27 @@ function actionApprovalCall(call) {
 }
 // oxlint-disable-next-line complexity -- Validate every supported native output before any computer effect.
 function computerCalls(response, earlierIdentities, earlierCallIds) {
-    if (configuredOption(response, 'status') !== 'completed') {
-        throw new OpenAIError('ComputerToolset.run received a response that is not completed.');
+    if (computer_configuredOption(response, 'status') !== 'completed') {
+        throw new computer_OpenAIError('ComputerToolset.run received a response that is not completed.');
     }
     // Preflight the entire response before any effects, even when unsupported items follow a valid call.
     const calls = [];
     const output = [];
-    const source = configuredOption(response, 'output');
+    const source = computer_configuredOption(response, 'output');
     if (!Array.isArray(source)) {
-        throw new OpenAIError('ComputerToolset.run received an invalid output array.');
+        throw new computer_OpenAIError('ComputerToolset.run received an invalid output array.');
     }
     const { length } = source;
     if (!Number.isSafeInteger(length) || length < 0) {
-        throw new OpenAIError('ComputerToolset.run received an invalid output array.');
+        throw new computer_OpenAIError('ComputerToolset.run received an invalid output array.');
     }
     let hasFinalMessage = false;
     const identities = new Set();
     const callIds = new Set();
     for (let index = 0; index < length; index += 1) {
-        const raw = hasOwn(source, index) ? source[index] : undefined;
+        const raw = computer_hasOwn(source, index) ? source[index] : undefined;
         if (!raw) {
-            throw new OpenAIError('ComputerToolset.run received an absent output item.');
+            throw new computer_OpenAIError('ComputerToolset.run received an absent output item.');
         }
         const descriptors = Object.getOwnPropertyDescriptors(raw);
         for (const [name, descriptor] of Object.entries(descriptors)) {
@@ -38673,46 +38677,46 @@ function computerCalls(response, earlierIdentities, earlierCallIds) {
         }
         // SAFETY: This shadow has exactly the provider's own descriptors and prototype, with type captured once.
         const captured = Object.create(Object.getPrototypeOf(raw), descriptors);
-        const item = hasOwn(captured, 'type') && captured.type === 'computer_call'
+        const item = computer_hasOwn(captured, 'type') && captured.type === 'computer_call'
             ? snapshotComputerCall(captured)
             : structuredClone(captured);
-        if (!hasOwn(item, 'type') || !hasOwn(item, 'id') || typeof item.id !== 'string') {
-            throw new OpenAIError('ComputerToolset.run requires emitted output type and id fields.');
+        if (!computer_hasOwn(item, 'type') || !computer_hasOwn(item, 'id') || typeof item.id !== 'string') {
+            throw new computer_OpenAIError('ComputerToolset.run requires emitted output type and id fields.');
         }
         if (item.type === 'computer_call') {
             if (callIds.has(item.call_id) || earlierCallIds.has(item.call_id)) {
-                throw new OpenAIError('ComputerToolset.run received a duplicate computer call identity.');
+                throw new computer_OpenAIError('ComputerToolset.run received a duplicate computer call identity.');
             }
             callIds.add(item.call_id);
             calls.push(item);
         }
         else if (item.type === 'message') {
-            if (!isNativeResponseMessage(item)) {
-                throw new OpenAIError('ComputerToolset.run requires native assistant content before replay.');
+            if (!computer_isNativeResponseMessage(item)) {
+                throw new computer_OpenAIError('ComputerToolset.run requires native assistant content before replay.');
             }
-            hasFinalMessage || (hasFinalMessage = item.status === 'completed' && (!hasOwn(item, 'phase') || item.phase !== 'commentary'));
+            hasFinalMessage || (hasFinalMessage = item.status === 'completed' && (!computer_hasOwn(item, 'phase') || item.phase !== 'commentary'));
         }
         else if (item.type === 'reasoning') {
-            if (!isNativeResponseReasoning(item)) {
-                throw new OpenAIError('ComputerToolset.run requires native reasoning content before replay.');
+            if (!computer_isNativeResponseReasoning(item)) {
+                throw new computer_OpenAIError('ComputerToolset.run requires native reasoning content before replay.');
             }
         }
         else if (item.type === 'compaction') {
-            if (!hasOwn(item, 'encrypted_content') || typeof item.encrypted_content !== 'string') {
-                throw new OpenAIError('ComputerToolset.run requires native compaction content before replay.');
+            if (!computer_hasOwn(item, 'encrypted_content') || typeof item.encrypted_content !== 'string') {
+                throw new computer_OpenAIError('ComputerToolset.run requires native compaction content before replay.');
             }
         }
         else {
-            throw new OpenAIError('ComputerToolset.run cannot handle a non-computer output item.');
+            throw new computer_OpenAIError('ComputerToolset.run cannot handle a non-computer output item.');
         }
         output.push(item);
         if (identities.has(item.id) || (item.id !== '' && earlierIdentities.has(item.id))) {
-            throw new OpenAIError('ComputerToolset.run received a duplicate output item identity.');
+            throw new computer_OpenAIError('ComputerToolset.run received a duplicate output item identity.');
         }
         identities.add(item.id);
     }
     if (calls.length === 0 && !hasFinalMessage) {
-        throw new OpenAIError('ComputerToolset.run received no completed final message.');
+        throw new computer_OpenAIError('ComputerToolset.run received no completed final message.');
     }
     for (const id of identities) {
         if (id !== '') {
@@ -38725,9 +38729,9 @@ function computerCalls(response, earlierIdentities, earlierCallIds) {
     return { calls, output };
 }
 function computerDriverMethod(driver, name) {
-    const method = configuredOption(driver, name);
+    const method = computer_configuredOption(driver, name);
     if (typeof method !== 'function') {
-        throw new OpenAIError('ComputerToolset requires callable computer driver methods.');
+        throw new computer_OpenAIError('ComputerToolset requires callable computer driver methods.');
     }
     return method;
 }
@@ -38738,7 +38742,7 @@ function computerDriverMethod(driver, name) {
 class ComputerToolset {
     /** The environment remains owned by the caller and is never opened or closed by the helper. */
     constructor(driver) {
-        this.lifecycle = new RunnerLifecycle();
+        this.lifecycle = new computer_RunnerLifecycle();
         const methods = {
             click: computerDriverMethod(driver, 'click'),
             double_click: computerDriverMethod(driver, 'double_click'),
@@ -38791,44 +38795,44 @@ class ComputerToolset {
     }
     // oxlint-disable-next-line complexity -- Ordered requests share cancellation and continuation policy.
     async runOwned(client, params, options) {
-        const suppliedMaxSteps = configuredOption(options, 'maxSteps');
+        const suppliedMaxSteps = computer_configuredOption(options, 'maxSteps');
         const maxSteps = suppliedMaxSteps === undefined ? 20 : suppliedMaxSteps;
         // Match the ordinary SDK JSON encoder once, then validate and reuse the resulting body.
         const encoded = JSON.stringify(params);
         const decoded = JSON.parse(encoded);
-        if (!isObj(decoded)) {
+        if (!computer_isObj(decoded)) {
             throw new TypeError('ComputerToolset request must be an object.');
         }
         // SAFETY: computerRunTools validates the serialized modes/tools before the request can reach the API.
         const request = decoded;
         const tools = computerRunTools(request, maxSteps);
-        const suppliedInput = configuredOption(request, 'input');
+        const suppliedInput = computer_configuredOption(request, 'input');
         const input = typeof suppliedInput === 'string'
             ? [{ role: 'user', content: suppliedInput }]
             : [...(suppliedInput === undefined ? [] : suppliedInput)];
-        const include = [...(configuredOption(request, 'include') ?? [])];
+        const include = [...(computer_configuredOption(request, 'include') ?? [])];
         if (!include.includes('reasoning.encrypted_content')) {
             include.push('reasoning.encrypted_content');
         }
         const body = { ...request, tools, include, input };
-        protectRunnerJSON(body);
+        computer_protectRunnerJSON(body);
         const policy = snapshotComputerPolicy(options);
-        let supplied = configuredOption(options, 'requestOptions');
+        let supplied = computer_configuredOption(options, 'requestOptions');
         const ownSignal = supplied && Object.getOwnPropertyDescriptor(supplied, 'signal');
-        const signal = policy.signal ?? (supplied && configuredOption(supplied, 'signal')) ?? undefined;
+        const signal = policy.signal ?? (supplied && computer_configuredOption(supplied, 'signal')) ?? undefined;
         if (policy.signal || (ownSignal && !('value' in ownSignal)) || (signal && !ownSignal?.enumerable)) {
             // Capture accessors once and expose hidden signals to the native request spread.
-            supplied = overlayRequestOptions(supplied, { signal });
+            supplied = computer_overlayRequestOptions(supplied, { signal });
         }
         const executionOptions = { ...policy, signal };
         const earlierIdentities = new Set();
         const earlierCallIds = new Set();
         for (const item of input) {
-            if (!isObj(item)) {
+            if (!computer_isObj(item)) {
                 continue;
             }
-            const id = hasOwn(item, 'id') ? item['id'] : undefined;
-            const callId = hasOwn(item, 'call_id') ? item['call_id'] : undefined;
+            const id = computer_hasOwn(item, 'id') ? item['id'] : undefined;
+            const callId = computer_hasOwn(item, 'call_id') ? item['call_id'] : undefined;
             if (typeof id === 'string' && id !== '') {
                 earlierIdentities.add(id);
             }
@@ -38838,7 +38842,7 @@ class ComputerToolset {
         }
         for (let step = 0;; step += 1) {
             signal?.throwIfAborted();
-            const nextOptions = step === 0 ? supplied : continuationRequestOptions(client, supplied, signal);
+            const nextOptions = step === 0 ? supplied : computer_continuationRequestOptions(client, supplied, signal);
             if (nextOptions && Object.getOwnPropertyDescriptor(nextOptions, 'body')?.enumerable) {
                 throw new TypeError('ComputerToolset.run requestOptions.body is not supported.');
             }
@@ -38858,15 +38862,15 @@ class ComputerToolset {
                 return response;
             }
             if (step >= maxSteps - 1) {
-                throw new OpenAIError('ComputerToolset.run reached maxSteps before executing another computer call.');
+                throw new computer_OpenAIError('ComputerToolset.run reached maxSteps before executing another computer call.');
             }
             // Capture the native replay as it will be sent, before an action can change the environment.
             const projected = toResponseInputItems(output);
-            protectRunnerJSON(projected);
+            computer_protectRunnerJSON(projected);
             // SAFETY: computerCalls validated every supported item; toResponseInputItems strips output-only fields.
             // oxlint-disable-next-line unicorn/prefer-structured-clone -- Replay must satisfy the native JSON encoder, not just be cloneable.
             const replay = JSON.parse(JSON.stringify(projected));
-            protectRunnerJSON(replay);
+            computer_protectRunnerJSON(replay);
             for (const item of replay) {
                 body.input.push(item);
             }
@@ -38876,11 +38880,11 @@ class ComputerToolset {
                 const observation = await this.executeOwned(call, executionOptions);
                 body.input.push(observation);
             }
-            const choice = configuredOption(body, 'tool_choice');
+            const choice = computer_configuredOption(body, 'tool_choice');
             if (choice !== undefined && choice !== null) {
                 body.tool_choice = releaseForcedComputerChoice(choice);
                 if (typeof body.tool_choice === 'object') {
-                    protectRunnerJSON(body.tool_choice);
+                    computer_protectRunnerJSON(body.tool_choice);
                 }
             }
         }
@@ -38907,7 +38911,7 @@ class ComputerToolset {
         // Use the same native projection as run(), before any callback or effect.
         // SAFETY: Validation permits modern calls to omit only the legacy checklist required by the output type.
         const projected = toResponseInputItems([snapshot]);
-        protectRunnerJSON(projected);
+        computer_protectRunnerJSON(projected);
         // SAFETY: The validated single computer call retains its native fields after projection.
         // oxlint-disable-next-line unicorn/prefer-structured-clone -- Direct replay must satisfy the native JSON encoder too.
         const replay = JSON.parse(JSON.stringify(projected));
@@ -38917,7 +38921,7 @@ class ComputerToolset {
                 action.type === 'drag' ||
                 action.type === 'move' ||
                 action.type === 'scroll') &&
-                configuredOption(action, 'keys') === undefined) {
+                computer_configuredOption(action, 'keys') === undefined) {
                 // Shadow omitted modifiers only in execution copies; wire snapshots must remain JSON values.
                 Object.defineProperty(action, 'keys', {
                     value: undefined,
@@ -38932,22 +38936,22 @@ class ComputerToolset {
         // oxlint-disable-next-line prefer-at
         const needsScreenshot = actions[actions.length - 1]?.type !== 'screenshot';
         policy.signal?.throwIfAborted();
-        const checks = configuredOption(snapshot, 'pending_safety_checks') ?? [];
+        const checks = computer_configuredOption(snapshot, 'pending_safety_checks') ?? [];
         const nativeChecks = checks.map((check) => ({
             id: check.id,
-            code: hasOwn(check, 'code') ? check.code : undefined,
-            message: hasOwn(check, 'message') ? check.message : undefined,
+            code: computer_hasOwn(check, 'code') ? check.code : undefined,
+            message: computer_hasOwn(check, 'message') ? check.message : undefined,
         }));
         // Native fields in the captured replay must still describe the same checks.
         const captured = replay[0]?.pending_safety_checks ?? [];
         if (!Array.isArray(captured) ||
             captured.length !== nativeChecks.length ||
-            !captured.every((value, index) => isObj(value) &&
-                hasOwn(value, 'id') &&
+            !captured.every((value, index) => computer_isObj(value) &&
+                computer_hasOwn(value, 'id') &&
                 value['id'] === nativeChecks[index]?.id &&
-                (hasOwn(value, 'code') ? value['code'] : undefined) === nativeChecks[index]?.code &&
-                (hasOwn(value, 'message') ? value['message'] : undefined) === nativeChecks[index]?.message)) {
-            throw new OpenAIError('ComputerToolset serialization changed the pending safety checks.');
+                (computer_hasOwn(value, 'code') ? value['code'] : undefined) === nativeChecks[index]?.code &&
+                (computer_hasOwn(value, 'message') ? value['message'] : undefined) === nativeChecks[index]?.message)) {
+            throw new computer_OpenAIError('ComputerToolset serialization changed the pending safety checks.');
         }
         // SAFETY: Every captured native field matches its already validated check; optional extensions are JSON values.
         const acknowledged = captured;
@@ -38955,7 +38959,7 @@ class ComputerToolset {
             // Preserve omissions in replay/acknowledgement; callbacks own absent fields in execution copies.
             for (const check of checks) {
                 for (const key of ['code', 'message']) {
-                    if (!hasOwn(check, key)) {
+                    if (!computer_hasOwn(check, key)) {
                         Object.defineProperty(check, key, {
                             value: undefined,
                             enumerable: true,
@@ -38968,11 +38972,11 @@ class ComputerToolset {
             const started = performance.now();
             try {
                 const view = structuredClone({ ...snapshot, pending_safety_checks: checks });
-                protectRunnerJSON(view);
+                computer_protectRunnerJSON(view);
                 const approved = await policy.approveSafetyChecks?.(view, { signal: policy.signal });
                 policy.signal?.throwIfAborted();
                 if (approved !== true) {
-                    throw new OpenAIError('ComputerToolset requires explicit approval of pending safety checks.');
+                    throw new computer_OpenAIError('ComputerToolset requires explicit approval of pending safety checks.');
                 }
                 reportDiagnostic(policy.onDiagnostic, { api: 'computer', stage: 'approval', reason: 'completed', call_id: snapshot.call_id }, started);
             }
@@ -39003,7 +39007,7 @@ class ComputerToolset {
             output,
             ...(checks.length > 0 ? { acknowledged_safety_checks: acknowledged } : {}),
         };
-        protectRunnerJSON(observation);
+        computer_protectRunnerJSON(observation);
         return observation;
     }
     async captureScreenshot(snapshot, policy) {
@@ -39012,17 +39016,17 @@ class ComputerToolset {
         try {
             const supplied = await this.driver.screenshot({ signal: policy.signal });
             policy.signal?.throwIfAborted();
-            if (!isObj(supplied)) {
-                throw new OpenAIError('ComputerToolset screenshot must return a computer_screenshot with image_url or file_id.');
+            if (!computer_isObj(supplied)) {
+                throw new computer_OpenAIError('ComputerToolset screenshot must return a computer_screenshot with image_url or file_id.');
             }
-            const type = configuredOption(supplied, 'type');
-            const image_url = configuredOption(supplied, 'image_url');
-            const file_id = configuredOption(supplied, 'file_id');
+            const type = computer_configuredOption(supplied, 'type');
+            const image_url = computer_configuredOption(supplied, 'image_url');
+            const file_id = computer_configuredOption(supplied, 'file_id');
             if (type !== 'computer_screenshot' ||
                 (image_url !== undefined && (typeof image_url !== 'string' || !image_url.trim())) ||
                 (file_id !== undefined && (typeof file_id !== 'string' || !file_id.trim())) ||
                 (image_url === undefined && file_id === undefined)) {
-                throw new OpenAIError('ComputerToolset screenshot must return a computer_screenshot with image_url or file_id.');
+                throw new computer_OpenAIError('ComputerToolset screenshot must return a computer_screenshot with image_url or file_id.');
             }
             output = {
                 type,
@@ -39097,7 +39101,7 @@ class ComputerToolset {
                     break;
                 }
                 default: {
-                    throw new OpenAIError('ComputerToolset received an unsupported computer action.');
+                    throw new computer_OpenAIError('ComputerToolset received an unsupported computer action.');
                 }
             }
             options.signal?.throwIfAborted();
@@ -39128,13 +39132,13 @@ class ComputerToolset {
         const started = performance.now();
         try {
             const view = structuredClone(action);
-            protectRunnerJSON(view);
+            computer_protectRunnerJSON(view);
             const approved = await beforeAction(view, actionApprovalCall(call), {
                 signal: options.signal,
             });
             options.signal?.throwIfAborted();
             if (approved !== true) {
-                throw new OpenAIError('ComputerToolset action declined by beforeAction.');
+                throw new computer_OpenAIError('ComputerToolset action declined by beforeAction.');
             }
             reportDiagnostic(options.onDiagnostic, {
                 api: 'computer',
@@ -39158,7 +39162,7 @@ class ComputerToolset {
     }
 }
 //# sourceMappingURL=computer.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/openai/azure.mjs
+;// ../../node_modules/openai/azure.mjs
 
 
 
@@ -39184,20 +39188,20 @@ class AzureOpenAI extends OpenAI {
      * @param {DefaultQuery} opts.defaultQuery - Default query parameters to include with every request to the API.
      * @param {boolean} [opts.dangerouslyAllowBrowser] - By default, client-side use of this library is not allowed, as it risks exposing your secret API credentials to attackers. Defaults to `false`.
      */
-    constructor({ baseURL = env_readEnv('OPENAI_BASE_URL'), apiKey = env_readEnv('AZURE_OPENAI_API_KEY'), apiVersion = env_readEnv('OPENAI_API_VERSION'), endpoint, deployment, azureADTokenProvider, dangerouslyAllowBrowser, dataResidency, ...opts } = {}) {
+    constructor({ baseURL = readEnv('OPENAI_BASE_URL'), apiKey = readEnv('AZURE_OPENAI_API_KEY'), apiVersion = readEnv('OPENAI_API_VERSION'), endpoint, deployment, azureADTokenProvider, dangerouslyAllowBrowser, dataResidency, ...opts } = {}) {
         assertNoDataResidency(dataResidency, 'AzureOpenAI');
         if (!apiVersion) {
-            throw new error_OpenAIError("The OPENAI_API_VERSION environment variable is missing or empty; either provide it, or instantiate the AzureOpenAI client with an apiVersion option, like new AzureOpenAI({ apiVersion: 'My API Version' }).");
+            throw new OpenAIError("The OPENAI_API_VERSION environment variable is missing or empty; either provide it, or instantiate the AzureOpenAI client with an apiVersion option, like new AzureOpenAI({ apiVersion: 'My API Version' }).");
         }
         // oxlint-disable-next-line anti-slop/no-runtime-typeof -- Azure accepts JavaScript credential configuration; distinguish static keys from callable token providers.
         if (typeof azureADTokenProvider === 'function') {
             dangerouslyAllowBrowser ?? (dangerouslyAllowBrowser = true);
         }
         if (!azureADTokenProvider && !apiKey) {
-            throw new error_OpenAIError('Missing credentials. Please pass one of `apiKey` and `azureADTokenProvider`, or set the `AZURE_OPENAI_API_KEY` environment variable.');
+            throw new OpenAIError('Missing credentials. Please pass one of `apiKey` and `azureADTokenProvider`, or set the `AZURE_OPENAI_API_KEY` environment variable.');
         }
         if (azureADTokenProvider && apiKey) {
-            throw new error_OpenAIError('The `apiKey` and `azureADTokenProvider` arguments are mutually exclusive; only one can be passed at a time.');
+            throw new OpenAIError('The `apiKey` and `azureADTokenProvider` arguments are mutually exclusive; only one can be passed at a time.');
         }
         opts.defaultQuery = { ...opts.defaultQuery, 'api-version': apiVersion };
         if (!baseURL) {
@@ -39205,7 +39209,7 @@ class AzureOpenAI extends OpenAI {
                 endpoint = process.env['AZURE_OPENAI_ENDPOINT'];
             }
             if (!endpoint) {
-                throw new error_OpenAIError('Must provide one of the `baseURL` or `endpoint` arguments, or the `AZURE_OPENAI_ENDPOINT` environment variable');
+                throw new OpenAIError('Must provide one of the `baseURL` or `endpoint` arguments, or the `AZURE_OPENAI_ENDPOINT` environment variable');
             }
             let endpointEnd = endpoint.length;
             while (endpointEnd > 0 && endpoint[endpointEnd - 1] === '/') {
@@ -39214,7 +39218,7 @@ class AzureOpenAI extends OpenAI {
             baseURL = `${endpoint.slice(0, endpointEnd)}/openai`;
         }
         else if (endpoint) {
-            throw new error_OpenAIError('baseURL and endpoint are mutually exclusive');
+            throw new OpenAIError('baseURL and endpoint are mutually exclusive');
         }
         super({
             apiKey: azureADTokenProvider ?? apiKey,
@@ -39241,7 +39245,7 @@ class AzureOpenAI extends OpenAI {
         // The inherited base URL is always carried into the clone, so an `endpoint` override would
         // otherwise collide with it; let the endpoint rebuild the base URL instead. Both tests read
         // own properties, so an option bag that passed neither field keeps the inherited base URL.
-        if (values_hasOwn(options, 'endpoint') && options.endpoint !== undefined && !values_hasOwn(options, 'baseURL')) {
+        if (hasOwn(options, 'endpoint') && options.endpoint !== undefined && !hasOwn(options, 'baseURL')) {
             azureOptions.baseURL = undefined;
         }
         return super.withOptions(azureOptions);
@@ -39249,7 +39253,7 @@ class AzureOpenAI extends OpenAI {
     /** Builds an Azure request and inserts its deployment into model-scoped endpoint paths. */
     async buildRequest(options, props = {}) {
         if (_deployments_endpoints.has(options.path) && options.method === 'post' && options.body !== undefined) {
-            if (!values_isObj(options.body)) {
+            if (!isObj(options.body)) {
                 throw new Error('Expected request body to be an object');
             }
             const model = this.deploymentName || options.body['model'] || options.__metadata?.['model'];
@@ -39273,7 +39277,7 @@ class AzureOpenAI extends OpenAI {
         const security = schemes ?? { bearerAuth: true, adminAPIKeyAuth: true };
         // oxlint-disable-next-line anti-slop/no-runtime-typeof -- Azure accepts JavaScript credential configuration; distinguish static keys from callable token providers.
         if (security.bearerAuth && typeof this._options.apiKey === 'string') {
-            return headers_buildHeaders([{ 'api-key': this.apiKey }]);
+            return buildHeaders([{ 'api-key': this.apiKey }]);
         }
         return super.authHeaders(opts, security);
     }
@@ -39305,7 +39309,7 @@ const _deployments_endpoints = new Set([
     '/images/edits',
 ]);
 //# sourceMappingURL=azure.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/openai/bedrock.mjs
+;// ../../node_modules/openai/bedrock.mjs
 var bedrock_a;
 
 
@@ -39320,10 +39324,10 @@ var bedrock_a;
 function deriveBedrockBaseURL(awsRegion) {
     const region = awsRegion?.trim();
     if (!region) {
-        throw new error_OpenAIError('Must provide one of the `baseURL` or `awsRegion` arguments, or set the `AWS_BEDROCK_BASE_URL`, `AWS_REGION`, or `AWS_DEFAULT_REGION` environment variable.');
+        throw new OpenAIError('Must provide one of the `baseURL` or `awsRegion` arguments, or set the `AWS_BEDROCK_BASE_URL`, `AWS_REGION`, or `AWS_DEFAULT_REGION` environment variable.');
     }
     if (!/^[a-z]{2,8}(?:-[a-z0-9]+)+-\d+$/u.test(region)) {
-        throw new error_OpenAIError('The Bedrock AWS `region` is invalid. Use a standard AWS region such as `us-east-1`.');
+        throw new OpenAIError('The Bedrock AWS `region` is invalid. Use a standard AWS region such as `us-east-1`.');
     }
     return `https://bedrock-mantle.${region}.api.aws/openai/v1`;
 }
@@ -39365,24 +39369,24 @@ class BedrockOpenAI extends OpenAI {
      * @param {string | undefined} [opts.awsRegion] - Defaults to `process.env['AWS_REGION'] ?? process.env['AWS_DEFAULT_REGION'] ?? undefined`.
      * @param {ApiKeySetter | undefined} opts.bedrockTokenProvider - A function that returns a Bedrock bearer token and is invoked before each request.
      */
-    constructor({ baseURL = env_readEnv('AWS_BEDROCK_BASE_URL'), apiKey, awsRegion = env_readEnv('AWS_REGION') ?? env_readEnv('AWS_DEFAULT_REGION'), bedrockTokenProvider, adminAPIKey, workloadIdentity, x509Transport, dataResidency, ...opts } = {}) {
+    constructor({ baseURL = readEnv('AWS_BEDROCK_BASE_URL'), apiKey, awsRegion = readEnv('AWS_REGION') ?? readEnv('AWS_DEFAULT_REGION'), bedrockTokenProvider, adminAPIKey, workloadIdentity, x509Transport, dataResidency, ...opts } = {}) {
         assertNoDataResidency(dataResidency, 'BedrockOpenAI');
         if (adminAPIKey || workloadIdentity || x509Transport) {
-            throw new error_OpenAIError('BedrockOpenAI only supports Bedrock bearer token authentication.');
+            throw new OpenAIError('BedrockOpenAI only supports Bedrock bearer token authentication.');
         }
         if (apiKey === undefined && !bedrockTokenProvider) {
-            apiKey = env_readEnv('AWS_BEARER_TOKEN_BEDROCK') ?? null;
+            apiKey = readEnv('AWS_BEARER_TOKEN_BEDROCK') ?? null;
         }
         // SAFETY: The widening keeps a runtime guard for JavaScript callers that supply an API-key function despite the declared string contract.
         // oxlint-disable-next-line anti-slop/no-runtime-typeof -- Reject a JavaScript function supplied as a static Bedrock API key before it can become a credential.
         if (typeof apiKey === 'function') {
-            throw new error_OpenAIError('Pass refreshable Bedrock credentials via `bedrockTokenProvider`, not `apiKey`.');
+            throw new OpenAIError('Pass refreshable Bedrock credentials via `bedrockTokenProvider`, not `apiKey`.');
         }
         if (apiKey && bedrockTokenProvider) {
-            throw new error_OpenAIError('The `apiKey` and `bedrockTokenProvider` arguments are mutually exclusive; only one can be passed at a time.');
+            throw new OpenAIError('The `apiKey` and `bedrockTokenProvider` arguments are mutually exclusive; only one can be passed at a time.');
         }
         if (!apiKey && !bedrockTokenProvider) {
-            throw new error_OpenAIError('Missing credentials. Please pass an `apiKey` or `bedrockTokenProvider`, or set the `AWS_BEARER_TOKEN_BEDROCK` environment variable.');
+            throw new OpenAIError('Missing credentials. Please pass an `apiKey` or `bedrockTokenProvider`, or set the `AWS_BEARER_TOKEN_BEDROCK` environment variable.');
         }
         const configuredBaseURL = baseURL?.trim() ? baseURL : deriveBedrockBaseURL(awsRegion);
         super({
@@ -39450,7 +39454,7 @@ class BedrockOpenAI extends OpenAI {
             }
             assertValidBedrockBearerCredential(credential);
             try {
-                return headers_buildHeaders([{ Authorization: `Bearer ${credential}` }]);
+                return buildHeaders([{ Authorization: `Bearer ${credential}` }]);
             }
             catch (error) {
                 if (error instanceof TypeError) {
@@ -39475,7 +39479,7 @@ class BedrockOpenAI extends OpenAI {
 }
 bedrock_a = brand_privateBedrockClient;
 //# sourceMappingURL=bedrock.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/openai/index.mjs
+;// ../../node_modules/openai/index.mjs
 
 
 
@@ -39486,7 +39490,7 @@ bedrock_a = brand_privateBedrockClient;
 
 
 //# sourceMappingURL=index.mjs.map
-;// CONCATENATED MODULE: ../pipeline-runtime/dist/adapters/openrouter.js
+;// ../pipeline-runtime/dist/adapters/openrouter.js
 /**
  * OpenRouter provider — multi-model gateway (Claude, GPT-4, MiniMax, etc.).
  *
@@ -39617,7 +39621,7 @@ function openrouter_textFromParts(parts) {
         .join('\n');
 }
 
-;// CONCATENATED MODULE: ../pipeline-runtime/dist/providers/openai-chat.js
+;// ../pipeline-runtime/dist/providers/openai-chat.js
 /**
  * OpenAI chat completions provider — gpt-4 / gpt-4-turbo / gpt-3.5-turbo.
  *
@@ -39756,7 +39760,7 @@ function openai_chat_textFromParts(parts) {
 var tslib = __nccwpck_require__(448);
 // EXTERNAL MODULE: ../../node_modules/@anthropic-ai/sdk/internal/utils/values.mjs
 var utils_values = __nccwpck_require__(740);
-;// CONCATENATED MODULE: ../../node_modules/@anthropic-ai/sdk/internal/utils/sleep.mjs
+;// ../../node_modules/@anthropic-ai/sdk/internal/utils/sleep.mjs
 /**
  * Resolve after `ms`, or immediately when `signal` aborts.
  *
@@ -39783,10 +39787,10 @@ const sleep_sleep = (ms, signal) => new Promise((resolve) => {
 //# sourceMappingURL=sleep.mjs.map
 // EXTERNAL MODULE: ../../node_modules/@anthropic-ai/sdk/internal/errors.mjs
 var errors = __nccwpck_require__(329);
-;// CONCATENATED MODULE: ../../node_modules/@anthropic-ai/sdk/version.mjs
+;// ../../node_modules/@anthropic-ai/sdk/version.mjs
 const version_VERSION = '0.137.0'; // x-release-please-version
 //# sourceMappingURL=version.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/@anthropic-ai/sdk/internal/detect-platform.mjs
+;// ../../node_modules/@anthropic-ai/sdk/internal/detect-platform.mjs
 
 const detect_platform_isRunningInBrowser = () => {
     return (
@@ -39943,7 +39947,7 @@ const detect_platform_getPlatformHeaders = () => {
     return (detect_platform_platformHeaders ?? (detect_platform_platformHeaders = detect_platform_getPlatformProperties()));
 };
 //# sourceMappingURL=detect-platform.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/@anthropic-ai/sdk/internal/request-signal.mjs
+;// ../../node_modules/@anthropic-ai/sdk/internal/request-signal.mjs
 /**
  * Tracks the removal of the per-request abort listener that
  * `fetchWithTimeout` attaches to a caller-provided signal, so the listener's
@@ -39989,7 +39993,7 @@ function releaseRequestSignal(controller) {
     }
 }
 //# sourceMappingURL=request-signal.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/@anthropic-ai/sdk/internal/shims.mjs
+;// ../../node_modules/@anthropic-ai/sdk/internal/shims.mjs
 function shims_getDefaultFetch() {
     if (typeof fetch !== 'undefined') {
         return fetch;
@@ -40095,7 +40099,7 @@ async function shims_CancelReadableStream(stream) {
     await cancelPromise;
 }
 //# sourceMappingURL=shims.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/@anthropic-ai/sdk/internal/request-options.mjs
+;// ../../node_modules/@anthropic-ai/sdk/internal/request-options.mjs
 /**
  * Tracks which fallback a sequence of requests is pinned to.
  *
@@ -40115,14 +40119,14 @@ const request_options_FallbackEncoder = ({ headers, body }) => {
     };
 };
 //# sourceMappingURL=request-options.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/@opentelemetry/api/dist/version.mjs
+;// ../../node_modules/@opentelemetry/api/dist/version.mjs
 //#region src/version.ts
 const dist_version_VERSION = "1.10.0";
 //#endregion
 
 
 //# sourceMappingURL=version.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/@opentelemetry/api/dist/internal/semver.mjs
+;// ../../node_modules/@opentelemetry/api/dist/internal/semver.mjs
 
 //#region src/internal/semver.ts
 const re = /^(\d+)\.(\d+)\.(\d+)(-(.+))?$/;
@@ -40205,7 +40209,7 @@ const isCompatible = _makeCompatibilityCheck(dist_version_VERSION);
 
 
 //# sourceMappingURL=semver.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/@opentelemetry/api/dist/internal/global-utils.mjs
+;// ../../node_modules/@opentelemetry/api/dist/internal/global-utils.mjs
 
 
 //#region src/internal/global-utils.ts
@@ -40256,7 +40260,7 @@ function unregisterGlobal(type, diag) {
 
 
 //# sourceMappingURL=global-utils.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/@opentelemetry/api/dist/diag/ComponentLogger.mjs
+;// ../../node_modules/@opentelemetry/api/dist/diag/ComponentLogger.mjs
 
 //#region src/diag/ComponentLogger.ts
 /**
@@ -40297,7 +40301,7 @@ function logProxy(funcName, namespace, args) {
 
 
 //# sourceMappingURL=ComponentLogger.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/@opentelemetry/api/dist/diag/internal/logLevelLogger.mjs
+;// ../../node_modules/@opentelemetry/api/dist/diag/internal/logLevelLogger.mjs
 
 //#region src/diag/internal/logLevelLogger.ts
 function createLogLevelDiagLogger(maxLevel, logger) {
@@ -40321,7 +40325,7 @@ function createLogLevelDiagLogger(maxLevel, logger) {
 
 
 //# sourceMappingURL=logLevelLogger.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/@opentelemetry/api/dist/api/diag.mjs
+;// ../../node_modules/@opentelemetry/api/dist/api/diag.mjs
 
 
 
@@ -40390,7 +40394,7 @@ var DiagAPI = class DiagAPI {
 
 
 //# sourceMappingURL=diag.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/@opentelemetry/api/dist/context/context.mjs
+;// ../../node_modules/@opentelemetry/api/dist/context/context.mjs
 //#region src/context/context.ts
 /**
 * Get a key to uniquely identify a context value
@@ -40431,7 +40435,7 @@ const ROOT_CONTEXT = new class BaseContext {
 
 
 //# sourceMappingURL=context.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/@opentelemetry/api/dist/context/NoopContextManager.mjs
+;// ../../node_modules/@opentelemetry/api/dist/context/NoopContextManager.mjs
 
 //#region src/context/NoopContextManager.ts
 var NoopContextManager = class {
@@ -40459,7 +40463,7 @@ var NoopContextManager = class {
 
 
 //# sourceMappingURL=NoopContextManager.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/@opentelemetry/api/dist/api/context.mjs
+;// ../../node_modules/@opentelemetry/api/dist/api/context.mjs
 
 
 
@@ -40560,7 +40564,7 @@ var ContextAPI = class ContextAPI {
 
 
 //# sourceMappingURL=context.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/@opentelemetry/api/dist/trace/invalid-span-constants.mjs
+;// ../../node_modules/@opentelemetry/api/dist/trace/invalid-span-constants.mjs
 
 //#region src/trace/invalid-span-constants.ts
 /**
@@ -40583,7 +40587,7 @@ const INVALID_SPAN_CONTEXT = {
 
 
 //# sourceMappingURL=invalid-span-constants.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/@opentelemetry/api/dist/trace/NonRecordingSpan.mjs
+;// ../../node_modules/@opentelemetry/api/dist/trace/NonRecordingSpan.mjs
 
 //#region src/trace/NonRecordingSpan.ts
 /**
@@ -40629,7 +40633,7 @@ var NonRecordingSpan = class {
 
 
 //# sourceMappingURL=NonRecordingSpan.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/@opentelemetry/api/dist/trace/context-utils.mjs
+;// ../../node_modules/@opentelemetry/api/dist/trace/context-utils.mjs
 
 
 
@@ -40692,7 +40696,7 @@ function getSpanContext(context) {
 
 
 //# sourceMappingURL=context-utils.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/@opentelemetry/api/dist/trace/spancontext-utils.mjs
+;// ../../node_modules/@opentelemetry/api/dist/trace/spancontext-utils.mjs
 
 
 //#region src/trace/spancontext-utils.ts
@@ -40841,7 +40845,7 @@ function wrapSpanContext(spanContext) {
 
 
 //# sourceMappingURL=spancontext-utils.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/@opentelemetry/api/dist/trace/NoopTracer.mjs
+;// ../../node_modules/@opentelemetry/api/dist/trace/NoopTracer.mjs
 
 
 
@@ -40886,7 +40890,7 @@ function isSpanContext(spanContext) {
 
 
 //# sourceMappingURL=NoopTracer.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/@opentelemetry/api/dist/trace/ProxyTracer.mjs
+;// ../../node_modules/@opentelemetry/api/dist/trace/ProxyTracer.mjs
 
 //#region src/trace/ProxyTracer.ts
 const NOOP_TRACER = new NoopTracer();
@@ -40925,7 +40929,7 @@ var ProxyTracer = class {
 
 
 //# sourceMappingURL=ProxyTracer.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/@opentelemetry/api/dist/trace/NoopTracerProvider.mjs
+;// ../../node_modules/@opentelemetry/api/dist/trace/NoopTracerProvider.mjs
 
 //#region src/trace/NoopTracerProvider.ts
 /**
@@ -40943,7 +40947,7 @@ var NoopTracerProvider = class {
 
 
 //# sourceMappingURL=NoopTracerProvider.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/@opentelemetry/api/dist/trace/ProxyTracerProvider.mjs
+;// ../../node_modules/@opentelemetry/api/dist/trace/ProxyTracerProvider.mjs
 
 
 //#region src/trace/ProxyTracerProvider.ts
@@ -40986,7 +40990,7 @@ var ProxyTracerProvider = class {
 
 
 //# sourceMappingURL=ProxyTracerProvider.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/@opentelemetry/api/dist/api/trace.mjs
+;// ../../node_modules/@opentelemetry/api/dist/api/trace.mjs
 
 
 
@@ -41049,7 +41053,7 @@ var TraceAPI = class TraceAPI {
 
 
 //# sourceMappingURL=trace.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/@opentelemetry/api/dist/trace-api.mjs
+;// ../../node_modules/@opentelemetry/api/dist/trace-api.mjs
 
 //#region src/trace-api.ts
 /**
@@ -41062,7 +41066,7 @@ const trace = TraceAPI.getInstance();
 
 
 //# sourceMappingURL=trace-api.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/@opentelemetry/api/dist/trace/span_kind.mjs
+;// ../../node_modules/@opentelemetry/api/dist/trace/span_kind.mjs
 //#region src/trace/span_kind.ts
 /**
 * @since 1.0.0
@@ -41098,7 +41102,7 @@ let SpanKind = /* @__PURE__ */ function(SpanKind) {
 
 
 //# sourceMappingURL=span_kind.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/@opentelemetry/api/dist/trace/status.mjs
+;// ../../node_modules/@opentelemetry/api/dist/trace/status.mjs
 //#region src/trace/status.ts
 /**
 * An enumeration of status codes.
@@ -41125,7 +41129,7 @@ let SpanStatusCode = /* @__PURE__ */ function(SpanStatusCode) {
 
 
 //# sourceMappingURL=status.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/@opentelemetry/api/dist/baggage/internal/baggage-impl.mjs
+;// ../../node_modules/@opentelemetry/api/dist/baggage/internal/baggage-impl.mjs
 //#region src/baggage/internal/baggage-impl.ts
 var BaggageImpl = class BaggageImpl {
 	constructor(entries) {
@@ -41162,7 +41166,8 @@ var BaggageImpl = class BaggageImpl {
 
 
 //# sourceMappingURL=baggage-impl.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/@opentelemetry/api/dist/baggage/utils.mjs
+;// ../../node_modules/@opentelemetry/api/dist/baggage/utils.mjs
+/* unused harmony import specifier */ var baggageEntryMetadataSymbol;
 
 
 
@@ -41199,7 +41204,7 @@ function baggageEntryMetadataFromString(str) {
 
 
 //# sourceMappingURL=utils.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/@opentelemetry/api/dist/propagation/TextMapPropagator.mjs
+;// ../../node_modules/@opentelemetry/api/dist/propagation/TextMapPropagator.mjs
 //#region src/propagation/TextMapPropagator.ts
 /**
 * @since 1.0.0
@@ -41225,7 +41230,7 @@ const defaultTextMapSetter = { set(carrier, key, value) {
 
 
 //# sourceMappingURL=TextMapPropagator.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/@opentelemetry/api/dist/propagation/NoopTextMapPropagator.mjs
+;// ../../node_modules/@opentelemetry/api/dist/propagation/NoopTextMapPropagator.mjs
 //#region src/propagation/NoopTextMapPropagator.ts
 /**
 * No-op implementations of {@link TextMapPropagator}.
@@ -41245,7 +41250,7 @@ var NoopTextMapPropagator = class {
 
 
 //# sourceMappingURL=NoopTextMapPropagator.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/@opentelemetry/api/dist/baggage/context-helpers.mjs
+;// ../../node_modules/@opentelemetry/api/dist/baggage/context-helpers.mjs
 
 
 //#region src/baggage/context-helpers.ts
@@ -41291,7 +41296,7 @@ function deleteBaggage(context) {
 
 
 //# sourceMappingURL=context-helpers.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/@opentelemetry/api/dist/api/propagation.mjs
+;// ../../node_modules/@opentelemetry/api/dist/api/propagation.mjs
 
 
 
@@ -41366,7 +41371,7 @@ var PropagationAPI = class PropagationAPI {
 
 
 //# sourceMappingURL=propagation.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/@opentelemetry/api/dist/propagation-api.mjs
+;// ../../node_modules/@opentelemetry/api/dist/propagation-api.mjs
 
 //#region src/propagation-api.ts
 /**
@@ -41379,7 +41384,7 @@ const propagation = PropagationAPI.getInstance();
 
 
 //# sourceMappingURL=propagation-api.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/@opentelemetry/api/dist/context-api.mjs
+;// ../../node_modules/@opentelemetry/api/dist/context-api.mjs
 
 //#region src/context-api.ts
 /**
@@ -41395,7 +41400,7 @@ const context = ContextAPI.getInstance();
 var core_error = __nccwpck_require__(228);
 // EXTERNAL MODULE: ../../node_modules/@anthropic-ai/sdk/internal/utils/bytes.mjs
 var utils_bytes = __nccwpck_require__(447);
-;// CONCATENATED MODULE: ../../node_modules/@anthropic-ai/sdk/internal/decoders/line.mjs
+;// ../../node_modules/@anthropic-ai/sdk/internal/decoders/line.mjs
 var line_LineDecoder_buffer, _LineDecoder_carriageReturnIndex;
 
 
@@ -41515,7 +41520,7 @@ function line_findDoubleNewlineIndex(buffer) {
 //# sourceMappingURL=line.mjs.map
 // EXTERNAL MODULE: ../../node_modules/@anthropic-ai/sdk/internal/utils/log.mjs
 var utils_log = __nccwpck_require__(304);
-;// CONCATENATED MODULE: ../../node_modules/@anthropic-ai/sdk/core/streaming.mjs
+;// ../../node_modules/@anthropic-ai/sdk/core/streaming.mjs
 var streaming_Stream_client;
 
 
@@ -41781,7 +41786,7 @@ function streaming_partition(str, delimiter) {
     return [str, '', ''];
 }
 //# sourceMappingURL=streaming.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/@anthropic-ai/sdk/internal/headers.mjs
+;// ../../node_modules/@anthropic-ai/sdk/internal/headers.mjs
 
 const headers_brand_privateNullableHeaders = Symbol.for('brand.privateNullableHeaders');
 function* headers_iterateHeaders(headers) {
@@ -41849,7 +41854,7 @@ const appendHeaderValue = (existing, addition) => {
     }
     return tokens.join(', ');
 };
-const internal_headers_buildHeaders = (newHeaders) => {
+const headers_buildHeaders = (newHeaders) => {
     const targetHeaders = new Headers();
     const nullHeaders = new Set();
     for (const headers of newHeaders) {
@@ -41897,7 +41902,7 @@ const headers_isEmptyHeaders = (headers) => {
 //# sourceMappingURL=headers.mjs.map
 // EXTERNAL MODULE: ../../node_modules/@anthropic-ai/sdk/internal/utils/env.mjs
 var env = __nccwpck_require__(115);
-;// CONCATENATED MODULE: ../../node_modules/@anthropic-ai/sdk/internal/tracing.mjs
+;// ../../node_modules/@anthropic-ai/sdk/internal/tracing.mjs
 /**
  * OpenTelemetry tracing of the client's API calls.
  *
@@ -42175,7 +42180,7 @@ function definedQuery(query, defined, contentParams) {
  */
 function injectTraceHeaders(span, headers) {
     // `fetchOptions` can replace the built headers with a plain object.
-    const values = internal_headers_buildHeaders([headers]).values;
+    const values = headers_buildHeaders([headers]).values;
     for (const [key, value] of Object.entries(injectContext(span))) {
         values.set(key, value);
     }
@@ -42348,7 +42353,7 @@ function errorType(error) {
     return 'client_error';
 }
 //# sourceMappingURL=tracing.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/@anthropic-ai/sdk/internal/qs/formats.mjs
+;// ../../node_modules/@anthropic-ai/sdk/internal/qs/formats.mjs
 const formats_default_format = 'RFC3986';
 const formats_default_formatter = (v) => String(v);
 const formats_formatters = {
@@ -42358,7 +42363,8 @@ const formats_formatters = {
 const formats_RFC1738 = 'RFC1738';
 const formats_RFC3986 = 'RFC3986';
 //# sourceMappingURL=formats.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/@anthropic-ai/sdk/internal/qs/utils.mjs
+;// ../../node_modules/@anthropic-ai/sdk/internal/qs/utils.mjs
+/* unused harmony import specifier */ var qs_utils_isArray;
 
 
 let utils_has = (obj, key) => ((utils_has = Object.hasOwn ?? Function.prototype.call.bind(Object.prototype.hasOwnProperty)),
@@ -42376,7 +42382,7 @@ function utils_compact_queue(queue) {
         if (!item)
             continue;
         const obj = item.obj[item.prop];
-        if (isArray(obj)) {
+        if (qs_utils_isArray(obj)) {
             const compacted = [];
             for (let j = 0; j < obj.length; ++j) {
                 if (typeof obj[j] !== 'undefined') {
@@ -42402,7 +42408,7 @@ function utils_merge(target, source, options = {}) {
         return target;
     }
     if (typeof source !== 'object') {
-        if (isArray(target)) {
+        if (qs_utils_isArray(target)) {
             target.push(source);
         }
         else if (target && typeof target === 'object') {
@@ -42419,11 +42425,11 @@ function utils_merge(target, source, options = {}) {
         return [target].concat(source);
     }
     let mergeTarget = target;
-    if (isArray(target) && !isArray(source)) {
+    if (qs_utils_isArray(target) && !qs_utils_isArray(source)) {
         // @ts-ignore
         mergeTarget = utils_array_to_object(target, options);
     }
-    if (isArray(target) && isArray(source)) {
+    if (qs_utils_isArray(target) && qs_utils_isArray(source)) {
         source.forEach(function (item, i) {
             if (utils_has(target, i)) {
                 const targetItem = target[i];
@@ -42576,7 +42582,7 @@ function utils_maybe_map(val, fn) {
     return fn(val);
 }
 //# sourceMappingURL=utils.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/@anthropic-ai/sdk/internal/qs/stringify.mjs
+;// ../../node_modules/@anthropic-ai/sdk/internal/qs/stringify.mjs
 
 
 
@@ -42851,13 +42857,13 @@ function stringify_stringify(object, opts = {}) {
     return joined.length > 0 ? prefix + joined : '';
 }
 //# sourceMappingURL=stringify.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/@anthropic-ai/sdk/internal/utils/query.mjs
+;// ../../node_modules/@anthropic-ai/sdk/internal/utils/query.mjs
 
 function query_stringifyQuery(query) {
     return stringify_stringify(query, { arrayFormat: 'brackets' });
 }
 //# sourceMappingURL=query.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/@anthropic-ai/sdk/lib/credentials/types.mjs
+;// ../../node_modules/@anthropic-ai/sdk/lib/credentials/types.mjs
 
 const GRANT_TYPE_JWT_BEARER = 'urn:ietf:params:oauth:grant-type:jwt-bearer';
 const GRANT_TYPE_REFRESH_TOKEN = 'refresh_token';
@@ -43081,13 +43087,13 @@ class WorkloadIdentityError extends core_error/* AnthropicError */.pJ {
     }
 }
 //# sourceMappingURL=types.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/@anthropic-ai/sdk/internal/utils/time.mjs
+;// ../../node_modules/@anthropic-ai/sdk/internal/utils/time.mjs
 /** Current time as unix epoch seconds. */
 function nowAsSeconds() {
     return Math.floor(Date.now() / 1000);
 }
 //# sourceMappingURL=time.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/@anthropic-ai/sdk/lib/credentials/token-cache.mjs
+;// ../../node_modules/@anthropic-ai/sdk/lib/credentials/token-cache.mjs
 
 
 /**
@@ -43196,7 +43202,7 @@ class TokenCache {
     }
 }
 //# sourceMappingURL=token-cache.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/@anthropic-ai/sdk/lib/internal/tracing/attributes.mjs
+;// ../../node_modules/@anthropic-ai/sdk/lib/internal/tracing/attributes.mjs
 // Named as `@opentelemetry/semantic-conventions` names them, and copied: that package exports the
 // `gen_ai.*` names only from its unstable `incubating` entry point, which says to copy them.
 const ATTR_GEN_AI_AGENT_NAME = 'gen_ai.agent.name';
@@ -43257,7 +43263,7 @@ const RESPONSE_HEADER_ATTRIBUTES = [
     [ATTR_ANTHROPIC_WORKSPACE_ID, 'anthropic-workspace-id'],
 ];
 //# sourceMappingURL=attributes.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/@anthropic-ai/sdk/lib/internal/tracing/content.mjs
+;// ../../node_modules/@anthropic-ai/sdk/lib/internal/tracing/content.mjs
 
 /**
  * Sets the content attributes of a `messages.create` API call, within `limit` bytes: first
@@ -43613,7 +43619,7 @@ function utf8Length(text) {
     return size;
 }
 //# sourceMappingURL=content.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/@anthropic-ai/sdk/lib/internal/tracing/response.mjs
+;// ../../node_modules/@anthropic-ai/sdk/lib/internal/tracing/response.mjs
 
 /**
  * Sets the attributes that come from a Message. The stop reason and the output usage are final
@@ -43656,7 +43662,7 @@ function setResponseAttributes(span, message, usage, complete) {
     }
 }
 //# sourceMappingURL=response.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/@anthropic-ai/sdk/lib/internal/tracing/api-call.mjs
+;// ../../node_modules/@anthropic-ai/sdk/lib/internal/tracing/api-call.mjs
 
 
 
@@ -43697,7 +43703,7 @@ function messagesCreateSpanSettings(client, body, headers) {
     };
     try {
         // The client sends its default headers with the method's, which replace those of the same name.
-        const betas = (internal_headers_buildHeaders([client._options.defaultHeaders, headers]).values.get('anthropic-beta') ?? '')
+        const betas = (headers_buildHeaders([client._options.defaultHeaders, headers]).values.get('anthropic-beta') ?? '')
             .split(',')
             .map((beta) => beta.trim())
             .filter(Boolean);
@@ -43802,7 +43808,7 @@ function recordSessionsCreateResponse(client, call, session) {
     }
 }
 //# sourceMappingURL=api-call.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/@anthropic-ai/sdk/internal/trace-headers.mjs
+;// ../../node_modules/@anthropic-ai/sdk/internal/trace-headers.mjs
 
 
 /**
@@ -43825,7 +43831,7 @@ function traceHeaderNames() {
     return names;
 }
 //# sourceMappingURL=trace-headers.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/@anthropic-ai/sdk/lib/internal/tracing/headers.mjs
+;// ../../node_modules/@anthropic-ai/sdk/lib/internal/tracing/headers.mjs
 
 /**
  * Removes the trace-context headers ({@link traceHeaderNames}) from `headers` and returns them.
@@ -43856,7 +43862,7 @@ function withoutTraceHeaders(middleware) {
     };
 }
 //# sourceMappingURL=headers.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/@anthropic-ai/sdk/core/credentials.mjs
+;// ../../node_modules/@anthropic-ai/sdk/core/credentials.mjs
 
 
 /** Current schema version written to `configs/<profile>.json`. Absent on read ⇒ "1.0". */
@@ -44132,7 +44138,7 @@ const getActiveProfileName = async () => {
     }
 };
 //# sourceMappingURL=credentials.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/@anthropic-ai/sdk/lib/credentials/identity-token.mjs
+;// ../../node_modules/@anthropic-ai/sdk/lib/credentials/identity-token.mjs
 
 /**
  * Reads a JWT from a file on every call. Supports automatic rotation
@@ -44168,7 +44174,7 @@ function identityTokenFromValue(token) {
     return () => token;
 }
 //# sourceMappingURL=identity-token.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/@anthropic-ai/sdk/lib/credentials/oidc-federation.mjs
+;// ../../node_modules/@anthropic-ai/sdk/lib/credentials/oidc-federation.mjs
 
 
 
@@ -44249,7 +44255,7 @@ function oidcFederationProvider(config) {
     };
 }
 //# sourceMappingURL=oidc-federation.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/@anthropic-ai/sdk/lib/credentials/user-oauth.mjs
+;// ../../node_modules/@anthropic-ai/sdk/lib/credentials/user-oauth.mjs
 
 
 
@@ -44345,7 +44351,7 @@ function userOAuthProvider(config) {
     };
 }
 //# sourceMappingURL=user-oauth.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/@anthropic-ai/sdk/lib/credentials/credential-chain.mjs
+;// ../../node_modules/@anthropic-ai/sdk/lib/credentials/credential-chain.mjs
 
 
 
@@ -44554,7 +44560,7 @@ function cachedExchangeProvider(exchange, credentialsPath, onCacheWriteError, on
     };
 }
 //# sourceMappingURL=credential-chain.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/@anthropic-ai/sdk/internal/parse.mjs
+;// ../../node_modules/@anthropic-ai/sdk/internal/parse.mjs
 
 
 
@@ -44616,7 +44622,7 @@ function addResponseIDs(value, response) {
     });
 }
 //# sourceMappingURL=parse.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/@anthropic-ai/sdk/core/middleware.mjs
+;// ../../node_modules/@anthropic-ai/sdk/core/middleware.mjs
 
 
 
@@ -44785,7 +44791,7 @@ function applyMiddleware(fetchFn, middleware, options, client) {
     return next;
 }
 //# sourceMappingURL=middleware.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/@anthropic-ai/sdk/internal/uploads.mjs
+;// ../../node_modules/@anthropic-ai/sdk/internal/uploads.mjs
 
 
 const uploads_checkFileSupport = () => {
@@ -44939,7 +44945,7 @@ const uploads_addFormValue = async (form, key, value, stripFilenames) => {
     }
 };
 //# sourceMappingURL=uploads.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/@anthropic-ai/sdk/lib/internal/tracing/streaming.mjs
+;// ../../node_modules/@anthropic-ai/sdk/lib/internal/tracing/streaming.mjs
 
 
 
@@ -45094,7 +45100,7 @@ function endMessagesCreateSpanWhenStreamEnds(client, span, stream, props) {
     });
 }
 //# sourceMappingURL=streaming.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/@anthropic-ai/sdk/core/api-promise.mjs
+;// ../../node_modules/@anthropic-ai/sdk/core/api-promise.mjs
 var api_promise_APIPromise_client;
 
 
@@ -45222,7 +45228,7 @@ var api_promise_APIPromise = /* @__PURE__ */ (() => {
     return APIPromise;
 })();
 //# sourceMappingURL=api-promise.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/@anthropic-ai/sdk/core/pagination.mjs
+;// ../../node_modules/@anthropic-ai/sdk/core/pagination.mjs
 var pagination_AbstractPage_client;
 
 
@@ -45481,7 +45487,7 @@ class ReportPageCursor extends pagination_AbstractPage {
     }
 }
 //# sourceMappingURL=pagination.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/@anthropic-ai/sdk/internal/to-file.mjs
+;// ../../node_modules/@anthropic-ai/sdk/internal/to-file.mjs
 
 
 /**
@@ -45535,9 +45541,9 @@ async function to_file_toFile(value, name, options) {
     if (to_file_isResponseLike(value)) {
         const blob = await value.blob();
         name || (name = new URL(value.url).pathname.split(/[\\/]/).pop());
-        return uploads_makeFile(await internal_to_file_getBytes(blob), name, options);
+        return uploads_makeFile(await to_file_getBytes(blob), name, options);
     }
-    const parts = await internal_to_file_getBytes(value);
+    const parts = await to_file_getBytes(value);
     if (!options?.type) {
         const type = parts.find((part) => typeof part === 'object' && 'type' in part && part.type);
         if (typeof type === 'string') {
@@ -45546,7 +45552,7 @@ async function to_file_toFile(value, name, options) {
     }
     return uploads_makeFile(parts, name, options);
 }
-async function internal_to_file_getBytes(value) {
+async function to_file_getBytes(value) {
     let parts = [];
     if (typeof value === 'string' ||
         ArrayBuffer.isView(value) || // includes Uint8Array, Buffer, etc.
@@ -45559,7 +45565,7 @@ async function internal_to_file_getBytes(value) {
     else if (uploads_isAsyncIterable(value) // includes Readable, ReadableStream, etc.
     ) {
         for await (const chunk of value) {
-            parts.push(...(await internal_to_file_getBytes(chunk))); // TODO, consider validating?
+            parts.push(...(await to_file_getBytes(chunk))); // TODO, consider validating?
         }
     }
     else {
@@ -45575,14 +45581,14 @@ function to_file_propsForError(value) {
     return `; props: [${props.map((p) => `"${p}"`).join(', ')}]`;
 }
 //# sourceMappingURL=to-file.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/@anthropic-ai/sdk/core/resource.mjs
+;// ../../node_modules/@anthropic-ai/sdk/core/resource.mjs
 class resource_APIResource {
     constructor(client) {
         this._client = client;
     }
 }
 //# sourceMappingURL=resource.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/@anthropic-ai/sdk/resources/completions.mjs
+;// ../../node_modules/@anthropic-ai/sdk/resources/completions.mjs
 
 
 
@@ -45593,7 +45599,7 @@ class resources_completions_Completions extends resource_APIResource {
             body,
             timeout: this._client._options.timeout ?? 600000,
             ...options,
-            headers: internal_headers_buildHeaders([
+            headers: headers_buildHeaders([
                 {
                     ...(betas?.toString() != null ? { 'anthropic-beta': betas?.toString() } : undefined),
                     ...(workspace_id != null ? { 'anthropic-workspace-id': workspace_id } : undefined),
@@ -45608,7 +45614,7 @@ class resources_completions_Completions extends resource_APIResource {
     }
 }
 //# sourceMappingURL=completions.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/@anthropic-ai/sdk/internal/stainless-helper-header.mjs
+;// ../../node_modules/@anthropic-ai/sdk/internal/stainless-helper-header.mjs
 /**
  * Single source of truth for the `x-stainless-helper` telemetry header — the
  * key, the closed value vocabulary, and per-object helper tagging. The
@@ -45697,7 +45703,7 @@ function stainlessHelperHeaderFromFile(file) {
     return {};
 }
 //# sourceMappingURL=stainless-helper-header.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/@anthropic-ai/sdk/lib/internal/messages-request.mjs
+;// ../../node_modules/@anthropic-ai/sdk/lib/internal/messages-request.mjs
 
 
 
@@ -45708,7 +45714,7 @@ function stainlessHelperHeaderFromFile(file) {
  */
 function messagesCreateHeaders(params, options) {
     const { user_profile_id, workspace_id, tools, messages } = params;
-    return internal_headers_buildHeaders([
+    return headers_buildHeaders([
         {
             ...(user_profile_id != null ? { 'anthropic-user-profile-id': user_profile_id } : undefined),
             ...(workspace_id != null ? { 'anthropic-workspace-id': workspace_id } : undefined),
@@ -45731,7 +45737,7 @@ function startMessagesStreamSpan(client, body, options) {
     return startApiCallSpan(client, 'anthropic.messages.create', options, messagesCreateSpanSettings(client, { ...body, stream: true }, headers));
 }
 //# sourceMappingURL=messages-request.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/@anthropic-ai/sdk/lib/parser.mjs
+;// ../../node_modules/@anthropic-ai/sdk/lib/parser.mjs
 
 function getOutputFormat(params) {
     return params?.output_config?.format;
@@ -45794,7 +45800,7 @@ function parseOutputFormat(params, content) {
     }
 }
 //# sourceMappingURL=parser.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/@anthropic-ai/sdk/_vendor/partial-json-parser/parser.mjs
+;// ../../node_modules/@anthropic-ai/sdk/_vendor/partial-json-parser/parser.mjs
 const tokenize = (input) => {
     let current = 0;
     let tokens = [];
@@ -46043,7 +46049,7 @@ const tokenize = (input) => {
 }, parser_partialParse = (input) => JSON.parse(generate(unstrip(strip(tokenize(input)))));
 
 //# sourceMappingURL=parser.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/@anthropic-ai/sdk/internal/message-stream-utils.mjs
+;// ../../node_modules/@anthropic-ai/sdk/internal/message-stream-utils.mjs
 
 const JSON_BUF_PROPERTY = '__json_buf';
 /**
@@ -46074,7 +46080,7 @@ function withLazyInput(prev, jsonBuf) {
     return next;
 }
 //# sourceMappingURL=message-stream-utils.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/@anthropic-ai/sdk/lib/MessageStream.mjs
+;// ../../node_modules/@anthropic-ai/sdk/lib/MessageStream.mjs
 var _MessageStream_instances, _MessageStream_currentMessageSnapshot, _MessageStream_params, _MessageStream_connectedPromise, _MessageStream_resolveConnectedPromise, _MessageStream_rejectConnectedPromise, _MessageStream_endPromise, _MessageStream_resolveEndPromise, _MessageStream_rejectEndPromise, _MessageStream_listeners, _MessageStream_ended, _MessageStream_errored, _MessageStream_aborted, _MessageStream_catchingPromiseCreated, _MessageStream_response, _MessageStream_request_id, _MessageStream_workspace_id, _MessageStream_logger, _MessageStream_client, _MessageStream_span, _MessageStream_getFinalMessage, _MessageStream_getFinalText, _MessageStream_handleError, _MessageStream_beginRequest, _MessageStream_addStreamEvent, _MessageStream_endRequest, _MessageStream_accumulateMessage;
 
 
@@ -46721,7 +46727,7 @@ var MessageStream = /* @__PURE__ */ (() => {
     return MessageStream;
 })();
 //# sourceMappingURL=MessageStream.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/@anthropic-ai/sdk/internal/decoders/jsonl.mjs
+;// ../../node_modules/@anthropic-ai/sdk/internal/decoders/jsonl.mjs
 
 
 
@@ -46769,7 +46775,7 @@ var JSONLDecoder = /* @__PURE__ */ (() => {
     return JSONLDecoder;
 })();
 //# sourceMappingURL=jsonl.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/@anthropic-ai/sdk/internal/utils/path.mjs
+;// ../../node_modules/@anthropic-ai/sdk/internal/utils/path.mjs
 
 /**
  * Percent-encode everything that isn't safe to have in a path without encoding safe chars.
@@ -46851,7 +46857,7 @@ const path_createPathTagFunction = (pathEncoder = path_encodeURIPath) => functio
  */
 const path_path = /* @__PURE__ */ path_createPathTagFunction(path_encodeURIPath);
 //# sourceMappingURL=path.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/@anthropic-ai/sdk/resources/messages/batches.mjs
+;// ../../node_modules/@anthropic-ai/sdk/resources/messages/batches.mjs
 
 
 
@@ -46893,7 +46899,7 @@ class batches_Batches extends resource_APIResource {
         return this._client.post('/v1/messages/batches', {
             body,
             ...options,
-            headers: internal_headers_buildHeaders([
+            headers: headers_buildHeaders([
                 {
                     ...(user_profile_id != null ? { 'anthropic-user-profile-id': user_profile_id } : undefined),
                     ...(workspace_id != null ? { 'anthropic-workspace-id': workspace_id } : undefined),
@@ -46927,7 +46933,7 @@ class batches_Batches extends resource_APIResource {
         const { workspace_id } = params ?? {};
         return this._client.get(path_path `/v1/messages/batches/${messageBatchID}`, {
             ...options,
-            headers: internal_headers_buildHeaders([
+            headers: headers_buildHeaders([
                 { ...(workspace_id != null ? { 'anthropic-workspace-id': workspace_id } : undefined) },
                 options?.headers,
             ]),
@@ -46957,7 +46963,7 @@ class batches_Batches extends resource_APIResource {
         return this._client.getAPIList('/v1/messages/batches', (pagination_Page), {
             query,
             ...options,
-            headers: internal_headers_buildHeaders([
+            headers: headers_buildHeaders([
                 { ...(workspace_id != null ? { 'anthropic-workspace-id': workspace_id } : undefined) },
                 options?.headers,
             ]),
@@ -46986,7 +46992,7 @@ class batches_Batches extends resource_APIResource {
         const { workspace_id } = params ?? {};
         return this._client.delete(path_path `/v1/messages/batches/${messageBatchID}`, {
             ...options,
-            headers: internal_headers_buildHeaders([
+            headers: headers_buildHeaders([
                 { ...(workspace_id != null ? { 'anthropic-workspace-id': workspace_id } : undefined) },
                 options?.headers,
             ]),
@@ -47021,7 +47027,7 @@ class batches_Batches extends resource_APIResource {
         const { workspace_id } = params ?? {};
         return this._client.post(path_path `/v1/messages/batches/${messageBatchID}/cancel`, {
             ...options,
-            headers: internal_headers_buildHeaders([
+            headers: headers_buildHeaders([
                 { ...(workspace_id != null ? { 'anthropic-workspace-id': workspace_id } : undefined) },
                 options?.headers,
             ]),
@@ -47060,7 +47066,7 @@ class batches_Batches extends resource_APIResource {
         return this._client
             .get(batch.results_url, {
             ...options,
-            headers: internal_headers_buildHeaders([
+            headers: headers_buildHeaders([
                 {
                     Accept: 'application/binary',
                     ...(workspace_id != null ? { 'anthropic-workspace-id': workspace_id } : undefined),
@@ -47078,7 +47084,7 @@ class batches_Batches extends resource_APIResource {
     }
 }
 //# sourceMappingURL=batches.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/@anthropic-ai/sdk/internal/constants.mjs
+;// ../../node_modules/@anthropic-ai/sdk/internal/constants.mjs
 // File containing shared constants
 /**
  * Model-specific timeout constraints for non-streaming requests
@@ -47089,7 +47095,7 @@ const MODEL_NONSTREAMING_TOKENS = {
     'claude-opus-4-1@20250805': 8192,
 };
 //# sourceMappingURL=constants.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/@anthropic-ai/sdk/resources/messages/messages.mjs
+;// ../../node_modules/@anthropic-ai/sdk/resources/messages/messages.mjs
 
 
 
@@ -47211,7 +47217,7 @@ var messages_messages_Messages = /* @__PURE__ */ (() => {
          */
         countTokens(params, options) {
             const { user_profile_id, workspace_id, ...body } = params;
-            const headers = internal_headers_buildHeaders([
+            const headers = headers_buildHeaders([
                 {
                     ...(user_profile_id != null ? { 'anthropic-user-profile-id': user_profile_id } : undefined),
                     ...(workspace_id != null ? { 'anthropic-workspace-id': workspace_id } : undefined),
@@ -47298,7 +47304,7 @@ const DEPRECATED_MODELS = {
 };
 const MODELS_TO_WARN_WITH_THINKING_ENABLED = ['claude-mythos-preview', 'claude-opus-4-6'];
 //# sourceMappingURL=messages.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/@anthropic-ai/sdk/resources/models.mjs
+;// ../../node_modules/@anthropic-ai/sdk/resources/models.mjs
 
 
 
@@ -47320,7 +47326,7 @@ class models_Models extends resource_APIResource {
         const { betas, workspace_id } = params ?? {};
         return this._client.get(path_path `/v1/models/${modelID}`, {
             ...options,
-            headers: internal_headers_buildHeaders([
+            headers: headers_buildHeaders([
                 {
                     ...(betas?.toString() != null ? { 'anthropic-beta': betas?.toString() } : undefined),
                     ...(workspace_id != null ? { 'anthropic-workspace-id': workspace_id } : undefined),
@@ -47352,7 +47358,7 @@ class models_Models extends resource_APIResource {
         return this._client.getAPIList('/v1/models', (pagination_Page), {
             query,
             ...options,
-            headers: internal_headers_buildHeaders([
+            headers: headers_buildHeaders([
                 {
                     ...(betas?.toString() != null ? { 'anthropic-beta': betas?.toString() } : undefined),
                     ...(workspace_id != null ? { 'anthropic-workspace-id': workspace_id } : undefined),
@@ -47367,7 +47373,7 @@ class models_Models extends resource_APIResource {
     }
 }
 //# sourceMappingURL=models.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/@anthropic-ai/sdk/resources/files.mjs
+;// ../../node_modules/@anthropic-ai/sdk/resources/files.mjs
 
 
 
@@ -47392,7 +47398,7 @@ class sdk_resources_files_Files extends resource_APIResource {
         return this._client.getAPIList('/v1/files', (PageCursor), {
             query,
             ...options,
-            headers: internal_headers_buildHeaders([
+            headers: headers_buildHeaders([
                 { ...(workspace_id != null ? { 'anthropic-workspace-id': workspace_id } : undefined) },
                 options?.headers,
             ]),
@@ -47414,7 +47420,7 @@ class sdk_resources_files_Files extends resource_APIResource {
         const { workspace_id } = params ?? {};
         return this._client.delete(path_path `/v1/files/${fileID}`, {
             ...options,
-            headers: internal_headers_buildHeaders([
+            headers: headers_buildHeaders([
                 { ...(workspace_id != null ? { 'anthropic-workspace-id': workspace_id } : undefined) },
                 options?.headers,
             ]),
@@ -47439,7 +47445,7 @@ class sdk_resources_files_Files extends resource_APIResource {
         const { workspace_id } = params ?? {};
         return this._client.get(path_path `/v1/files/${fileID}/content`, {
             ...options,
-            headers: internal_headers_buildHeaders([
+            headers: headers_buildHeaders([
                 {
                     Accept: 'application/binary',
                     ...(workspace_id != null ? { 'anthropic-workspace-id': workspace_id } : undefined),
@@ -47467,7 +47473,7 @@ class sdk_resources_files_Files extends resource_APIResource {
         const { workspace_id } = params ?? {};
         return this._client.get(path_path `/v1/files/${fileID}`, {
             ...options,
-            headers: internal_headers_buildHeaders([
+            headers: headers_buildHeaders([
                 { ...(workspace_id != null ? { 'anthropic-workspace-id': workspace_id } : undefined) },
                 options?.headers,
             ]),
@@ -47492,7 +47498,7 @@ class sdk_resources_files_Files extends resource_APIResource {
         return this._client.post('/v1/files', uploads_multipartFormRequestOptions({
             body,
             ...options,
-            headers: internal_headers_buildHeaders([
+            headers: headers_buildHeaders([
                 { ...(workspace_id != null ? { 'anthropic-workspace-id': workspace_id } : undefined) },
                 stainlessHelperHeaderFromFile(body.file),
                 options?.headers,
@@ -47505,7 +47511,7 @@ class sdk_resources_files_Files extends resource_APIResource {
     }
 }
 //# sourceMappingURL=files.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/@anthropic-ai/sdk/resources/skills/versions.mjs
+;// ../../node_modules/@anthropic-ai/sdk/resources/skills/versions.mjs
 
 
 
@@ -47529,7 +47535,7 @@ class versions_Versions extends resource_APIResource {
         return this._client.post(path_path `/v1/skills/${skillID}/versions`, uploads_multipartFormRequestOptions({
             body,
             ...options,
-            headers: internal_headers_buildHeaders([
+            headers: headers_buildHeaders([
                 { ...(workspace_id != null ? { 'anthropic-workspace-id': workspace_id } : undefined) },
                 options?.headers,
             ]),
@@ -47555,7 +47561,7 @@ class versions_Versions extends resource_APIResource {
         const { skill_id, workspace_id } = params;
         return this._client.get(path_path `/v1/skills/${skill_id}/versions/${version}`, {
             ...options,
-            headers: internal_headers_buildHeaders([
+            headers: headers_buildHeaders([
                 { ...(workspace_id != null ? { 'anthropic-workspace-id': workspace_id } : undefined) },
                 options?.headers,
             ]),
@@ -47583,7 +47589,7 @@ class versions_Versions extends resource_APIResource {
         return this._client.getAPIList(path_path `/v1/skills/${skillID}/versions`, (PageCursor), {
             query,
             ...options,
-            headers: internal_headers_buildHeaders([
+            headers: headers_buildHeaders([
                 { ...(workspace_id != null ? { 'anthropic-workspace-id': workspace_id } : undefined) },
                 options?.headers,
             ]),
@@ -47609,7 +47615,7 @@ class versions_Versions extends resource_APIResource {
         const { skill_id, workspace_id } = params;
         return this._client.delete(path_path `/v1/skills/${skill_id}/versions/${version}`, {
             ...options,
-            headers: internal_headers_buildHeaders([
+            headers: headers_buildHeaders([
                 { ...(workspace_id != null ? { 'anthropic-workspace-id': workspace_id } : undefined) },
                 options?.headers,
             ]),
@@ -47621,7 +47627,7 @@ class versions_Versions extends resource_APIResource {
     }
 }
 //# sourceMappingURL=versions.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/@anthropic-ai/sdk/resources/skills/skills.mjs
+;// ../../node_modules/@anthropic-ai/sdk/resources/skills/skills.mjs
 
 
 
@@ -47651,7 +47657,7 @@ var skills_Skills = /* @__PURE__ */ (() => {
             return this._client.post('/v1/skills', uploads_multipartFormRequestOptions({
                 body,
                 ...options,
-                headers: internal_headers_buildHeaders([
+                headers: headers_buildHeaders([
                     { ...(workspace_id != null ? { 'anthropic-workspace-id': workspace_id } : undefined) },
                     options?.headers,
                 ]),
@@ -47673,7 +47679,7 @@ var skills_Skills = /* @__PURE__ */ (() => {
             const { workspace_id } = params ?? {};
             return this._client.get(path_path `/v1/skills/${skillID}`, {
                 ...options,
-                headers: internal_headers_buildHeaders([
+                headers: headers_buildHeaders([
                     { ...(workspace_id != null ? { 'anthropic-workspace-id': workspace_id } : undefined) },
                     options?.headers,
                 ]),
@@ -47699,7 +47705,7 @@ var skills_Skills = /* @__PURE__ */ (() => {
             return this._client.getAPIList('/v1/skills', (PageCursor), {
                 query,
                 ...options,
-                headers: internal_headers_buildHeaders([
+                headers: headers_buildHeaders([
                     { ...(workspace_id != null ? { 'anthropic-workspace-id': workspace_id } : undefined) },
                     options?.headers,
                 ]),
@@ -47721,7 +47727,7 @@ var skills_Skills = /* @__PURE__ */ (() => {
             const { workspace_id } = params ?? {};
             return this._client.delete(path_path `/v1/skills/${skillID}`, {
                 ...options,
-                headers: internal_headers_buildHeaders([
+                headers: headers_buildHeaders([
                     { ...(workspace_id != null ? { 'anthropic-workspace-id': workspace_id } : undefined) },
                     options?.headers,
                 ]),
@@ -47736,7 +47742,7 @@ var skills_Skills = /* @__PURE__ */ (() => {
     return Skills;
 })();
 //# sourceMappingURL=skills.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/@anthropic-ai/sdk/resources/user-profiles/action-urls.mjs
+;// ../../node_modules/@anthropic-ai/sdk/resources/user-profiles/action-urls.mjs
 
 
 
@@ -47759,7 +47765,7 @@ class ActionURLs extends resource_APIResource {
         return this._client.post(path_path `/v1/user_profiles/${userProfileID}/action_urls`, {
             body,
             ...options,
-            headers: internal_headers_buildHeaders([
+            headers: headers_buildHeaders([
                 { ...(workspace_id != null ? { 'anthropic-workspace-id': workspace_id } : undefined) },
                 options?.headers,
             ]),
@@ -47771,7 +47777,7 @@ class ActionURLs extends resource_APIResource {
     }
 }
 //# sourceMappingURL=action-urls.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/@anthropic-ai/sdk/resources/user-profiles/user-profiles.mjs
+;// ../../node_modules/@anthropic-ai/sdk/resources/user-profiles/user-profiles.mjs
 
 
 
@@ -47798,7 +47804,7 @@ var UserProfiles = /* @__PURE__ */ (() => {
             return this._client.post('/v1/user_profiles', {
                 body,
                 ...options,
-                headers: internal_headers_buildHeaders([
+                headers: headers_buildHeaders([
                     { ...(workspace_id != null ? { 'anthropic-workspace-id': workspace_id } : undefined) },
                     options?.headers,
                 ]),
@@ -47822,7 +47828,7 @@ var UserProfiles = /* @__PURE__ */ (() => {
             const { workspace_id } = params ?? {};
             return this._client.get(path_path `/v1/user_profiles/${userProfileID}`, {
                 ...options,
-                headers: internal_headers_buildHeaders([
+                headers: headers_buildHeaders([
                     { ...(workspace_id != null ? { 'anthropic-workspace-id': workspace_id } : undefined) },
                     options?.headers,
                 ]),
@@ -47847,7 +47853,7 @@ var UserProfiles = /* @__PURE__ */ (() => {
             return this._client.post(path_path `/v1/user_profiles/${userProfileID}`, {
                 body,
                 ...options,
-                headers: internal_headers_buildHeaders([
+                headers: headers_buildHeaders([
                     { ...(workspace_id != null ? { 'anthropic-workspace-id': workspace_id } : undefined) },
                     options?.headers,
                 ]),
@@ -47873,7 +47879,7 @@ var UserProfiles = /* @__PURE__ */ (() => {
             return this._client.getAPIList('/v1/user_profiles', (PageCursor), {
                 query,
                 ...options,
-                headers: internal_headers_buildHeaders([
+                headers: headers_buildHeaders([
                     { ...(workspace_id != null ? { 'anthropic-workspace-id': workspace_id } : undefined) },
                     options?.headers,
                 ]),
@@ -47897,7 +47903,7 @@ var UserProfiles = /* @__PURE__ */ (() => {
             const { workspace_id } = params ?? {};
             return this._client.delete(path_path `/v1/user_profiles/${userProfileID}`, {
                 ...options,
-                headers: internal_headers_buildHeaders([
+                headers: headers_buildHeaders([
                     { ...(workspace_id != null ? { 'anthropic-workspace-id': workspace_id } : undefined) },
                     options?.headers,
                 ]),
@@ -47912,7 +47918,7 @@ var UserProfiles = /* @__PURE__ */ (() => {
     return UserProfiles;
 })();
 //# sourceMappingURL=user-profiles.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/@anthropic-ai/sdk/resources/organization/api-keys.mjs
+;// ../../node_modules/@anthropic-ai/sdk/resources/organization/api-keys.mjs
 
 
 
@@ -47980,7 +47986,7 @@ class organization_api_keys_APIKeys extends resource_APIResource {
     }
 }
 //# sourceMappingURL=api-keys.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/@anthropic-ai/sdk/resources/organization/compliance-settings.mjs
+;// ../../node_modules/@anthropic-ai/sdk/resources/organization/compliance-settings.mjs
 
 
 class ComplianceSettings extends resource_APIResource {
@@ -48040,7 +48046,7 @@ class ComplianceSettings extends resource_APIResource {
     }
 }
 //# sourceMappingURL=compliance-settings.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/@anthropic-ai/sdk/resources/organization/external-keys.mjs
+;// ../../node_modules/@anthropic-ai/sdk/resources/organization/external-keys.mjs
 
 
 
@@ -48189,7 +48195,7 @@ class external_keys_ExternalKeys extends resource_APIResource {
     }
 }
 //# sourceMappingURL=external-keys.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/@anthropic-ai/sdk/resources/organization/invites.mjs
+;// ../../node_modules/@anthropic-ai/sdk/resources/organization/invites.mjs
 
 
 
@@ -48282,7 +48288,7 @@ class invites_Invites extends resource_APIResource {
     }
 }
 //# sourceMappingURL=invites.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/@anthropic-ai/sdk/resources/organization/rate-limits.mjs
+;// ../../node_modules/@anthropic-ai/sdk/resources/organization/rate-limits.mjs
 
 
 
@@ -48317,7 +48323,7 @@ class rate_limits_RateLimits extends resource_APIResource {
     }
 }
 //# sourceMappingURL=rate-limits.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/@anthropic-ai/sdk/resources/organization/users.mjs
+;// ../../node_modules/@anthropic-ai/sdk/resources/organization/users.mjs
 
 
 
@@ -48404,7 +48410,7 @@ class organization_users_Users extends resource_APIResource {
     }
 }
 //# sourceMappingURL=users.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/@anthropic-ai/sdk/resources/organization/federation/issuers.mjs
+;// ../../node_modules/@anthropic-ai/sdk/resources/organization/federation/issuers.mjs
 
 
 
@@ -48564,7 +48570,7 @@ class Issuers extends resource_APIResource {
     }
 }
 //# sourceMappingURL=issuers.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/@anthropic-ai/sdk/resources/organization/federation/rules/workspaces.mjs
+;// ../../node_modules/@anthropic-ai/sdk/resources/organization/federation/rules/workspaces.mjs
 
 
 
@@ -48678,7 +48684,7 @@ class Workspaces extends resource_APIResource {
     }
 }
 //# sourceMappingURL=workspaces.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/@anthropic-ai/sdk/resources/organization/federation/rules/rules.mjs
+;// ../../node_modules/@anthropic-ai/sdk/resources/organization/federation/rules/rules.mjs
 
 
 
@@ -48869,7 +48875,7 @@ var Rules = /* @__PURE__ */ (() => {
     return Rules;
 })();
 //# sourceMappingURL=rules.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/@anthropic-ai/sdk/resources/organization/federation/federation.mjs
+;// ../../node_modules/@anthropic-ai/sdk/resources/organization/federation/federation.mjs
 
 
 
@@ -48888,7 +48894,7 @@ var Federation = /* @__PURE__ */ (() => {
     return Federation;
 })();
 //# sourceMappingURL=federation.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/@anthropic-ai/sdk/resources/organization/service-accounts/workspaces.mjs
+;// ../../node_modules/@anthropic-ai/sdk/resources/organization/service-accounts/workspaces.mjs
 
 
 
@@ -49013,7 +49019,7 @@ class workspaces_Workspaces extends resource_APIResource {
     }
 }
 //# sourceMappingURL=workspaces.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/@anthropic-ai/sdk/resources/organization/service-accounts/service-accounts.mjs
+;// ../../node_modules/@anthropic-ai/sdk/resources/organization/service-accounts/service-accounts.mjs
 
 
 
@@ -49180,7 +49186,7 @@ var service_accounts_ServiceAccounts = /* @__PURE__ */ (() => {
     return ServiceAccounts;
 })();
 //# sourceMappingURL=service-accounts.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/@anthropic-ai/sdk/resources/organization/workspaces/members.mjs
+;// ../../node_modules/@anthropic-ai/sdk/resources/organization/workspaces/members.mjs
 
 
 
@@ -49318,7 +49324,7 @@ class Members extends resource_APIResource {
     }
 }
 //# sourceMappingURL=members.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/@anthropic-ai/sdk/resources/organization/workspaces/rate-limits.mjs
+;// ../../node_modules/@anthropic-ai/sdk/resources/organization/workspaces/rate-limits.mjs
 
 
 
@@ -49397,7 +49403,7 @@ class workspaces_rate_limits_RateLimits extends resource_APIResource {
     }
 }
 //# sourceMappingURL=rate-limits.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/@anthropic-ai/sdk/resources/organization/workspaces/service-accounts.mjs
+;// ../../node_modules/@anthropic-ai/sdk/resources/organization/workspaces/service-accounts.mjs
 
 
 
@@ -49592,7 +49598,7 @@ class workspaces_service_accounts_ServiceAccounts extends resource_APIResource {
     }
 }
 //# sourceMappingURL=service-accounts.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/@anthropic-ai/sdk/resources/organization/workspaces/workspaces.mjs
+;// ../../node_modules/@anthropic-ai/sdk/resources/organization/workspaces/workspaces.mjs
 
 
 
@@ -49721,7 +49727,7 @@ var workspaces_workspaces_Workspaces = /* @__PURE__ */ (() => {
     return Workspaces;
 })();
 //# sourceMappingURL=workspaces.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/@anthropic-ai/sdk/resources/organization/organization.mjs
+;// ../../node_modules/@anthropic-ai/sdk/resources/organization/organization.mjs
 
 
 
@@ -49787,7 +49793,7 @@ var organization_Organization = /* @__PURE__ */ (() => {
     return Organization;
 })();
 //# sourceMappingURL=organization.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/@anthropic-ai/sdk/resources/beta/deployment-runs.mjs
+;// ../../node_modules/@anthropic-ai/sdk/resources/beta/deployment-runs.mjs
 
 
 
@@ -49809,7 +49815,7 @@ class DeploymentRuns extends resource_APIResource {
         const { betas, workspace_id } = params ?? {};
         return this._client.get(path_path `/v1/deployment_runs/${deploymentRunID}?beta=true`, {
             ...options,
-            headers: internal_headers_buildHeaders([
+            headers: headers_buildHeaders([
                 {
                     'anthropic-beta': [...(betas ?? []), 'managed-agents-2026-04-01'].toString(),
                     ...(workspace_id != null ? { 'anthropic-workspace-id': workspace_id } : undefined),
@@ -49838,7 +49844,7 @@ class DeploymentRuns extends resource_APIResource {
         return this._client.getAPIList('/v1/deployment_runs?beta=true', (PageCursor), {
             query,
             ...options,
-            headers: internal_headers_buildHeaders([
+            headers: headers_buildHeaders([
                 {
                     'anthropic-beta': [...(betas ?? []), 'managed-agents-2026-04-01'].toString(),
                     ...(workspace_id != null ? { 'anthropic-workspace-id': workspace_id } : undefined),
@@ -49863,7 +49869,7 @@ class DeploymentRuns extends resource_APIResource {
     }
 }
 //# sourceMappingURL=deployment-runs.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/@anthropic-ai/sdk/resources/beta/deployments.mjs
+;// ../../node_modules/@anthropic-ai/sdk/resources/beta/deployments.mjs
 
 
 
@@ -49899,7 +49905,7 @@ class Deployments extends resource_APIResource {
         return this._client.post('/v1/deployments?beta=true', {
             body,
             ...options,
-            headers: internal_headers_buildHeaders([
+            headers: headers_buildHeaders([
                 {
                     'anthropic-beta': [...(betas ?? []), 'managed-agents-2026-04-01'].toString(),
                     ...(workspace_id != null ? { 'anthropic-workspace-id': workspace_id } : undefined),
@@ -49927,7 +49933,7 @@ class Deployments extends resource_APIResource {
         const { betas, workspace_id } = params ?? {};
         return this._client.get(path_path `/v1/deployments/${deploymentID}?beta=true`, {
             ...options,
-            headers: internal_headers_buildHeaders([
+            headers: headers_buildHeaders([
                 {
                     'anthropic-beta': [...(betas ?? []), 'managed-agents-2026-04-01'].toString(),
                     ...(workspace_id != null ? { 'anthropic-workspace-id': workspace_id } : undefined),
@@ -49956,7 +49962,7 @@ class Deployments extends resource_APIResource {
         return this._client.post(path_path `/v1/deployments/${deploymentID}?beta=true`, {
             body,
             ...options,
-            headers: internal_headers_buildHeaders([
+            headers: headers_buildHeaders([
                 {
                     'anthropic-beta': [...(betas ?? []), 'managed-agents-2026-04-01'].toString(),
                     ...(workspace_id != null ? { 'anthropic-workspace-id': workspace_id } : undefined),
@@ -49985,7 +49991,7 @@ class Deployments extends resource_APIResource {
         return this._client.getAPIList('/v1/deployments?beta=true', (PageCursor), {
             query,
             ...options,
-            headers: internal_headers_buildHeaders([
+            headers: headers_buildHeaders([
                 {
                     'anthropic-beta': [...(betas ?? []), 'managed-agents-2026-04-01'].toString(),
                     ...(workspace_id != null ? { 'anthropic-workspace-id': workspace_id } : undefined),
@@ -50021,7 +50027,7 @@ class Deployments extends resource_APIResource {
         const { betas, workspace_id } = params ?? {};
         return this._client.post(path_path `/v1/deployments/${deploymentID}/archive?beta=true`, {
             ...options,
-            headers: internal_headers_buildHeaders([
+            headers: headers_buildHeaders([
                 {
                     'anthropic-beta': [...(betas ?? []), 'managed-agents-2026-04-01'].toString(),
                     ...(workspace_id != null ? { 'anthropic-workspace-id': workspace_id } : undefined),
@@ -50049,7 +50055,7 @@ class Deployments extends resource_APIResource {
         const { betas, workspace_id } = params ?? {};
         return this._client.post(path_path `/v1/deployments/${deploymentID}/pause?beta=true`, {
             ...options,
-            headers: internal_headers_buildHeaders([
+            headers: headers_buildHeaders([
                 {
                     'anthropic-beta': [...(betas ?? []), 'managed-agents-2026-04-01'].toString(),
                     ...(workspace_id != null ? { 'anthropic-workspace-id': workspace_id } : undefined),
@@ -50077,7 +50083,7 @@ class Deployments extends resource_APIResource {
         const { betas, workspace_id } = params ?? {};
         return this._client.post(path_path `/v1/deployments/${deploymentID}/run?beta=true`, {
             ...options,
-            headers: internal_headers_buildHeaders([
+            headers: headers_buildHeaders([
                 {
                     'anthropic-beta': [...(betas ?? []), 'managed-agents-2026-04-01'].toString(),
                     ...(workspace_id != null ? { 'anthropic-workspace-id': workspace_id } : undefined),
@@ -50105,7 +50111,7 @@ class Deployments extends resource_APIResource {
         const { betas, workspace_id } = params ?? {};
         return this._client.post(path_path `/v1/deployments/${deploymentID}/unpause?beta=true`, {
             ...options,
-            headers: internal_headers_buildHeaders([
+            headers: headers_buildHeaders([
                 {
                     'anthropic-beta': [...(betas ?? []), 'managed-agents-2026-04-01'].toString(),
                     ...(workspace_id != null ? { 'anthropic-workspace-id': workspace_id } : undefined),
@@ -50120,7 +50126,7 @@ class Deployments extends resource_APIResource {
     }
 }
 //# sourceMappingURL=deployments.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/@anthropic-ai/sdk/resources/beta/dreams.mjs
+;// ../../node_modules/@anthropic-ai/sdk/resources/beta/dreams.mjs
 
 
 
@@ -50153,7 +50159,7 @@ class Dreams extends resource_APIResource {
         return this._client.post('/v1/dreams?beta=true', {
             body,
             ...options,
-            headers: internal_headers_buildHeaders([
+            headers: headers_buildHeaders([
                 {
                     'anthropic-beta': [...(betas ?? []), 'dreaming-2026-04-21'].toString(),
                     ...(workspace_id != null ? { 'anthropic-workspace-id': workspace_id } : undefined),
@@ -50186,7 +50192,7 @@ class Dreams extends resource_APIResource {
         const { betas, workspace_id } = params ?? {};
         return this._client.get(path_path `/v1/dreams/${dreamID}?beta=true`, {
             ...options,
-            headers: internal_headers_buildHeaders([
+            headers: headers_buildHeaders([
                 {
                     'anthropic-beta': [...(betas ?? []), 'dreaming-2026-04-21'].toString(),
                     ...(workspace_id != null ? { 'anthropic-workspace-id': workspace_id } : undefined),
@@ -50221,7 +50227,7 @@ class Dreams extends resource_APIResource {
         return this._client.getAPIList('/v1/dreams?beta=true', (PageCursor), {
             query,
             ...options,
-            headers: internal_headers_buildHeaders([
+            headers: headers_buildHeaders([
                 {
                     'anthropic-beta': [...(betas ?? []), 'dreaming-2026-04-21'].toString(),
                     ...(workspace_id != null ? { 'anthropic-workspace-id': workspace_id } : undefined),
@@ -50257,7 +50263,7 @@ class Dreams extends resource_APIResource {
         const { betas, workspace_id } = params ?? {};
         return this._client.post(path_path `/v1/dreams/${dreamID}/archive?beta=true`, {
             ...options,
-            headers: internal_headers_buildHeaders([
+            headers: headers_buildHeaders([
                 {
                     'anthropic-beta': [...(betas ?? []), 'dreaming-2026-04-21'].toString(),
                     ...(workspace_id != null ? { 'anthropic-workspace-id': workspace_id } : undefined),
@@ -50293,7 +50299,7 @@ class Dreams extends resource_APIResource {
         const { betas, workspace_id } = params ?? {};
         return this._client.post(path_path `/v1/dreams/${dreamID}/cancel?beta=true`, {
             ...options,
-            headers: internal_headers_buildHeaders([
+            headers: headers_buildHeaders([
                 {
                     'anthropic-beta': [...(betas ?? []), 'dreaming-2026-04-21'].toString(),
                     ...(workspace_id != null ? { 'anthropic-workspace-id': workspace_id } : undefined),
@@ -50308,7 +50314,7 @@ class Dreams extends resource_APIResource {
     }
 }
 //# sourceMappingURL=dreams.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/@anthropic-ai/sdk/resources/beta/files.mjs
+;// ../../node_modules/@anthropic-ai/sdk/resources/beta/files.mjs
 
 
 
@@ -50333,7 +50339,7 @@ class beta_files_Files extends resource_APIResource {
         return this._client.getAPIList('/v1/files?beta=true', (PageCursor), {
             query,
             ...options,
-            headers: internal_headers_buildHeaders([
+            headers: headers_buildHeaders([
                 {
                     ...(betas?.toString() != null ? { 'anthropic-beta': betas?.toString() } : undefined),
                     ...(workspace_id != null ? { 'anthropic-workspace-id': workspace_id } : undefined),
@@ -50360,7 +50366,7 @@ class beta_files_Files extends resource_APIResource {
         const { betas, workspace_id } = params ?? {};
         return this._client.delete(path_path `/v1/files/${fileID}?beta=true`, {
             ...options,
-            headers: internal_headers_buildHeaders([
+            headers: headers_buildHeaders([
                 {
                     ...(betas?.toString() != null ? { 'anthropic-beta': betas?.toString() } : undefined),
                     ...(workspace_id != null ? { 'anthropic-workspace-id': workspace_id } : undefined),
@@ -50390,7 +50396,7 @@ class beta_files_Files extends resource_APIResource {
         const { betas, workspace_id } = params ?? {};
         return this._client.get(path_path `/v1/files/${fileID}/content?beta=true`, {
             ...options,
-            headers: internal_headers_buildHeaders([
+            headers: headers_buildHeaders([
                 {
                     Accept: 'application/binary',
                     ...(betas?.toString() != null ? { 'anthropic-beta': betas?.toString() } : undefined),
@@ -50418,7 +50424,7 @@ class beta_files_Files extends resource_APIResource {
         const { betas, workspace_id } = params ?? {};
         return this._client.get(path_path `/v1/files/${fileID}?beta=true`, {
             ...options,
-            headers: internal_headers_buildHeaders([
+            headers: headers_buildHeaders([
                 {
                     ...(betas?.toString() != null ? { 'anthropic-beta': betas?.toString() } : undefined),
                     ...(workspace_id != null ? { 'anthropic-workspace-id': workspace_id } : undefined),
@@ -50446,7 +50452,7 @@ class beta_files_Files extends resource_APIResource {
         return this._client.post('/v1/files?beta=true', uploads_multipartFormRequestOptions({
             body,
             ...options,
-            headers: internal_headers_buildHeaders([
+            headers: headers_buildHeaders([
                 {
                     ...(betas?.toString() != null ? { 'anthropic-beta': betas?.toString() } : undefined),
                     ...(workspace_id != null ? { 'anthropic-workspace-id': workspace_id } : undefined),
@@ -50462,7 +50468,7 @@ class beta_files_Files extends resource_APIResource {
     }
 }
 //# sourceMappingURL=files.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/@anthropic-ai/sdk/resources/beta/models.mjs
+;// ../../node_modules/@anthropic-ai/sdk/resources/beta/models.mjs
 
 
 
@@ -50486,7 +50492,7 @@ class beta_models_Models extends resource_APIResource {
         const { betas, workspace_id } = params ?? {};
         return this._client.get(path_path `/v1/models/${modelID}?beta=true`, {
             ...options,
-            headers: internal_headers_buildHeaders([
+            headers: headers_buildHeaders([
                 {
                     ...(betas?.toString() != null ? { 'anthropic-beta': betas?.toString() } : undefined),
                     ...(workspace_id != null ? { 'anthropic-workspace-id': workspace_id } : undefined),
@@ -50518,7 +50524,7 @@ class beta_models_Models extends resource_APIResource {
         return this._client.getAPIList('/v1/models?beta=true', (pagination_Page), {
             query,
             ...options,
-            headers: internal_headers_buildHeaders([
+            headers: headers_buildHeaders([
                 {
                     ...(betas?.toString() != null ? { 'anthropic-beta': betas?.toString() } : undefined),
                     ...(workspace_id != null ? { 'anthropic-workspace-id': workspace_id } : undefined),
@@ -50535,7 +50541,7 @@ class beta_models_Models extends resource_APIResource {
 //# sourceMappingURL=models.mjs.map
 // EXTERNAL MODULE: ../../node_modules/standardwebhooks/dist/index.js
 var dist = __nccwpck_require__(195);
-;// CONCATENATED MODULE: ../../node_modules/@anthropic-ai/sdk/resources/beta/webhooks.mjs
+;// ../../node_modules/@anthropic-ai/sdk/resources/beta/webhooks.mjs
 
 
 class webhooks_Webhooks extends resource_APIResource {
@@ -50564,7 +50570,7 @@ class webhooks_Webhooks extends resource_APIResource {
     }
 }
 //# sourceMappingURL=webhooks.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/@anthropic-ai/sdk/resources/beta/agents/versions.mjs
+;// ../../node_modules/@anthropic-ai/sdk/resources/beta/agents/versions.mjs
 
 
 
@@ -50589,7 +50595,7 @@ class agents_versions_Versions extends resource_APIResource {
         return this._client.getAPIList(path_path `/v1/agents/${agentID}/versions?beta=true`, (PageCursor), {
             query,
             ...options,
-            headers: internal_headers_buildHeaders([
+            headers: headers_buildHeaders([
                 {
                     'anthropic-beta': [...(betas ?? []), 'managed-agents-2026-04-01'].toString(),
                     ...(workspace_id != null ? { 'anthropic-workspace-id': workspace_id } : undefined),
@@ -50605,7 +50611,7 @@ class agents_versions_Versions extends resource_APIResource {
     }
 }
 //# sourceMappingURL=versions.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/@anthropic-ai/sdk/resources/beta/agents/agents.mjs
+;// ../../node_modules/@anthropic-ai/sdk/resources/beta/agents/agents.mjs
 
 
 
@@ -50636,7 +50642,7 @@ var agents_Agents = /* @__PURE__ */ (() => {
             return this._client.post('/v1/agents?beta=true', {
                 body,
                 ...options,
-                headers: internal_headers_buildHeaders([
+                headers: headers_buildHeaders([
                     {
                         'anthropic-beta': [...(betas ?? []), 'managed-agents-2026-04-01'].toString(),
                         ...(workspace_id != null ? { 'anthropic-workspace-id': workspace_id } : undefined),
@@ -50665,7 +50671,7 @@ var agents_Agents = /* @__PURE__ */ (() => {
             return this._client.get(path_path `/v1/agents/${agentID}?beta=true`, {
                 query,
                 ...options,
-                headers: internal_headers_buildHeaders([
+                headers: headers_buildHeaders([
                     {
                         'anthropic-beta': [...(betas ?? []), 'managed-agents-2026-04-01'].toString(),
                         ...(workspace_id != null ? { 'anthropic-workspace-id': workspace_id } : undefined),
@@ -50696,7 +50702,7 @@ var agents_Agents = /* @__PURE__ */ (() => {
             return this._client.post(path_path `/v1/agents/${agentID}?beta=true`, {
                 body,
                 ...options,
-                headers: internal_headers_buildHeaders([
+                headers: headers_buildHeaders([
                     {
                         'anthropic-beta': [...(betas ?? []), 'managed-agents-2026-04-01'].toString(),
                         ...(workspace_id != null ? { 'anthropic-workspace-id': workspace_id } : undefined),
@@ -50725,7 +50731,7 @@ var agents_Agents = /* @__PURE__ */ (() => {
             return this._client.getAPIList('/v1/agents?beta=true', (PageCursor), {
                 query,
                 ...options,
-                headers: internal_headers_buildHeaders([
+                headers: headers_buildHeaders([
                     {
                         'anthropic-beta': [...(betas ?? []), 'managed-agents-2026-04-01'].toString(),
                         ...(workspace_id != null ? { 'anthropic-workspace-id': workspace_id } : undefined),
@@ -50753,7 +50759,7 @@ var agents_Agents = /* @__PURE__ */ (() => {
             const { betas, workspace_id } = params ?? {};
             return this._client.post(path_path `/v1/agents/${agentID}/archive?beta=true`, {
                 ...options,
-                headers: internal_headers_buildHeaders([
+                headers: headers_buildHeaders([
                     {
                         'anthropic-beta': [...(betas ?? []), 'managed-agents-2026-04-01'].toString(),
                         ...(workspace_id != null ? { 'anthropic-workspace-id': workspace_id } : undefined),
@@ -50771,14 +50777,14 @@ var agents_Agents = /* @__PURE__ */ (() => {
     return Agents;
 })();
 //# sourceMappingURL=agents.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/@anthropic-ai/sdk/internal/utils/uuid.mjs
+;// ../../node_modules/@anthropic-ai/sdk/internal/utils/uuid.mjs
 /**
  * https://stackoverflow.com/a/2117523
  */
-let utils_uuid_uuid4 = function () {
+let uuid_uuid4 = function () {
     const { crypto } = globalThis;
     if (crypto?.randomUUID) {
-        utils_uuid_uuid4 = crypto.randomUUID.bind(crypto);
+        uuid_uuid4 = crypto.randomUUID.bind(crypto);
         return crypto.randomUUID();
     }
     const u8 = new Uint8Array(1);
@@ -50786,7 +50792,7 @@ let utils_uuid_uuid4 = function () {
     return '10000000-1000-4000-8000-100000000000'.replace(/[018]/g, (c) => (+c ^ (randomByte() & (15 >> (+c / 4)))).toString(16));
 };
 //# sourceMappingURL=uuid.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/@anthropic-ai/sdk/internal/utils/abort.mjs
+;// ../../node_modules/@anthropic-ai/sdk/internal/utils/abort.mjs
 /**
  * Chain an external {@link AbortSignal} into a local {@link AbortController}:
  * the controller aborts whenever `external` aborts (synchronously if it is
@@ -50812,7 +50818,7 @@ function linkAbort(external, controller) {
 //# sourceMappingURL=abort.mjs.map
 // EXTERNAL MODULE: ../../node_modules/@anthropic-ai/sdk/internal/utils/backoff.mjs
 var utils_backoff = __nccwpck_require__(654);
-;// CONCATENATED MODULE: ../../node_modules/@anthropic-ai/sdk/lib/helper-client.mjs
+;// ../../node_modules/@anthropic-ai/sdk/lib/helper-client.mjs
 
 
 
@@ -50853,7 +50859,7 @@ function copyClientForHelper(client, { authToken, helper }) {
             return lower !== 'authorization' && lower !== 'x-api-key';
         }))
         : undefined;
-    const defaultHeaders = internal_headers_buildHeaders([
+    const defaultHeaders = headers_buildHeaders([
         inheritedAuthExtraHeaders,
         parentDefaults,
         { [STAINLESS_HELPER_HEADER]: helper },
@@ -50867,7 +50873,7 @@ function copyClientForHelper(client, { authToken, helper }) {
     });
 }
 //# sourceMappingURL=helper-client.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/@anthropic-ai/sdk/lib/internal/tracing/environments.mjs
+;// ../../node_modules/@anthropic-ai/sdk/lib/internal/tracing/environments.mjs
 
 
 
@@ -50930,7 +50936,7 @@ async function withEnvironmentWorkSpan(client, span, signal, handle) {
     guardTracing(client, () => endEnvironmentWorkSpan(span, signal));
 }
 //# sourceMappingURL=environments.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/@anthropic-ai/sdk/lib/environments/poller.mjs
+;// ../../node_modules/@anthropic-ai/sdk/lib/environments/poller.mjs
 var _WorkPoller_runnerClient, _WorkPoller_consumed, _WorkPoller_controller, _WorkPoller_detachExternal, _WorkPoller_autoStop, _WorkPoller_drain, _WorkPoller_blockMs, _WorkPoller_reclaimOlderThanMs, _WorkPoller_requestOpts, _IdleLog_log, _IdleLog_environmentId, _IdleLog_idleSince, _IdleLog_lastReport;
 
 
@@ -51059,7 +51065,7 @@ var WorkPoller = /* @__PURE__ */ (() => {
                             ...((0,tslib/* __classPrivateFieldGet */.g)(this, _WorkPoller_reclaimOlderThanMs, "f") !== null ?
                                 { reclaim_older_than_ms: (0,tslib/* __classPrivateFieldGet */.g)(this, _WorkPoller_reclaimOlderThanMs, "f") }
                                 : {}),
-                        }, { headers: internal_headers_buildHeaders([(0,tslib/* __classPrivateFieldGet */.g)(this, _WorkPoller_requestOpts, "f")?.headers]), signal: (0,tslib/* __classPrivateFieldGet */.g)(this, _WorkPoller_controller, "f").signal });
+                        }, { headers: headers_buildHeaders([(0,tslib/* __classPrivateFieldGet */.g)(this, _WorkPoller_requestOpts, "f")?.headers]), signal: (0,tslib/* __classPrivateFieldGet */.g)(this, _WorkPoller_controller, "f").signal });
                     }
                     catch (e) {
                         if ((0,tslib/* __classPrivateFieldGet */.g)(this, _WorkPoller_controller, "f").signal.aborted)
@@ -51096,7 +51102,7 @@ var WorkPoller = /* @__PURE__ */ (() => {
                         work_type: work.data.type,
                     });
                     try {
-                        await (0,tslib/* __classPrivateFieldGet */.g)(this, _WorkPoller_runnerClient, "f").beta.environments.work.ack(work.id, { environment_id: work.environment_id }, { headers: internal_headers_buildHeaders([(0,tslib/* __classPrivateFieldGet */.g)(this, _WorkPoller_requestOpts, "f")?.headers]), signal: (0,tslib/* __classPrivateFieldGet */.g)(this, _WorkPoller_controller, "f").signal });
+                        await (0,tslib/* __classPrivateFieldGet */.g)(this, _WorkPoller_runnerClient, "f").beta.environments.work.ack(work.id, { environment_id: work.environment_id }, { headers: headers_buildHeaders([(0,tslib/* __classPrivateFieldGet */.g)(this, _WorkPoller_requestOpts, "f")?.headers]), signal: (0,tslib/* __classPrivateFieldGet */.g)(this, _WorkPoller_controller, "f").signal });
                     }
                     catch (e) {
                         log.error('ack failed', { work_id: work.id, error: String(e) });
@@ -51113,7 +51119,7 @@ var WorkPoller = /* @__PURE__ */ (() => {
                         // owns the stop itself (`autoStop: false`).
                         if ((0,tslib/* __classPrivateFieldGet */.g)(this, _WorkPoller_autoStop, "f")) {
                             try {
-                                await (0,tslib/* __classPrivateFieldGet */.g)(this, _WorkPoller_runnerClient, "f").beta.environments.work.stop(work.id, { environment_id: work.environment_id }, { headers: internal_headers_buildHeaders([(0,tslib/* __classPrivateFieldGet */.g)(this, _WorkPoller_requestOpts, "f")?.headers]) });
+                                await (0,tslib/* __classPrivateFieldGet */.g)(this, _WorkPoller_runnerClient, "f").beta.environments.work.stop(work.id, { environment_id: work.environment_id }, { headers: headers_buildHeaders([(0,tslib/* __classPrivateFieldGet */.g)(this, _WorkPoller_requestOpts, "f")?.headers]) });
                             }
                             catch (e) {
                                 if (!(0,utils_backoff/* isStatus */.zM)(e, 409))
@@ -51183,10 +51189,12 @@ function defaultWorkerId() {
     // on the uuid for uniqueness.
     const env = globalThis.process?.env;
     const host = env?.['HOSTNAME'];
-    return host ? `${host}-${utils_uuid_uuid4()}` : utils_uuid_uuid4();
+    return host ? `${host}-${uuid_uuid4()}` : uuid_uuid4();
 }
 //# sourceMappingURL=poller.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/@anthropic-ai/sdk/internal/utils/base64.mjs
+;// ../../node_modules/@anthropic-ai/sdk/internal/utils/base64.mjs
+/* unused harmony import specifier */ var AnthropicError;
+/* unused harmony import specifier */ var utils_base64_encodeUTF8;
 
 
 const base64_toBase64 = (data) => {
@@ -51196,7 +51204,7 @@ const base64_toBase64 = (data) => {
         return globalThis.Buffer.from(data).toString('base64');
     }
     if (typeof data === 'string') {
-        data = encodeUTF8(data);
+        data = utils_base64_encodeUTF8(data);
     }
     if (typeof btoa !== 'undefined') {
         return btoa(String.fromCharCode.apply(null, data));
@@ -51219,7 +51227,7 @@ const base64_fromBase64 = (str) => {
     throw new core_error/* AnthropicError */.pJ('Cannot decode base64 string; Expected `Buffer` or `atob` to be defined');
 };
 //# sourceMappingURL=base64.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/@anthropic-ai/sdk/internal/utils/async-queue.mjs
+;// ../../node_modules/@anthropic-ai/sdk/internal/utils/async-queue.mjs
 var _AsyncQueue_items, _AsyncQueue_waiters, _AsyncQueue_closed;
 
 /**
@@ -51302,8 +51310,8 @@ var AsyncQueue = /* @__PURE__ */ (() => {
 })();
 //# sourceMappingURL=async-queue.mjs.map
 // EXTERNAL MODULE: ../../node_modules/@anthropic-ai/sdk/lib/tools/ToolError.mjs
-var tools_ToolError = __nccwpck_require__(470);
-;// CONCATENATED MODULE: ../../node_modules/@anthropic-ai/sdk/lib/internal/toolsets/sanitize.mjs
+var ToolError = __nccwpck_require__(470);
+;// ../../node_modules/@anthropic-ai/sdk/lib/internal/toolsets/sanitize.mjs
 /**
  * C0 and C1 controls, the line separators and the bidi controls: anything that would break or reorder the one line a
  * page- or model-supplied value goes into.
@@ -51315,7 +51323,7 @@ const CONTROL_RE = /* @__PURE__ */ (() => new RegExp(`[${LINE_UNSAFE}]+`, 'g'))(
 // matches a surrogate only when it stands alone).
 const LONE_SURROGATE_RE = /[\uD800-\uDFFF]/gu;
 /** `text` with each unpaired surrogate replaced by U+FFFD, so it can be sent. */
-function sanitize_wellFormed(text) {
+function wellFormed(text) {
     return text.replace(LONE_SURROGATE_RE, '\uFFFD');
 }
 /**
@@ -51330,7 +51338,7 @@ const LOG_MAX = 200;
  * spaces, a lone surrogate to U+FFFD, the ends trimmed, and the whole cut to `limit`.
  */
 function oneLine(text, limit = FIELD_MAX) {
-    return cutPoints(sanitize_wellFormed(text).replace(CONTROL_RE, ' ').trim(), limit);
+    return cutPoints(wellFormed(text).replace(CONTROL_RE, ' ').trim(), limit);
 }
 /** A model- or page-supplied name for a log record or an SDK-written error text: `oneLine`, cut short. @internal */
 function logSafe(name) {
@@ -51345,7 +51353,7 @@ function quotedName(name) {
     return logSafe(name).replace(/[' ]+/g, ' ').trim();
 }
 /** `Error: <message>` for a thrown value other than a `ToolError`: an `Error`'s message, else it as a string. */
-function sanitize_thrownErrorText(e) {
+function thrownErrorText(e) {
     return `Error: ${e instanceof Error ? e.message : String(e)}`;
 }
 /**
@@ -51353,7 +51361,7 @@ function sanitize_thrownErrorText(e) {
  * tool produces), made well-formed and cut to the field limit: a driver's exception can embed a page-sized payload.
  */
 function errorText(error) {
-    return cutPoints(sanitize_wellFormed(sanitize_thrownErrorText(error)), FIELD_MAX);
+    return cutPoints(wellFormed(thrownErrorText(error)), FIELD_MAX);
 }
 /**
  * The first `limit` code points of `text`: a cut by UTF-16 units could split a surrogate pair, and a lone surrogate
@@ -51390,13 +51398,13 @@ function errorTextContent(content) {
     // The API rejects an `is_error` result whose content is empty or holds a non-text block. Empty text blocks are
     // dropped too, so an error with no text left gets the placeholder from `toolsetResultBlock`.
     if (typeof content === 'string')
-        return sanitize_wellFormed(content);
+        return wellFormed(content);
     return content
         .filter((block) => block.type === 'text' && block.text !== '')
-        .map((block) => ({ ...block, text: sanitize_wellFormed(block.text) }));
+        .map((block) => ({ ...block, text: wellFormed(block.text) }));
 }
 //# sourceMappingURL=sanitize.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/@anthropic-ai/sdk/lib/tools/BetaRunnableTool.mjs
+;// ../../node_modules/@anthropic-ai/sdk/lib/tools/BetaRunnableTool.mjs
 
 
 /**
@@ -51410,7 +51418,7 @@ function toolName(tool) {
 }
 /** Tool-result content for a thrown value: a {@link ToolError}'s own content, otherwise `Error: <message>`. */
 function toolErrorContent(e) {
-    return e instanceof tools_ToolError/* ToolError */.v ? e.content : sanitize_thrownErrorText(e);
+    return e instanceof ToolError/* ToolError */.v ? e.content : thrownErrorText(e);
 }
 /** Parse the input, run the tool, and turn anything thrown into an error result. */
 async function runRunnableTool(tool, rawInput, context) {
@@ -51424,7 +51432,7 @@ async function runRunnableTool(tool, rawInput, context) {
     }
 }
 //# sourceMappingURL=BetaRunnableTool.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/@anthropic-ai/sdk/lib/internal/tracing/tools.mjs
+;// ../../node_modules/@anthropic-ai/sdk/lib/internal/tracing/tools.mjs
 
 
 
@@ -51522,7 +51530,7 @@ async function withToolUseSpan(client, tool, toolUse, options, run) {
     }
 }
 //# sourceMappingURL=tools.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/@anthropic-ai/sdk/lib/tools/SessionToolRunner.mjs
+;// ../../node_modules/@anthropic-ai/sdk/lib/tools/SessionToolRunner.mjs
 var _IdleClock_maxIdleMs, _IdleClock_onExpire, _IdleClock_blockers, _IdleClock_armPending, _IdleClock_timer, _SessionToolRunner_instances, _SessionToolRunner_consumed, _SessionToolRunner_controller, _SessionToolRunner_detachExternal, _SessionToolRunner_requestOpts, _SessionToolRunner_toolByName, _SessionToolRunner_logger, _SessionToolRunner_seen, _SessionToolRunner_answered, _SessionToolRunner_confirmationVerdicts, _SessionToolRunner_awaitingConfirmation, _SessionToolRunner_results, _SessionToolRunner_inFlightCount, _SessionToolRunner_sendRetryWindowMs, _SessionToolRunner_onIdle, _SessionToolRunner_idleClock, _SessionToolRunner_otelContext, _SessionToolRunner_primaryThreadId, _SessionToolRunner_historyRead, _SessionToolRunner_requestOptions, _SessionToolRunner_streamLoop, _SessionToolRunner_reconcile, _SessionToolRunner_ingestHistory, _SessionToolRunner_notePrimaryThread, _SessionToolRunner_handleStreamEvent, _SessionToolRunner_routeToolEvent, _SessionToolRunner_noteConfirmation, _SessionToolRunner_applyVerdict, _SessionToolRunner_surfaceCall, _SessionToolRunner_execute, _SessionToolRunner_sendResult, _SessionToolRunner_drain;
 
 
@@ -51880,7 +51888,7 @@ var SessionToolRunner = /* @__PURE__ */ (() => {
     _SessionToolRunner_requestOptions = function _SessionToolRunner_requestOptions() {
         return {
             ...(0,tslib/* __classPrivateFieldGet */.g)(this, _SessionToolRunner_requestOpts, "f"),
-            headers: internal_headers_buildHeaders([helperHeader('session-tool-runner'), (0,tslib/* __classPrivateFieldGet */.g)(this, _SessionToolRunner_requestOpts, "f")?.headers]),
+            headers: headers_buildHeaders([helperHeader('session-tool-runner'), (0,tslib/* __classPrivateFieldGet */.g)(this, _SessionToolRunner_requestOpts, "f")?.headers]),
             signal: (0,tslib/* __classPrivateFieldGet */.g)(this, _SessionToolRunner_controller, "f").signal,
         };
     }, _SessionToolRunner_streamLoop = 
@@ -52362,7 +52370,7 @@ function toSessionContent(content) {
 //# sourceMappingURL=SessionToolRunner.mjs.map
 // EXTERNAL MODULE: ../../node_modules/@anthropic-ai/sdk/tools/agent-toolset/sync-interval.mjs
 var sync_interval = __nccwpck_require__(436);
-;// CONCATENATED MODULE: ../../node_modules/@anthropic-ai/sdk/lib/environments/worker.mjs
+;// ../../node_modules/@anthropic-ai/sdk/lib/environments/worker.mjs
 var _EnvironmentWorker_instances, _EnvironmentWorker_signal, _EnvironmentWorker_handleItem, _Lease_ctrl, _Lease_endReason;
 
 
@@ -52857,7 +52865,7 @@ async function forceStop(client, work, log, requestOptions) {
         // Caller's headers pass through; the helper-tag header is on the scoped
         // sub-client's default_headers via copyClientForHelper, so no per-call
         // re-stamping needed.
-        { ...requestOptions, headers: internal_headers_buildHeaders([requestOptions?.headers]) });
+        { ...requestOptions, headers: headers_buildHeaders([requestOptions?.headers]) });
     }
     catch (e) {
         if (!(0,utils_backoff/* isStatus */.zM)(e, 409)) {
@@ -52931,7 +52939,7 @@ onLeaseTtl) {
         const detach = linkAbort(lease.signal, beatCtrl);
         const cutoff = setTimeout(() => beatCtrl.abort(), intervalMs);
         try {
-            const resp = await client.beta.environments.work.heartbeat(work.id, { environment_id: work.environment_id, expected_last_heartbeat: last }, { ...requestOptions, headers: internal_headers_buildHeaders([requestOptions?.headers]), signal: beatCtrl.signal });
+            const resp = await client.beta.environments.work.heartbeat(work.id, { environment_id: work.environment_id, expected_last_heartbeat: last }, { ...requestOptions, headers: headers_buildHeaders([requestOptions?.headers]), signal: beatCtrl.signal });
             lastSuccessMs = Date.now();
             last = resp.last_heartbeat;
             if (resp.ttl_seconds > 0) {
@@ -52992,7 +53000,7 @@ onLeaseTtl) {
     }
 }
 //# sourceMappingURL=worker.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/@anthropic-ai/sdk/resources/beta/environments/work.mjs
+;// ../../node_modules/@anthropic-ai/sdk/resources/beta/environments/work.mjs
 
 
 
@@ -53022,7 +53030,7 @@ var Work = /* @__PURE__ */ (() => {
             const { environment_id, betas, workspace_id } = params;
             return this._client.get(path_path `/v1/environments/${environment_id}/work/${workID}?beta=true`, {
                 ...options,
-                headers: internal_headers_buildHeaders([
+                headers: headers_buildHeaders([
                     {
                         'anthropic-beta': [...(betas ?? []), 'managed-agents-2026-04-01'].toString(),
                         ...(workspace_id != null ? { 'anthropic-workspace-id': workspace_id } : undefined),
@@ -53057,7 +53065,7 @@ var Work = /* @__PURE__ */ (() => {
             return this._client.post(path_path `/v1/environments/${environment_id}/work/${workID}?beta=true`, {
                 body,
                 ...options,
-                headers: internal_headers_buildHeaders([
+                headers: headers_buildHeaders([
                     {
                         'anthropic-beta': [...(betas ?? []), 'managed-agents-2026-04-01'].toString(),
                         ...(workspace_id != null ? { 'anthropic-workspace-id': workspace_id } : undefined),
@@ -53093,7 +53101,7 @@ var Work = /* @__PURE__ */ (() => {
             return this._client.getAPIList(path_path `/v1/environments/${environmentID}/work?beta=true`, (PageCursor), {
                 query,
                 ...options,
-                headers: internal_headers_buildHeaders([
+                headers: headers_buildHeaders([
                     { 'anthropic-beta': [...(betas ?? []), 'managed-agents-2026-04-01'].toString() },
                     options?.headers,
                 ]),
@@ -53125,7 +53133,7 @@ var Work = /* @__PURE__ */ (() => {
             const { environment_id, betas } = params;
             return this._client.post(path_path `/v1/environments/${environment_id}/work/${workID}/ack?beta=true`, {
                 ...options,
-                headers: internal_headers_buildHeaders([
+                headers: headers_buildHeaders([
                     { 'anthropic-beta': [...(betas ?? []), 'managed-agents-2026-04-01'].toString() },
                     options?.headers,
                 ]),
@@ -53156,7 +53164,7 @@ var Work = /* @__PURE__ */ (() => {
             return this._client.post(path_path `/v1/environments/${environment_id}/work/${workID}/heartbeat?beta=true`, {
                 query: { desired_ttl_seconds, expected_last_heartbeat },
                 ...options,
-                headers: internal_headers_buildHeaders([
+                headers: headers_buildHeaders([
                     { 'anthropic-beta': [...(betas ?? []), 'managed-agents-2026-04-01'].toString() },
                     options?.headers,
                 ]),
@@ -53188,7 +53196,7 @@ var Work = /* @__PURE__ */ (() => {
             return this._client.get(path_path `/v1/environments/${environmentID}/work/poll?beta=true`, {
                 query,
                 ...options,
-                headers: internal_headers_buildHeaders([
+                headers: headers_buildHeaders([
                     {
                         'anthropic-beta': [...(betas ?? []), 'managed-agents-2026-04-01'].toString(),
                         ...(anthropicWorkerID != null ? { 'Anthropic-Worker-ID': anthropicWorkerID } : undefined),
@@ -53217,7 +53225,7 @@ var Work = /* @__PURE__ */ (() => {
             const { betas, workspace_id } = params ?? {};
             return this._client.get(path_path `/v1/environments/${environmentID}/work/stats?beta=true`, {
                 ...options,
-                headers: internal_headers_buildHeaders([
+                headers: headers_buildHeaders([
                     {
                         'anthropic-beta': [...(betas ?? []), 'managed-agents-2026-04-01'].toString(),
                         ...(workspace_id != null ? { 'anthropic-workspace-id': workspace_id } : undefined),
@@ -53251,7 +53259,7 @@ var Work = /* @__PURE__ */ (() => {
             return this._client.post(path_path `/v1/environments/${environment_id}/work/${workID}/stop?beta=true`, {
                 body,
                 ...options,
-                headers: internal_headers_buildHeaders([
+                headers: headers_buildHeaders([
                     {
                         'anthropic-beta': [...(betas ?? []), 'managed-agents-2026-04-01'].toString(),
                         ...(workspace_id != null ? { 'anthropic-workspace-id': workspace_id } : undefined),
@@ -53294,7 +53302,7 @@ var Work = /* @__PURE__ */ (() => {
 
 
 //# sourceMappingURL=work.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/@anthropic-ai/sdk/resources/beta/environments/environments.mjs
+;// ../../node_modules/@anthropic-ai/sdk/resources/beta/environments/environments.mjs
 
 
 
@@ -53324,7 +53332,7 @@ var environments_Environments = /* @__PURE__ */ (() => {
             return this._client.post('/v1/environments?beta=true', {
                 body,
                 ...options,
-                headers: internal_headers_buildHeaders([
+                headers: headers_buildHeaders([
                     {
                         'anthropic-beta': [...(betas ?? []), 'managed-agents-2026-04-01'].toString(),
                         ...(workspace_id != null ? { 'anthropic-workspace-id': workspace_id } : undefined),
@@ -53352,7 +53360,7 @@ var environments_Environments = /* @__PURE__ */ (() => {
             const { betas, workspace_id } = params ?? {};
             return this._client.get(path_path `/v1/environments/${environmentID}?beta=true`, {
                 ...options,
-                headers: internal_headers_buildHeaders([
+                headers: headers_buildHeaders([
                     {
                         'anthropic-beta': [...(betas ?? []), 'managed-agents-2026-04-01'].toString(),
                         ...(workspace_id != null ? { 'anthropic-workspace-id': workspace_id } : undefined),
@@ -53381,7 +53389,7 @@ var environments_Environments = /* @__PURE__ */ (() => {
             return this._client.post(path_path `/v1/environments/${environmentID}?beta=true`, {
                 body,
                 ...options,
-                headers: internal_headers_buildHeaders([
+                headers: headers_buildHeaders([
                     {
                         'anthropic-beta': [...(betas ?? []), 'managed-agents-2026-04-01'].toString(),
                         ...(workspace_id != null ? { 'anthropic-workspace-id': workspace_id } : undefined),
@@ -53410,7 +53418,7 @@ var environments_Environments = /* @__PURE__ */ (() => {
             return this._client.getAPIList('/v1/environments?beta=true', (PageCursor), {
                 query,
                 ...options,
-                headers: internal_headers_buildHeaders([
+                headers: headers_buildHeaders([
                     {
                         'anthropic-beta': [...(betas ?? []), 'managed-agents-2026-04-01'].toString(),
                         ...(workspace_id != null ? { 'anthropic-workspace-id': workspace_id } : undefined),
@@ -53438,7 +53446,7 @@ var environments_Environments = /* @__PURE__ */ (() => {
             const { betas, workspace_id } = params ?? {};
             return this._client.delete(path_path `/v1/environments/${environmentID}?beta=true`, {
                 ...options,
-                headers: internal_headers_buildHeaders([
+                headers: headers_buildHeaders([
                     {
                         'anthropic-beta': [...(betas ?? []), 'managed-agents-2026-04-01'].toString(),
                         ...(workspace_id != null ? { 'anthropic-workspace-id': workspace_id } : undefined),
@@ -53467,7 +53475,7 @@ var environments_Environments = /* @__PURE__ */ (() => {
             const { betas, workspace_id } = params ?? {};
             return this._client.post(path_path `/v1/environments/${environmentID}/archive?beta=true`, {
                 ...options,
-                headers: internal_headers_buildHeaders([
+                headers: headers_buildHeaders([
                     {
                         'anthropic-beta': [...(betas ?? []), 'managed-agents-2026-04-01'].toString(),
                         ...(workspace_id != null ? { 'anthropic-workspace-id': workspace_id } : undefined),
@@ -53485,7 +53493,7 @@ var environments_Environments = /* @__PURE__ */ (() => {
     return Environments;
 })();
 //# sourceMappingURL=environments.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/@anthropic-ai/sdk/resources/beta/memory-stores/memories.mjs
+;// ../../node_modules/@anthropic-ai/sdk/resources/beta/memory-stores/memories.mjs
 
 
 
@@ -53510,7 +53518,7 @@ class Memories extends resource_APIResource {
             query: { view },
             body,
             ...options,
-            headers: internal_headers_buildHeaders([
+            headers: headers_buildHeaders([
                 {
                     'anthropic-beta': [...(betas ?? []), 'agent-memory-2026-07-22'].toString(),
                     ...(workspace_id != null ? { 'anthropic-workspace-id': workspace_id } : undefined),
@@ -53542,7 +53550,7 @@ class Memories extends resource_APIResource {
         return this._client.get(path_path `/v1/memory_stores/${memory_store_id}/memories/${memoryID}?beta=true`, {
             query,
             ...options,
-            headers: internal_headers_buildHeaders([
+            headers: headers_buildHeaders([
                 {
                     'anthropic-beta': [...(betas ?? []), 'agent-memory-2026-07-22'].toString(),
                     ...(workspace_id != null ? { 'anthropic-workspace-id': workspace_id } : undefined),
@@ -53574,7 +53582,7 @@ class Memories extends resource_APIResource {
             query: { view },
             body,
             ...options,
-            headers: internal_headers_buildHeaders([
+            headers: headers_buildHeaders([
                 {
                     'anthropic-beta': [...(betas ?? []), 'agent-memory-2026-07-22'].toString(),
                     ...(workspace_id != null ? { 'anthropic-workspace-id': workspace_id } : undefined),
@@ -53606,7 +53614,7 @@ class Memories extends resource_APIResource {
         return this._client.getAPIList(path_path `/v1/memory_stores/${memoryStoreID}/memories?beta=true`, (PageCursor), {
             query,
             ...options,
-            headers: internal_headers_buildHeaders([
+            headers: headers_buildHeaders([
                 {
                     'anthropic-beta': [...(betas ?? []), 'agent-memory-2026-07-22'].toString(),
                     ...(workspace_id != null ? { 'anthropic-workspace-id': workspace_id } : undefined),
@@ -53638,7 +53646,7 @@ class Memories extends resource_APIResource {
         return this._client.delete(path_path `/v1/memory_stores/${memory_store_id}/memories/${memoryID}?beta=true`, {
             query: { expected_content_sha256 },
             ...options,
-            headers: internal_headers_buildHeaders([
+            headers: headers_buildHeaders([
                 {
                     'anthropic-beta': [...(betas ?? []), 'agent-memory-2026-07-22'].toString(),
                     ...(workspace_id != null ? { 'anthropic-workspace-id': workspace_id } : undefined),
@@ -53654,7 +53662,7 @@ class Memories extends resource_APIResource {
     }
 }
 //# sourceMappingURL=memories.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/@anthropic-ai/sdk/resources/beta/memory-stores/memory-versions.mjs
+;// ../../node_modules/@anthropic-ai/sdk/resources/beta/memory-stores/memory-versions.mjs
 
 
 
@@ -53678,7 +53686,7 @@ class MemoryVersions extends resource_APIResource {
         return this._client.get(path_path `/v1/memory_stores/${memory_store_id}/memory_versions/${memoryVersionID}?beta=true`, {
             query,
             ...options,
-            headers: internal_headers_buildHeaders([
+            headers: headers_buildHeaders([
                 {
                     'anthropic-beta': [...(betas ?? []), 'agent-memory-2026-07-22'].toString(),
                     ...(workspace_id != null ? { 'anthropic-workspace-id': workspace_id } : undefined),
@@ -53713,7 +53721,7 @@ class MemoryVersions extends resource_APIResource {
         return this._client.getAPIList(path_path `/v1/memory_stores/${memoryStoreID}/memory_versions?beta=true`, (PageCursor), {
             query,
             ...options,
-            headers: internal_headers_buildHeaders([
+            headers: headers_buildHeaders([
                 {
                     'anthropic-beta': [...(betas ?? []), 'agent-memory-2026-07-22'].toString(),
                     ...(workspace_id != null ? { 'anthropic-workspace-id': workspace_id } : undefined),
@@ -53754,7 +53762,7 @@ class MemoryVersions extends resource_APIResource {
         const { memory_store_id, betas, workspace_id } = params;
         return this._client.post(path_path `/v1/memory_stores/${memory_store_id}/memory_versions/${memoryVersionID}/redact?beta=true`, {
             ...options,
-            headers: internal_headers_buildHeaders([
+            headers: headers_buildHeaders([
                 {
                     'anthropic-beta': [...(betas ?? []), 'agent-memory-2026-07-22'].toString(),
                     ...(workspace_id != null ? { 'anthropic-workspace-id': workspace_id } : undefined),
@@ -53772,7 +53780,7 @@ class MemoryVersions extends resource_APIResource {
     }
 }
 //# sourceMappingURL=memory-versions.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/@anthropic-ai/sdk/resources/beta/memory-stores/memory-stores.mjs
+;// ../../node_modules/@anthropic-ai/sdk/resources/beta/memory-stores/memory-stores.mjs
 
 
 
@@ -53803,7 +53811,7 @@ var MemoryStores = /* @__PURE__ */ (() => {
             return this._client.post('/v1/memory_stores?beta=true', {
                 body,
                 ...options,
-                headers: internal_headers_buildHeaders([
+                headers: headers_buildHeaders([
                     {
                         'anthropic-beta': [...(betas ?? []), 'agent-memory-2026-07-22'].toString(),
                         ...(workspace_id != null ? { 'anthropic-workspace-id': workspace_id } : undefined),
@@ -53831,7 +53839,7 @@ var MemoryStores = /* @__PURE__ */ (() => {
             const { betas, workspace_id } = params ?? {};
             return this._client.get(path_path `/v1/memory_stores/${memoryStoreID}?beta=true`, {
                 ...options,
-                headers: internal_headers_buildHeaders([
+                headers: headers_buildHeaders([
                     {
                         'anthropic-beta': [...(betas ?? []), 'agent-memory-2026-07-22'].toString(),
                         ...(workspace_id != null ? { 'anthropic-workspace-id': workspace_id } : undefined),
@@ -53858,7 +53866,7 @@ var MemoryStores = /* @__PURE__ */ (() => {
             return this._client.post(path_path `/v1/memory_stores/${memoryStoreID}?beta=true`, {
                 body,
                 ...options,
-                headers: internal_headers_buildHeaders([
+                headers: headers_buildHeaders([
                     {
                         'anthropic-beta': [...(betas ?? []), 'agent-memory-2026-07-22'].toString(),
                         ...(workspace_id != null ? { 'anthropic-workspace-id': workspace_id } : undefined),
@@ -53887,7 +53895,7 @@ var MemoryStores = /* @__PURE__ */ (() => {
             return this._client.getAPIList('/v1/memory_stores?beta=true', (PageCursor), {
                 query,
                 ...options,
-                headers: internal_headers_buildHeaders([
+                headers: headers_buildHeaders([
                     {
                         'anthropic-beta': [...(betas ?? []), 'agent-memory-2026-07-22'].toString(),
                         ...(workspace_id != null ? { 'anthropic-workspace-id': workspace_id } : undefined),
@@ -53913,7 +53921,7 @@ var MemoryStores = /* @__PURE__ */ (() => {
             const { betas, workspace_id } = params ?? {};
             return this._client.delete(path_path `/v1/memory_stores/${memoryStoreID}?beta=true`, {
                 ...options,
-                headers: internal_headers_buildHeaders([
+                headers: headers_buildHeaders([
                     {
                         'anthropic-beta': [...(betas ?? []), 'agent-memory-2026-07-22'].toString(),
                         ...(workspace_id != null ? { 'anthropic-workspace-id': workspace_id } : undefined),
@@ -53939,7 +53947,7 @@ var MemoryStores = /* @__PURE__ */ (() => {
             const { betas, workspace_id } = params ?? {};
             return this._client.post(path_path `/v1/memory_stores/${memoryStoreID}/archive?beta=true`, {
                 ...options,
-                headers: internal_headers_buildHeaders([
+                headers: headers_buildHeaders([
                     {
                         'anthropic-beta': [...(betas ?? []), 'agent-memory-2026-07-22'].toString(),
                         ...(workspace_id != null ? { 'anthropic-workspace-id': workspace_id } : undefined),
@@ -53958,7 +53966,7 @@ var MemoryStores = /* @__PURE__ */ (() => {
     return MemoryStores;
 })();
 //# sourceMappingURL=memory-stores.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/@anthropic-ai/sdk/resources/beta/messages/batches.mjs
+;// ../../node_modules/@anthropic-ai/sdk/resources/beta/messages/batches.mjs
 
 
 
@@ -54001,7 +54009,7 @@ class messages_batches_Batches extends resource_APIResource {
         return this._client.post('/v1/messages/batches?beta=true', {
             body,
             ...options,
-            headers: internal_headers_buildHeaders([
+            headers: headers_buildHeaders([
                 {
                     'anthropic-beta': [...(betas ?? []), 'message-batches-2024-09-24'].toString(),
                     ...(user_profile_id != null ? { 'anthropic-user-profile-id': user_profile_id } : undefined),
@@ -54037,7 +54045,7 @@ class messages_batches_Batches extends resource_APIResource {
         const { betas, workspace_id } = params ?? {};
         return this._client.get(path_path `/v1/messages/batches/${messageBatchID}?beta=true`, {
             ...options,
-            headers: internal_headers_buildHeaders([
+            headers: headers_buildHeaders([
                 {
                     'anthropic-beta': [...(betas ?? []), 'message-batches-2024-09-24'].toString(),
                     ...(workspace_id != null ? { 'anthropic-workspace-id': workspace_id } : undefined),
@@ -54070,7 +54078,7 @@ class messages_batches_Batches extends resource_APIResource {
         return this._client.getAPIList('/v1/messages/batches?beta=true', (pagination_Page), {
             query,
             ...options,
-            headers: internal_headers_buildHeaders([
+            headers: headers_buildHeaders([
                 {
                     'anthropic-beta': [...(betas ?? []), 'message-batches-2024-09-24'].toString(),
                     ...(workspace_id != null ? { 'anthropic-workspace-id': workspace_id } : undefined),
@@ -54104,7 +54112,7 @@ class messages_batches_Batches extends resource_APIResource {
         const { betas, workspace_id } = params ?? {};
         return this._client.delete(path_path `/v1/messages/batches/${messageBatchID}?beta=true`, {
             ...options,
-            headers: internal_headers_buildHeaders([
+            headers: headers_buildHeaders([
                 {
                     'anthropic-beta': [...(betas ?? []), 'message-batches-2024-09-24'].toString(),
                     ...(workspace_id != null ? { 'anthropic-workspace-id': workspace_id } : undefined),
@@ -54143,7 +54151,7 @@ class messages_batches_Batches extends resource_APIResource {
         const { betas, workspace_id } = params ?? {};
         return this._client.post(path_path `/v1/messages/batches/${messageBatchID}/cancel?beta=true`, {
             ...options,
-            headers: internal_headers_buildHeaders([
+            headers: headers_buildHeaders([
                 {
                     'anthropic-beta': [...(betas ?? []), 'message-batches-2024-09-24'].toString(),
                     ...(workspace_id != null ? { 'anthropic-workspace-id': workspace_id } : undefined),
@@ -54185,7 +54193,7 @@ class messages_batches_Batches extends resource_APIResource {
         return this._client
             .get(batch.results_url, {
             ...options,
-            headers: internal_headers_buildHeaders([
+            headers: headers_buildHeaders([
                 {
                     'anthropic-beta': [...(betas ?? []), 'message-batches-2024-09-24'].toString(),
                     Accept: 'application/binary',
@@ -54204,7 +54212,7 @@ class messages_batches_Batches extends resource_APIResource {
     }
 }
 //# sourceMappingURL=batches.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/@anthropic-ai/sdk/lib/beta-parser.mjs
+;// ../../node_modules/@anthropic-ai/sdk/lib/beta-parser.mjs
 
 function beta_parser_getOutputFormat(params) {
     // Prefer output_format (deprecated) over output_config.format for backward compatibility
@@ -54280,7 +54288,7 @@ function parseBetaOutputFormat(params, content) {
     }
 }
 //# sourceMappingURL=beta-parser.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/@anthropic-ai/sdk/lib/internal/beta-messages-request.mjs
+;// ../../node_modules/@anthropic-ai/sdk/lib/internal/beta-messages-request.mjs
 
 
 
@@ -54292,7 +54300,7 @@ function parseBetaOutputFormat(params, content) {
  */
 function beta_messages_request_messagesCreateHeaders(params, options) {
     const { betas, user_profile_id, workspace_id, tools, messages } = params;
-    return internal_headers_buildHeaders([
+    return headers_buildHeaders([
         {
             ...(betas?.toString() != null ? { 'anthropic-beta': betas?.toString() } : undefined),
             ...(user_profile_id != null ? { 'anthropic-user-profile-id': user_profile_id } : undefined),
@@ -54337,7 +54345,7 @@ function transformOutputFormat(params) {
     };
 }
 //# sourceMappingURL=beta-messages-request.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/@anthropic-ai/sdk/lib/BetaMessageStream.mjs
+;// ../../node_modules/@anthropic-ai/sdk/lib/BetaMessageStream.mjs
 var _BetaMessageStream_instances, _BetaMessageStream_currentMessageSnapshot, _BetaMessageStream_params, _BetaMessageStream_connectedPromise, _BetaMessageStream_resolveConnectedPromise, _BetaMessageStream_rejectConnectedPromise, _BetaMessageStream_endPromise, _BetaMessageStream_resolveEndPromise, _BetaMessageStream_rejectEndPromise, _BetaMessageStream_listeners, _BetaMessageStream_ended, _BetaMessageStream_errored, _BetaMessageStream_aborted, _BetaMessageStream_catchingPromiseCreated, _BetaMessageStream_response, _BetaMessageStream_request_id, _BetaMessageStream_workspace_id, _BetaMessageStream_logger, _BetaMessageStream_client, _BetaMessageStream_span, _BetaMessageStream_getFinalMessage, _BetaMessageStream_getFinalText, _BetaMessageStream_handleError, _BetaMessageStream_beginRequest, _BetaMessageStream_addStreamEvent, _BetaMessageStream_endRequest, _BetaMessageStream_accumulateMessage, _BetaMessageStream_toolInputParseError;
 
 
@@ -55047,7 +55055,7 @@ var BetaMessageStream = /* @__PURE__ */ (() => {
     return BetaMessageStream;
 })();
 //# sourceMappingURL=BetaMessageStream.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/@anthropic-ai/sdk/lib/internal/toolsets/family.mjs
+;// ../../node_modules/@anthropic-ai/sdk/lib/internal/toolsets/family.mjs
 /** Dated `tools[]` entry `type` → the family stamped on member blocks. */
 const TOOLSET_TYPE_TO_FAMILY = {
     browser_toolset_20260801: 'browser',
@@ -55062,7 +55070,7 @@ function isRunnableToolset(t) {
     return 'run' in t && t.type != null && Object.prototype.hasOwnProperty.call(TOOLSET_TYPE_TO_FAMILY, t.type);
 }
 //# sourceMappingURL=family.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/@anthropic-ai/sdk/lib/internal/toolsets/errors.mjs
+;// ../../node_modules/@anthropic-ai/sdk/lib/internal/toolsets/errors.mjs
 
 
 
@@ -55105,21 +55113,21 @@ class ToolsetClosedError extends ToolsetUsageError {
 // Each is a `ToolError`, so the model reads it as an `is_error` result and the loop continues. The subclass lets
 // your code (an `execute` override, a test) identify the refusal without comparing text.
 /** The refusal the model reads for a member name the toolset does not have. */
-class UnknownMemberError extends tools_ToolError/* ToolError */.v {
+class UnknownMemberError extends ToolError/* ToolError */.v {
     constructor(name, family) {
         super(`Error: unknown ${family} toolset member '${quotedName(name)}'`);
         this.name = 'UnknownMemberError';
     }
 }
 /** The refusal the model reads for a member your application's `configs` disabled. */
-class DisabledMemberError extends tools_ToolError/* ToolError */.v {
+class DisabledMemberError extends ToolError/* ToolError */.v {
     constructor(name) {
         super(`The '${name}' action is not permitted by this application's permissions and cannot be used in this session.`);
         this.name = 'DisabledMemberError';
     }
 }
 /** The refusal the model reads for a member the driver does not implement. */
-class UnavailableMemberError extends tools_ToolError/* ToolError */.v {
+class UnavailableMemberError extends ToolError/* ToolError */.v {
     constructor(name, family) {
         super(`The ${family} toolset member '${name}' is not available in this environment.`);
         this.name = 'UnavailableMemberError';
@@ -55129,7 +55137,7 @@ class UnavailableMemberError extends tools_ToolError/* ToolError */.v {
  * The refusal the model reads when its `tool_use.input` does not fit the member: `problem` is the field and what was
  * expected.
  */
-class InvalidMemberInputError extends tools_ToolError/* ToolError */.v {
+class InvalidMemberInputError extends ToolError/* ToolError */.v {
     constructor(name, family, problem) {
         super(`invalid input for ${family} member '${name}': ${problem}`);
         this.name = 'InvalidMemberInputError';
@@ -55139,7 +55147,7 @@ class InvalidMemberInputError extends tools_ToolError/* ToolError */.v {
  * The refusal the model reads when your `urlPolicy` threw something other than a `ToolError` (a `ToolError` it throws
  * reaches the model as thrown). `reason` is the line it reads.
  */
-class URLRefusedError extends tools_ToolError/* ToolError */.v {
+class URLRefusedError extends ToolError/* ToolError */.v {
     constructor(reason) {
         // one bounded line: a reason may echo a model-written address of any length
         super(logSafe(reason));
@@ -55147,14 +55155,14 @@ class URLRefusedError extends tools_ToolError/* ToolError */.v {
     }
 }
 /** The refusal the model reads when your `confirm` callable answered anything but `true` for the member `name`. */
-class ConfirmDeclinedError extends tools_ToolError/* ToolError */.v {
+class ConfirmDeclinedError extends ToolError/* ToolError */.v {
     constructor(name) {
         super(`The user did not grant permission to run '${name}'. Do not retry it unless the user asks you to.`);
         this.name = 'ConfirmDeclinedError';
     }
 }
 /** The refusal the model reads when your `confirm` callable threw, so no answer could be obtained for `name`. */
-class ConfirmFailedError extends tools_ToolError/* ToolError */.v {
+class ConfirmFailedError extends ToolError/* ToolError */.v {
     constructor(name) {
         super(`Permission to run '${name}' could not be obtained (the confirmation prompt failed). Do not retry it unless the user asks you to.`);
         this.name = 'ConfirmFailedError';
@@ -55164,7 +55172,7 @@ class ConfirmFailedError extends tools_ToolError/* ToolError */.v {
  * The refusal the model reads for a `file_upload` the file policy (or its absence) does not admit. `reason` is the line
  * it reads.
  */
-class UploadRefusedError extends tools_ToolError/* ToolError */.v {
+class UploadRefusedError extends ToolError/* ToolError */.v {
     constructor(reason) {
         super(reason);
         this.name = 'UploadRefusedError';
@@ -55173,7 +55181,10 @@ class UploadRefusedError extends tools_ToolError/* ToolError */.v {
 /** The refusal for a `file_upload` by path when no upload root is configured (no file policy, or one without roots). */
 const NO_UPLOAD_ROOTS = 'file_upload has no configured upload roots';
 //# sourceMappingURL=errors.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/@anthropic-ai/sdk/lib/internal/toolsets/run.mjs
+;// ../../node_modules/@anthropic-ai/sdk/lib/internal/toolsets/run.mjs
+/* unused harmony import specifier */ var run_ToolError;
+/* unused harmony import specifier */ var run_wellFormed;
+/* unused harmony import specifier */ var run_thrownErrorText;
 
 
 
@@ -55238,10 +55249,10 @@ function throwIfAborted(signal) {
  */
 function classify(error, ctx) {
     throwIfPropagates(error, ctx);
-    if (error instanceof ToolError)
+    if (error instanceof run_ToolError)
         return error;
     // Not cut here: the toolset cuts the text to the field limit when it builds the result.
-    return new ToolError(wellFormed(thrownErrorText(error)));
+    return new run_ToolError(run_wellFormed(run_thrownErrorText(error)));
 }
 /**
  * Runs one member `tool_use` against `toolset` and builds its `tool_result`. Throws if `toolUse`
@@ -55261,11 +55272,11 @@ async function runToolsetMember(toolset, toolUse, options = {}) {
     catch (e) {
         // `classify`, as an is_error result: a converted exception is cut to the field limit here
         throwIfPropagates(e, ctx);
-        return toolsetResultBlock(toolUse, errorTextContent(e instanceof tools_ToolError/* ToolError */.v ? e.content : errorText(e)), true);
+        return toolsetResultBlock(toolUse, errorTextContent(e instanceof ToolError/* ToolError */.v ? e.content : errorText(e)), true);
     }
 }
 //# sourceMappingURL=run.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/@anthropic-ai/sdk/lib/internal/BetaToolRunnerStream.mjs
+;// ../../node_modules/@anthropic-ai/sdk/lib/internal/BetaToolRunnerStream.mjs
 var _BetaToolRunnerStream_instances, _BetaToolRunnerStream_onToolCall, _BetaToolRunnerStream_emitted, _BetaToolRunnerStream_readers, _BetaToolRunnerStream_toolCalls, _BetaToolRunnerStream_closed, _BetaToolRunnerStream_ready, _BetaToolRunnerStream_fallback, _BetaToolRunnerStream_track, _BetaToolRunnerStream_release, _BetaToolRunnerStream_removeReader;
 
 
@@ -55400,7 +55411,7 @@ var BetaToolRunnerStream = /* @__PURE__ */ (() => {
 //# sourceMappingURL=BetaToolRunnerStream.mjs.map
 // EXTERNAL MODULE: ../../node_modules/@anthropic-ai/sdk/internal/utils/promise.mjs
 var promise = __nccwpck_require__(477);
-;// CONCATENATED MODULE: ../../node_modules/@anthropic-ai/sdk/lib/tools/BetaToolRunner.mjs
+;// ../../node_modules/@anthropic-ai/sdk/lib/tools/BetaToolRunner.mjs
 var _BetaToolRunner_instances, _BetaToolRunner_consumed, _BetaToolRunner_mutated, _BetaToolRunner_state, _BetaToolRunner_options, _BetaToolRunner_message, _BetaToolRunner_stream, _BetaToolRunner_toolResponse, _BetaToolRunner_completion, _BetaToolRunner_iterationCount, _BetaToolRunner_toolRunnerOtelContext, _BetaToolRunner_compaction, _BetaToolRunner_calls, _BetaToolRunner_lastStopReason, _BetaToolRunner_toolOverrides, _BetaToolRunner_pendingToolChanges, _BetaToolRunner_withToolRunnerSpan, _BetaToolRunner_send, _BetaToolRunner_streamThatStartsTools, _BetaToolRunner_startedCallsSettled, _BetaToolRunner_compact, _BetaToolRunner_runnableTools, _BetaToolRunner_availableToolNames, _BetaToolRunner_recordRemovalsFromHistory, _BetaToolRunner_compactAfterFinalTurn, _BetaToolRunner_generateToolResponse, _BetaToolRunner_toolsetFamilies, _BetaToolRunner_flushPendingToolChanges, _BetaToolRunner_pendingToolChangesMessage;
 
 
@@ -55496,7 +55507,7 @@ var BetaToolRunner = /* @__PURE__ */ (() => {
             const collected = collectStainlessHelpers(params.tools, params.messages);
             (0,tslib/* __classPrivateFieldSet */.G)(this, _BetaToolRunner_options, {
                 ...options,
-                headers: internal_headers_buildHeaders([
+                headers: headers_buildHeaders([
                     helperHeader('BetaToolRunner'),
                     collected.length ? { [STAINLESS_HELPER_HEADER]: collected.join(', ') } : undefined,
                     options?.headers,
@@ -56372,7 +56383,7 @@ function determineNextStepFromStopReason(stopReason) {
     }
 }
 //# sourceMappingURL=BetaToolRunner.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/@anthropic-ai/sdk/resources/beta/messages/messages.mjs
+;// ../../node_modules/@anthropic-ai/sdk/resources/beta/messages/messages.mjs
 
 
 
@@ -56453,7 +56464,7 @@ var beta_messages_messages_Messages = /* @__PURE__ */ (() => {
         parse(params, options) {
             options = {
                 ...options,
-                headers: internal_headers_buildHeaders([
+                headers: headers_buildHeaders([
                     { 'anthropic-beta': [...(params.betas ?? []), 'structured-outputs-2025-12-15'].toString() },
                     options?.headers,
                 ]),
@@ -56488,7 +56499,7 @@ var beta_messages_messages_Messages = /* @__PURE__ */ (() => {
             // Transform deprecated output_format to output_config.format
             const modifiedParams = transformOutputFormat(params);
             const { betas, user_profile_id, workspace_id, ...body } = modifiedParams;
-            const headers = internal_headers_buildHeaders([
+            const headers = headers_buildHeaders([
                 {
                     'anthropic-beta': [...(betas ?? []), 'token-counting-2024-11-01'].toString(),
                     ...(user_profile_id != null ? { 'anthropic-user-profile-id': user_profile_id } : undefined),
@@ -56520,7 +56531,7 @@ var beta_messages_messages_Messages = /* @__PURE__ */ (() => {
     }
     Messages.Batches = messages_batches_Batches;
     Messages.BetaToolRunner = BetaToolRunner;
-    Messages.ToolError = tools_ToolError/* ToolError */.v;
+    Messages.ToolError = ToolError/* ToolError */.v;
     return Messages;
 })();
 const BETA_BROWSER_MEMBER_NAME_VALUES = (/* unused pure expression or super */ null && ([
@@ -56596,7 +56607,7 @@ const BETA_COMPUTER_MEMBER_NAME_VALUES = (/* unused pure expression or super */ 
 
 
 //# sourceMappingURL=messages.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/@anthropic-ai/sdk/resources/beta/organization/api-keys.mjs
+;// ../../node_modules/@anthropic-ai/sdk/resources/beta/organization/api-keys.mjs
 
 
 
@@ -56666,7 +56677,7 @@ class beta_organization_api_keys_APIKeys extends resource_APIResource {
     }
 }
 //# sourceMappingURL=api-keys.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/@anthropic-ai/sdk/resources/beta/organization/compliance-settings.mjs
+;// ../../node_modules/@anthropic-ai/sdk/resources/beta/organization/compliance-settings.mjs
 
 
 class compliance_settings_ComplianceSettings extends resource_APIResource {
@@ -56726,7 +56737,7 @@ class compliance_settings_ComplianceSettings extends resource_APIResource {
     }
 }
 //# sourceMappingURL=compliance-settings.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/@anthropic-ai/sdk/resources/beta/organization/external-keys.mjs
+;// ../../node_modules/@anthropic-ai/sdk/resources/beta/organization/external-keys.mjs
 
 
 
@@ -56875,7 +56886,7 @@ class organization_external_keys_ExternalKeys extends resource_APIResource {
     }
 }
 //# sourceMappingURL=external-keys.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/@anthropic-ai/sdk/resources/beta/organization/invites.mjs
+;// ../../node_modules/@anthropic-ai/sdk/resources/beta/organization/invites.mjs
 
 
 
@@ -56971,7 +56982,7 @@ class organization_invites_Invites extends resource_APIResource {
     }
 }
 //# sourceMappingURL=invites.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/@anthropic-ai/sdk/resources/beta/organization/plugin-marketplaces.mjs
+;// ../../node_modules/@anthropic-ai/sdk/resources/beta/organization/plugin-marketplaces.mjs
 
 
 
@@ -57006,7 +57017,7 @@ class PluginMarketplaces extends resource_APIResource {
         return this._client.get(path_path `/v1/organizations/plugin_marketplaces/${marketplaceID}?beta=true`, {
             query,
             ...options,
-            headers: internal_headers_buildHeaders([
+            headers: headers_buildHeaders([
                 { 'anthropic-beta': [...(betas ?? []), 'ce-plugins-2026-09-01'].toString() },
                 options?.headers,
             ]),
@@ -57048,7 +57059,7 @@ class PluginMarketplaces extends resource_APIResource {
         return this._client.post(path_path `/v1/organizations/plugin_marketplaces/${marketplaceID}?beta=true`, {
             body,
             ...options,
-            headers: internal_headers_buildHeaders([
+            headers: headers_buildHeaders([
                 { 'anthropic-beta': [...(betas ?? []), 'ce-plugins-2026-09-01'].toString() },
                 options?.headers,
             ]),
@@ -57092,7 +57103,7 @@ class PluginMarketplaces extends resource_APIResource {
         return this._client.getAPIList('/v1/organizations/plugin_marketplaces?beta=true', (PageCursor), {
             query,
             ...options,
-            headers: internal_headers_buildHeaders([
+            headers: headers_buildHeaders([
                 { 'anthropic-beta': [...(betas ?? []), 'ce-plugins-2026-09-01'].toString() },
                 options?.headers,
             ]),
@@ -57148,7 +57159,7 @@ class PluginMarketplaces extends resource_APIResource {
         return this._client.post('/v1/organizations/plugin_marketplaces/validate_archive?beta=true', uploads_multipartFormRequestOptions({
             body,
             ...options,
-            headers: internal_headers_buildHeaders([
+            headers: headers_buildHeaders([
                 { 'anthropic-beta': [...(betas ?? []), 'ce-plugins-2026-09-01'].toString() },
                 options?.headers,
             ]),
@@ -57204,7 +57215,7 @@ class PluginMarketplaces extends resource_APIResource {
         return this._client.post('/v1/organizations/plugin_marketplaces/validate_repository?beta=true', {
             body,
             ...options,
-            headers: internal_headers_buildHeaders([
+            headers: headers_buildHeaders([
                 { 'anthropic-beta': [...(betas ?? []), 'ce-plugins-2026-09-01'].toString() },
                 options?.headers,
             ]),
@@ -57213,7 +57224,7 @@ class PluginMarketplaces extends resource_APIResource {
     }
 }
 //# sourceMappingURL=plugin-marketplaces.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/@anthropic-ai/sdk/resources/beta/organization/rate-limits.mjs
+;// ../../node_modules/@anthropic-ai/sdk/resources/beta/organization/rate-limits.mjs
 
 
 
@@ -57248,7 +57259,7 @@ class organization_rate_limits_RateLimits extends resource_APIResource {
     }
 }
 //# sourceMappingURL=rate-limits.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/@anthropic-ai/sdk/resources/beta/organization/users.mjs
+;// ../../node_modules/@anthropic-ai/sdk/resources/beta/organization/users.mjs
 
 
 
@@ -57335,7 +57346,7 @@ class beta_organization_users_Users extends resource_APIResource {
     }
 }
 //# sourceMappingURL=users.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/@anthropic-ai/sdk/resources/beta/organization/webhooks.mjs
+;// ../../node_modules/@anthropic-ai/sdk/resources/beta/organization/webhooks.mjs
 
 
 
@@ -57375,7 +57386,7 @@ class organization_webhooks_Webhooks extends resource_APIResource {
         return this._client.post('/v1/organizations/webhooks?beta=true', {
             body,
             ...options,
-            headers: internal_headers_buildHeaders([
+            headers: headers_buildHeaders([
                 { 'anthropic-beta': [...(betas ?? []), 'webhooks-2026-10-07'].toString() },
                 options?.headers,
             ]),
@@ -57407,7 +57418,7 @@ class organization_webhooks_Webhooks extends resource_APIResource {
         const { betas } = params ?? {};
         return this._client.get(path_path `/v1/organizations/webhooks/${webhookEndpointID}?beta=true`, {
             ...options,
-            headers: internal_headers_buildHeaders([
+            headers: headers_buildHeaders([
                 { 'anthropic-beta': [...(betas ?? []), 'webhooks-2026-10-07'].toString() },
                 options?.headers,
             ]),
@@ -57440,7 +57451,7 @@ class organization_webhooks_Webhooks extends resource_APIResource {
         return this._client.post(path_path `/v1/organizations/webhooks/${webhookEndpointID}?beta=true`, {
             body,
             ...options,
-            headers: internal_headers_buildHeaders([
+            headers: headers_buildHeaders([
                 { 'anthropic-beta': [...(betas ?? []), 'webhooks-2026-10-07'].toString() },
                 options?.headers,
             ]),
@@ -57477,7 +57488,7 @@ class organization_webhooks_Webhooks extends resource_APIResource {
         return this._client.getAPIList('/v1/organizations/webhooks?beta=true', (pagination_Page), {
             query,
             ...options,
-            headers: internal_headers_buildHeaders([
+            headers: headers_buildHeaders([
                 { 'anthropic-beta': [...(betas ?? []), 'webhooks-2026-10-07'].toString() },
                 options?.headers,
             ]),
@@ -57509,7 +57520,7 @@ class organization_webhooks_Webhooks extends resource_APIResource {
         const { betas } = params ?? {};
         return this._client.delete(path_path `/v1/organizations/webhooks/${webhookEndpointID}?beta=true`, {
             ...options,
-            headers: internal_headers_buildHeaders([
+            headers: headers_buildHeaders([
                 { 'anthropic-beta': [...(betas ?? []), 'webhooks-2026-10-07'].toString() },
                 options?.headers,
             ]),
@@ -57542,7 +57553,7 @@ class organization_webhooks_Webhooks extends resource_APIResource {
         const { betas } = params ?? {};
         return this._client.post(path_path `/v1/organizations/webhooks/${webhookEndpointID}/regenerate_signing_secret?beta=true`, {
             ...options,
-            headers: internal_headers_buildHeaders([
+            headers: headers_buildHeaders([
                 { 'anthropic-beta': [...(betas ?? []), 'webhooks-2026-10-07'].toString() },
                 options?.headers,
             ]),
@@ -57554,7 +57565,7 @@ class organization_webhooks_Webhooks extends resource_APIResource {
     }
 }
 //# sourceMappingURL=webhooks.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/@anthropic-ai/sdk/resources/beta/organization/analytics/artifacts.mjs
+;// ../../node_modules/@anthropic-ai/sdk/resources/beta/organization/analytics/artifacts.mjs
 
 
 
@@ -57589,7 +57600,7 @@ class artifacts_Artifacts extends resource_APIResource {
     }
 }
 //# sourceMappingURL=artifacts.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/@anthropic-ai/sdk/resources/beta/organization/analytics/connectors.mjs
+;// ../../node_modules/@anthropic-ai/sdk/resources/beta/organization/analytics/connectors.mjs
 
 
 
@@ -57636,7 +57647,7 @@ class Connectors extends resource_APIResource {
     }
 }
 //# sourceMappingURL=connectors.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/@anthropic-ai/sdk/resources/beta/organization/analytics/cost-report.mjs
+;// ../../node_modules/@anthropic-ai/sdk/resources/beta/organization/analytics/cost-report.mjs
 
 
 
@@ -57688,7 +57699,7 @@ class CostReport extends resource_APIResource {
     }
 }
 //# sourceMappingURL=cost-report.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/@anthropic-ai/sdk/resources/beta/organization/analytics/plugins.mjs
+;// ../../node_modules/@anthropic-ai/sdk/resources/beta/organization/analytics/plugins.mjs
 
 
 
@@ -57738,7 +57749,7 @@ class Plugins extends resource_APIResource {
     }
 }
 //# sourceMappingURL=plugins.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/@anthropic-ai/sdk/resources/beta/organization/analytics/skills.mjs
+;// ../../node_modules/@anthropic-ai/sdk/resources/beta/organization/analytics/skills.mjs
 
 
 
@@ -57783,7 +57794,7 @@ class analytics_skills_Skills extends resource_APIResource {
     }
 }
 //# sourceMappingURL=skills.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/@anthropic-ai/sdk/resources/beta/organization/analytics/summaries.mjs
+;// ../../node_modules/@anthropic-ai/sdk/resources/beta/organization/analytics/summaries.mjs
 
 
 
@@ -57823,7 +57834,7 @@ class Summaries extends resource_APIResource {
     }
 }
 //# sourceMappingURL=summaries.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/@anthropic-ai/sdk/resources/beta/organization/analytics/usage-report.mjs
+;// ../../node_modules/@anthropic-ai/sdk/resources/beta/organization/analytics/usage-report.mjs
 
 
 
@@ -57875,7 +57886,7 @@ class UsageReport extends resource_APIResource {
     }
 }
 //# sourceMappingURL=usage-report.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/@anthropic-ai/sdk/resources/beta/organization/analytics/user-cost-report.mjs
+;// ../../node_modules/@anthropic-ai/sdk/resources/beta/organization/analytics/user-cost-report.mjs
 
 
 
@@ -57932,7 +57943,7 @@ class UserCostReport extends resource_APIResource {
     }
 }
 //# sourceMappingURL=user-cost-report.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/@anthropic-ai/sdk/resources/beta/organization/analytics/user-usage-report.mjs
+;// ../../node_modules/@anthropic-ai/sdk/resources/beta/organization/analytics/user-usage-report.mjs
 
 
 
@@ -57989,7 +58000,7 @@ class UserUsageReport extends resource_APIResource {
     }
 }
 //# sourceMappingURL=user-usage-report.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/@anthropic-ai/sdk/resources/beta/organization/analytics/users.mjs
+;// ../../node_modules/@anthropic-ai/sdk/resources/beta/organization/analytics/users.mjs
 
 
 
@@ -58034,7 +58045,7 @@ class analytics_users_Users extends resource_APIResource {
     }
 }
 //# sourceMappingURL=users.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/@anthropic-ai/sdk/resources/beta/organization/analytics/apps/chat/projects.mjs
+;// ../../node_modules/@anthropic-ai/sdk/resources/beta/organization/analytics/apps/chat/projects.mjs
 
 
 
@@ -58078,7 +58089,7 @@ class projects_Projects extends resource_APIResource {
     }
 }
 //# sourceMappingURL=projects.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/@anthropic-ai/sdk/resources/beta/organization/analytics/apps/chat/chat.mjs
+;// ../../node_modules/@anthropic-ai/sdk/resources/beta/organization/analytics/apps/chat/chat.mjs
 
 
 
@@ -58093,7 +58104,7 @@ var chat_Chat = /* @__PURE__ */ (() => {
     return Chat;
 })();
 //# sourceMappingURL=chat.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/@anthropic-ai/sdk/resources/beta/organization/analytics/apps/apps.mjs
+;// ../../node_modules/@anthropic-ai/sdk/resources/beta/organization/analytics/apps/apps.mjs
 
 
 
@@ -58108,7 +58119,7 @@ var Apps = /* @__PURE__ */ (() => {
     return Apps;
 })();
 //# sourceMappingURL=apps.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/@anthropic-ai/sdk/resources/beta/organization/analytics/analytics.mjs
+;// ../../node_modules/@anthropic-ai/sdk/resources/beta/organization/analytics/analytics.mjs
 
 
 
@@ -58163,7 +58174,7 @@ var Analytics = /* @__PURE__ */ (() => {
     return Analytics;
 })();
 //# sourceMappingURL=analytics.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/@anthropic-ai/sdk/resources/beta/organization/federation/issuers.mjs
+;// ../../node_modules/@anthropic-ai/sdk/resources/beta/organization/federation/issuers.mjs
 
 
 
@@ -58202,7 +58213,7 @@ class issuers_Issuers extends resource_APIResource {
         return this._client.post('/v1/organizations/federation_issuers?beta=true', {
             body,
             ...options,
-            headers: internal_headers_buildHeaders([
+            headers: headers_buildHeaders([
                 { ...(betas?.toString() != null ? { 'anthropic-beta': betas?.toString() } : undefined) },
                 options?.headers,
             ]),
@@ -58232,7 +58243,7 @@ class issuers_Issuers extends resource_APIResource {
         const { betas } = params ?? {};
         return this._client.get(path_path `/v1/organizations/federation_issuers/${federationIssuerID}?beta=true`, {
             ...options,
-            headers: internal_headers_buildHeaders([
+            headers: headers_buildHeaders([
                 { ...(betas?.toString() != null ? { 'anthropic-beta': betas?.toString() } : undefined) },
                 options?.headers,
             ]),
@@ -58269,7 +58280,7 @@ class issuers_Issuers extends resource_APIResource {
         return this._client.post(path_path `/v1/organizations/federation_issuers/${federationIssuerID}?beta=true`, {
             body,
             ...options,
-            headers: internal_headers_buildHeaders([
+            headers: headers_buildHeaders([
                 { ...(betas?.toString() != null ? { 'anthropic-beta': betas?.toString() } : undefined) },
                 options?.headers,
             ]),
@@ -58302,7 +58313,7 @@ class issuers_Issuers extends resource_APIResource {
         return this._client.getAPIList('/v1/organizations/federation_issuers?beta=true', (PageCursor), {
             query,
             ...options,
-            headers: internal_headers_buildHeaders([
+            headers: headers_buildHeaders([
                 { ...(betas?.toString() != null ? { 'anthropic-beta': betas?.toString() } : undefined) },
                 options?.headers,
             ]),
@@ -58337,7 +58348,7 @@ class issuers_Issuers extends resource_APIResource {
         const { betas } = params ?? {};
         return this._client.post(path_path `/v1/organizations/federation_issuers/${federationIssuerID}/archive?beta=true`, {
             ...options,
-            headers: internal_headers_buildHeaders([
+            headers: headers_buildHeaders([
                 { ...(betas?.toString() != null ? { 'anthropic-beta': betas?.toString() } : undefined) },
                 options?.headers,
             ]),
@@ -58349,7 +58360,7 @@ class issuers_Issuers extends resource_APIResource {
     }
 }
 //# sourceMappingURL=issuers.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/@anthropic-ai/sdk/resources/beta/organization/federation/rules/workspaces.mjs
+;// ../../node_modules/@anthropic-ai/sdk/resources/beta/organization/federation/rules/workspaces.mjs
 
 
 
@@ -58385,7 +58396,7 @@ class rules_workspaces_Workspaces extends resource_APIResource {
         return this._client.getAPIList(path_path `/v1/organizations/federation_rules/${federationRuleID}/workspaces?beta=true`, (PageCursor), {
             query,
             ...options,
-            headers: internal_headers_buildHeaders([
+            headers: headers_buildHeaders([
                 { ...(betas?.toString() != null ? { 'anthropic-beta': betas?.toString() } : undefined) },
                 options?.headers,
             ]),
@@ -58426,7 +58437,7 @@ class rules_workspaces_Workspaces extends resource_APIResource {
         return this._client.post(path_path `/v1/organizations/federation_rules/${federationRuleID}/workspaces?beta=true`, {
             body,
             ...options,
-            headers: internal_headers_buildHeaders([
+            headers: headers_buildHeaders([
                 { ...(betas?.toString() != null ? { 'anthropic-beta': betas?.toString() } : undefined) },
                 options?.headers,
             ]),
@@ -58463,7 +58474,7 @@ class rules_workspaces_Workspaces extends resource_APIResource {
         const { federation_rule_id, betas } = params;
         return this._client.delete(path_path `/v1/organizations/federation_rules/${federation_rule_id}/workspaces/${workspaceID}?beta=true`, {
             ...options,
-            headers: internal_headers_buildHeaders([
+            headers: headers_buildHeaders([
                 { ...(betas?.toString() != null ? { 'anthropic-beta': betas?.toString() } : undefined) },
                 options?.headers,
             ]),
@@ -58478,7 +58489,7 @@ class rules_workspaces_Workspaces extends resource_APIResource {
     }
 }
 //# sourceMappingURL=workspaces.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/@anthropic-ai/sdk/resources/beta/organization/federation/rules/rules.mjs
+;// ../../node_modules/@anthropic-ai/sdk/resources/beta/organization/federation/rules/rules.mjs
 
 
 
@@ -58533,7 +58544,7 @@ var rules_Rules = /* @__PURE__ */ (() => {
             return this._client.post('/v1/organizations/federation_rules?beta=true', {
                 body,
                 ...options,
-                headers: internal_headers_buildHeaders([
+                headers: headers_buildHeaders([
                     { ...(betas?.toString() != null ? { 'anthropic-beta': betas?.toString() } : undefined) },
                     options?.headers,
                 ]),
@@ -58563,7 +58574,7 @@ var rules_Rules = /* @__PURE__ */ (() => {
             const { betas } = params ?? {};
             return this._client.get(path_path `/v1/organizations/federation_rules/${federationRuleID}?beta=true`, {
                 ...options,
-                headers: internal_headers_buildHeaders([
+                headers: headers_buildHeaders([
                     { ...(betas?.toString() != null ? { 'anthropic-beta': betas?.toString() } : undefined) },
                     options?.headers,
                 ]),
@@ -58609,7 +58620,7 @@ var rules_Rules = /* @__PURE__ */ (() => {
             return this._client.post(path_path `/v1/organizations/federation_rules/${federationRuleID}?beta=true`, {
                 body,
                 ...options,
-                headers: internal_headers_buildHeaders([
+                headers: headers_buildHeaders([
                     { ...(betas?.toString() != null ? { 'anthropic-beta': betas?.toString() } : undefined) },
                     options?.headers,
                 ]),
@@ -58643,7 +58654,7 @@ var rules_Rules = /* @__PURE__ */ (() => {
             return this._client.getAPIList('/v1/organizations/federation_rules?beta=true', (PageCursor), {
                 query,
                 ...options,
-                headers: internal_headers_buildHeaders([
+                headers: headers_buildHeaders([
                     { ...(betas?.toString() != null ? { 'anthropic-beta': betas?.toString() } : undefined) },
                     options?.headers,
                 ]),
@@ -58680,7 +58691,7 @@ var rules_Rules = /* @__PURE__ */ (() => {
             const { betas } = params ?? {};
             return this._client.post(path_path `/v1/organizations/federation_rules/${federationRuleID}/archive?beta=true`, {
                 ...options,
-                headers: internal_headers_buildHeaders([
+                headers: headers_buildHeaders([
                     { ...(betas?.toString() != null ? { 'anthropic-beta': betas?.toString() } : undefined) },
                     options?.headers,
                 ]),
@@ -58695,7 +58706,7 @@ var rules_Rules = /* @__PURE__ */ (() => {
     return Rules;
 })();
 //# sourceMappingURL=rules.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/@anthropic-ai/sdk/resources/beta/organization/federation/federation.mjs
+;// ../../node_modules/@anthropic-ai/sdk/resources/beta/organization/federation/federation.mjs
 
 
 
@@ -58714,7 +58725,7 @@ var federation_Federation = /* @__PURE__ */ (() => {
     return Federation;
 })();
 //# sourceMappingURL=federation.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/@anthropic-ai/sdk/resources/beta/organization/plugins/installation-settings.mjs
+;// ../../node_modules/@anthropic-ai/sdk/resources/beta/organization/plugins/installation-settings.mjs
 
 
 
@@ -58755,7 +58766,7 @@ class InstallationSettings extends resource_APIResource {
         return this._client.getAPIList(path_path `/v1/organizations/plugins/${pluginID}/installation_settings?beta=true`, (PageCursor), {
             query,
             ...options,
-            headers: internal_headers_buildHeaders([
+            headers: headers_buildHeaders([
                 { 'anthropic-beta': [...(betas ?? []), 'ce-plugins-2026-09-01'].toString() },
                 options?.headers,
             ]),
@@ -58808,7 +58819,7 @@ class InstallationSettings extends resource_APIResource {
         const { plugin_id, betas } = params;
         return this._client.delete(path_path `/v1/organizations/plugins/${plugin_id}/installation_settings/${target}?beta=true`, {
             ...options,
-            headers: internal_headers_buildHeaders([
+            headers: headers_buildHeaders([
                 { 'anthropic-beta': [...(betas ?? []), 'ce-plugins-2026-09-01'].toString() },
                 options?.headers,
             ]),
@@ -58862,7 +58873,7 @@ class InstallationSettings extends resource_APIResource {
         return this._client.post(path_path `/v1/organizations/plugins/${plugin_id}/installation_settings/${target}?beta=true`, {
             body,
             ...options,
-            headers: internal_headers_buildHeaders([
+            headers: headers_buildHeaders([
                 { 'anthropic-beta': [...(betas ?? []), 'ce-plugins-2026-09-01'].toString() },
                 options?.headers,
             ]),
@@ -58877,7 +58888,7 @@ class InstallationSettings extends resource_APIResource {
     }
 }
 //# sourceMappingURL=installation-settings.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/@anthropic-ai/sdk/resources/beta/organization/plugins/shares.mjs
+;// ../../node_modules/@anthropic-ai/sdk/resources/beta/organization/plugins/shares.mjs
 
 
 
@@ -58920,7 +58931,7 @@ class Shares extends resource_APIResource {
         return this._client.getAPIList(path_path `/v1/organizations/plugins/${pluginID}/shares?beta=true`, (PageCursor), {
             query,
             ...options,
-            headers: internal_headers_buildHeaders([
+            headers: headers_buildHeaders([
                 { 'anthropic-beta': [...(betas ?? []), 'ce-plugins-2026-09-01'].toString() },
                 options?.headers,
             ]),
@@ -58933,7 +58944,7 @@ class Shares extends resource_APIResource {
     }
 }
 //# sourceMappingURL=shares.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/@anthropic-ai/sdk/resources/beta/organization/plugins/versions.mjs
+;// ../../node_modules/@anthropic-ai/sdk/resources/beta/organization/plugins/versions.mjs
 
 
 
@@ -58987,7 +58998,7 @@ class plugins_versions_Versions extends resource_APIResource {
         return this._client.post(path_path `/v1/organizations/plugins/${pluginID}/versions?beta=true`, uploads_multipartFormRequestOptions({
             body,
             ...options,
-            headers: internal_headers_buildHeaders([
+            headers: headers_buildHeaders([
                 { 'anthropic-beta': [...(betas ?? []), 'ce-plugins-2026-09-01'].toString() },
                 options?.headers,
             ]),
@@ -59026,7 +59037,7 @@ class plugins_versions_Versions extends resource_APIResource {
         return this._client.get(path_path `/v1/organizations/plugins/${plugin_id}/versions/${version}?beta=true`, {
             query,
             ...options,
-            headers: internal_headers_buildHeaders([
+            headers: headers_buildHeaders([
                 { 'anthropic-beta': [...(betas ?? []), 'ce-plugins-2026-09-01'].toString() },
                 options?.headers,
             ]),
@@ -59072,7 +59083,7 @@ class plugins_versions_Versions extends resource_APIResource {
         return this._client.getAPIList(path_path `/v1/organizations/plugins/${pluginID}/versions?beta=true`, (PageCursor), {
             query,
             ...options,
-            headers: internal_headers_buildHeaders([
+            headers: headers_buildHeaders([
                 { 'anthropic-beta': [...(betas ?? []), 'ce-plugins-2026-09-01'].toString() },
                 options?.headers,
             ]),
@@ -59130,7 +59141,7 @@ class plugins_versions_Versions extends resource_APIResource {
         return this._client.get(path_path `/v1/organizations/plugins/${plugin_id}/versions/${version}/content?beta=true`, {
             query,
             ...options,
-            headers: internal_headers_buildHeaders([
+            headers: headers_buildHeaders([
                 {
                     'anthropic-beta': [...(betas ?? []), 'ce-plugins-2026-09-01'].toString(),
                     Accept: 'application/binary',
@@ -59150,7 +59161,7 @@ class plugins_versions_Versions extends resource_APIResource {
     }
 }
 //# sourceMappingURL=versions.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/@anthropic-ai/sdk/resources/beta/organization/plugins/plugins.mjs
+;// ../../node_modules/@anthropic-ai/sdk/resources/beta/organization/plugins/plugins.mjs
 
 
 
@@ -59222,7 +59233,7 @@ var plugins_Plugins = /* @__PURE__ */ (() => {
             return this._client.post('/v1/organizations/plugins?beta=true', uploads_multipartFormRequestOptions({
                 body,
                 ...options,
-                headers: internal_headers_buildHeaders([
+                headers: headers_buildHeaders([
                     { 'anthropic-beta': [...(betas ?? []), 'ce-plugins-2026-09-01'].toString() },
                     options?.headers,
                 ]),
@@ -59259,7 +59270,7 @@ var plugins_Plugins = /* @__PURE__ */ (() => {
             return this._client.get(path_path `/v1/organizations/plugins/${pluginID}?beta=true`, {
                 query,
                 ...options,
-                headers: internal_headers_buildHeaders([
+                headers: headers_buildHeaders([
                     { 'anthropic-beta': [...(betas ?? []), 'ce-plugins-2026-09-01'].toString() },
                     options?.headers,
                 ]),
@@ -59320,7 +59331,7 @@ var plugins_Plugins = /* @__PURE__ */ (() => {
             return this._client.post(path_path `/v1/organizations/plugins/${pluginID}?beta=true`, {
                 body,
                 ...options,
-                headers: internal_headers_buildHeaders([
+                headers: headers_buildHeaders([
                     { 'anthropic-beta': [...(betas ?? []), 'ce-plugins-2026-09-01'].toString() },
                     options?.headers,
                 ]),
@@ -59364,7 +59375,7 @@ var plugins_Plugins = /* @__PURE__ */ (() => {
             return this._client.getAPIList('/v1/organizations/plugins?beta=true', (PageCursor), {
                 query,
                 ...options,
-                headers: internal_headers_buildHeaders([
+                headers: headers_buildHeaders([
                     { 'anthropic-beta': [...(betas ?? []), 'ce-plugins-2026-09-01'].toString() },
                     options?.headers,
                 ]),
@@ -59420,7 +59431,7 @@ var plugins_Plugins = /* @__PURE__ */ (() => {
             const { betas } = params ?? {};
             return this._client.delete(path_path `/v1/organizations/plugins/${pluginID}?beta=true`, {
                 ...options,
-                headers: internal_headers_buildHeaders([
+                headers: headers_buildHeaders([
                     { 'anthropic-beta': [...(betas ?? []), 'ce-plugins-2026-09-01'].toString() },
                     options?.headers,
                 ]),
@@ -59437,7 +59448,7 @@ var plugins_Plugins = /* @__PURE__ */ (() => {
     return Plugins;
 })();
 //# sourceMappingURL=plugins.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/@anthropic-ai/sdk/resources/beta/organization/rbac-groups/members.mjs
+;// ../../node_modules/@anthropic-ai/sdk/resources/beta/organization/rbac-groups/members.mjs
 
 
 
@@ -59528,7 +59539,7 @@ class members_Members extends resource_APIResource {
     }
 }
 //# sourceMappingURL=members.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/@anthropic-ai/sdk/resources/beta/organization/rbac-groups/rbac-groups.mjs
+;// ../../node_modules/@anthropic-ai/sdk/resources/beta/organization/rbac-groups/rbac-groups.mjs
 
 
 
@@ -59664,7 +59675,7 @@ var RBACGroups = /* @__PURE__ */ (() => {
     return RBACGroups;
 })();
 //# sourceMappingURL=rbac-groups.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/@anthropic-ai/sdk/resources/beta/organization/rbac-roles/permissions.mjs
+;// ../../node_modules/@anthropic-ai/sdk/resources/beta/organization/rbac-roles/permissions.mjs
 
 
 
@@ -59698,7 +59709,7 @@ class permissions_Permissions extends resource_APIResource {
     }
 }
 //# sourceMappingURL=permissions.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/@anthropic-ai/sdk/resources/beta/organization/rbac-roles/rbac-roles.mjs
+;// ../../node_modules/@anthropic-ai/sdk/resources/beta/organization/rbac-roles/rbac-roles.mjs
 
 
 
@@ -59761,7 +59772,7 @@ var RBACRoles = /* @__PURE__ */ (() => {
     return RBACRoles;
 })();
 //# sourceMappingURL=rbac-roles.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/@anthropic-ai/sdk/resources/beta/organization/service-accounts/workspaces.mjs
+;// ../../node_modules/@anthropic-ai/sdk/resources/beta/organization/service-accounts/workspaces.mjs
 
 
 
@@ -59803,7 +59814,7 @@ class service_accounts_workspaces_Workspaces extends resource_APIResource {
         return this._client.getAPIList(path_path `/v1/organizations/service_accounts/${serviceAccountID}/workspaces?beta=true`, (PageCursor), {
             query,
             ...options,
-            headers: internal_headers_buildHeaders([
+            headers: headers_buildHeaders([
                 { ...(betas?.toString() != null ? { 'anthropic-beta': betas?.toString() } : undefined) },
                 options?.headers,
             ]),
@@ -59845,7 +59856,7 @@ class service_accounts_workspaces_Workspaces extends resource_APIResource {
         return this._client.post(path_path `/v1/organizations/service_accounts/${serviceAccountID}/workspaces?beta=true`, {
             body,
             ...options,
-            headers: internal_headers_buildHeaders([
+            headers: headers_buildHeaders([
                 { ...(betas?.toString() != null ? { 'anthropic-beta': betas?.toString() } : undefined) },
                 options?.headers,
             ]),
@@ -59886,7 +59897,7 @@ class service_accounts_workspaces_Workspaces extends resource_APIResource {
         const { service_account_id, betas } = params;
         return this._client.delete(path_path `/v1/organizations/service_accounts/${service_account_id}/workspaces/${workspaceID}?beta=true`, {
             ...options,
-            headers: internal_headers_buildHeaders([
+            headers: headers_buildHeaders([
                 { ...(betas?.toString() != null ? { 'anthropic-beta': betas?.toString() } : undefined) },
                 options?.headers,
             ]),
@@ -59901,7 +59912,7 @@ class service_accounts_workspaces_Workspaces extends resource_APIResource {
     }
 }
 //# sourceMappingURL=workspaces.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/@anthropic-ai/sdk/resources/beta/organization/service-accounts/service-accounts.mjs
+;// ../../node_modules/@anthropic-ai/sdk/resources/beta/organization/service-accounts/service-accounts.mjs
 
 
 
@@ -59943,7 +59954,7 @@ var service_accounts_service_accounts_ServiceAccounts = /* @__PURE__ */ (() => {
             return this._client.post('/v1/organizations/service_accounts?beta=true', {
                 body,
                 ...options,
-                headers: internal_headers_buildHeaders([
+                headers: headers_buildHeaders([
                     { ...(betas?.toString() != null ? { 'anthropic-beta': betas?.toString() } : undefined) },
                     options?.headers,
                 ]),
@@ -59973,7 +59984,7 @@ var service_accounts_service_accounts_ServiceAccounts = /* @__PURE__ */ (() => {
             const { betas } = params ?? {};
             return this._client.get(path_path `/v1/organizations/service_accounts/${serviceAccountID}?beta=true`, {
                 ...options,
-                headers: internal_headers_buildHeaders([
+                headers: headers_buildHeaders([
                     { ...(betas?.toString() != null ? { 'anthropic-beta': betas?.toString() } : undefined) },
                     options?.headers,
                 ]),
@@ -60009,7 +60020,7 @@ var service_accounts_service_accounts_ServiceAccounts = /* @__PURE__ */ (() => {
             return this._client.post(path_path `/v1/organizations/service_accounts/${serviceAccountID}?beta=true`, {
                 body,
                 ...options,
-                headers: internal_headers_buildHeaders([
+                headers: headers_buildHeaders([
                     { ...(betas?.toString() != null ? { 'anthropic-beta': betas?.toString() } : undefined) },
                     options?.headers,
                 ]),
@@ -60044,7 +60055,7 @@ var service_accounts_service_accounts_ServiceAccounts = /* @__PURE__ */ (() => {
             return this._client.getAPIList('/v1/organizations/service_accounts?beta=true', (PageCursor), {
                 query,
                 ...options,
-                headers: internal_headers_buildHeaders([
+                headers: headers_buildHeaders([
                     { ...(betas?.toString() != null ? { 'anthropic-beta': betas?.toString() } : undefined) },
                     options?.headers,
                 ]),
@@ -60079,7 +60090,7 @@ var service_accounts_service_accounts_ServiceAccounts = /* @__PURE__ */ (() => {
             const { betas } = params ?? {};
             return this._client.post(path_path `/v1/organizations/service_accounts/${serviceAccountID}/archive?beta=true`, {
                 ...options,
-                headers: internal_headers_buildHeaders([
+                headers: headers_buildHeaders([
                     { ...(betas?.toString() != null ? { 'anthropic-beta': betas?.toString() } : undefined) },
                     options?.headers,
                 ]),
@@ -60094,7 +60105,7 @@ var service_accounts_service_accounts_ServiceAccounts = /* @__PURE__ */ (() => {
     return ServiceAccounts;
 })();
 //# sourceMappingURL=service-accounts.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/@anthropic-ai/sdk/resources/beta/organization/spend-limits/effective.mjs
+;// ../../node_modules/@anthropic-ai/sdk/resources/beta/organization/spend-limits/effective.mjs
 
 
 
@@ -60127,7 +60138,7 @@ class Effective extends resource_APIResource {
     }
 }
 //# sourceMappingURL=effective.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/@anthropic-ai/sdk/resources/beta/organization/spend-limits/increase-requests.mjs
+;// ../../node_modules/@anthropic-ai/sdk/resources/beta/organization/spend-limits/increase-requests.mjs
 
 
 
@@ -60238,7 +60249,7 @@ class IncreaseRequests extends resource_APIResource {
     }
 }
 //# sourceMappingURL=increase-requests.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/@anthropic-ai/sdk/resources/beta/organization/spend-limits/spend-limits.mjs
+;// ../../node_modules/@anthropic-ai/sdk/resources/beta/organization/spend-limits/spend-limits.mjs
 
 
 
@@ -60296,7 +60307,7 @@ var SpendLimits = /* @__PURE__ */ (() => {
             return this._client.getAPIList('/v1/organizations/spend_limits?beta=true', (PageCursor), {
                 query,
                 ...options,
-                headers: internal_headers_buildHeaders([
+                headers: headers_buildHeaders([
                     { 'anthropic-beta': [...(betas ?? []), 'spend-limit-reads-2026-09-26'].toString() },
                     options?.headers,
                 ]),
@@ -60360,7 +60371,7 @@ var SpendLimits = /* @__PURE__ */ (() => {
             return this._client.post('/v1/organizations/spend_limits?beta=true', {
                 body,
                 ...options,
-                headers: internal_headers_buildHeaders([
+                headers: headers_buildHeaders([
                     { ...(betas?.toString() != null ? { 'anthropic-beta': betas?.toString() } : undefined) },
                     options?.headers,
                 ]),
@@ -60376,7 +60387,7 @@ var SpendLimits = /* @__PURE__ */ (() => {
     return SpendLimits;
 })();
 //# sourceMappingURL=spend-limits.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/@anthropic-ai/sdk/resources/beta/organization/telemetry-destinations/workspaces.mjs
+;// ../../node_modules/@anthropic-ai/sdk/resources/beta/organization/telemetry-destinations/workspaces.mjs
 
 
 
@@ -60408,7 +60419,7 @@ class telemetry_destinations_workspaces_Workspaces extends resource_APIResource 
         return this._client.getAPIList(path_path `/v1/organizations/telemetry_destinations/${destinationID}/workspaces?beta=true`, (PageCursor), {
             query,
             ...options,
-            headers: internal_headers_buildHeaders([
+            headers: headers_buildHeaders([
                 { 'anthropic-beta': [...(betas ?? []), 'telemetry-destinations-2026-08-11'].toString() },
                 options?.headers,
             ]),
@@ -60448,7 +60459,7 @@ class telemetry_destinations_workspaces_Workspaces extends resource_APIResource 
         const { destination_id, betas } = params;
         return this._client.post(path_path `/v1/organizations/telemetry_destinations/${destination_id}/workspaces/${workspaceID}?beta=true`, {
             ...options,
-            headers: internal_headers_buildHeaders([
+            headers: headers_buildHeaders([
                 { 'anthropic-beta': [...(betas ?? []), 'telemetry-destinations-2026-08-11'].toString() },
                 options?.headers,
             ]),
@@ -60487,7 +60498,7 @@ class telemetry_destinations_workspaces_Workspaces extends resource_APIResource 
         const { destination_id, betas } = params;
         return this._client.delete(path_path `/v1/organizations/telemetry_destinations/${destination_id}/workspaces/${workspaceID}?beta=true`, {
             ...options,
-            headers: internal_headers_buildHeaders([
+            headers: headers_buildHeaders([
                 { 'anthropic-beta': [...(betas ?? []), 'telemetry-destinations-2026-08-11'].toString() },
                 options?.headers,
             ]),
@@ -60502,7 +60513,7 @@ class telemetry_destinations_workspaces_Workspaces extends resource_APIResource 
     }
 }
 //# sourceMappingURL=workspaces.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/@anthropic-ai/sdk/resources/beta/organization/telemetry-destinations/telemetry-destinations.mjs
+;// ../../node_modules/@anthropic-ai/sdk/resources/beta/organization/telemetry-destinations/telemetry-destinations.mjs
 
 
 
@@ -60542,7 +60553,7 @@ var TelemetryDestinations = /* @__PURE__ */ (() => {
             return this._client.post('/v1/organizations/telemetry_destinations?beta=true', {
                 body,
                 ...options,
-                headers: internal_headers_buildHeaders([
+                headers: headers_buildHeaders([
                     { 'anthropic-beta': [...(betas ?? []), 'telemetry-destinations-2026-08-11'].toString() },
                     options?.headers,
                 ]),
@@ -60571,7 +60582,7 @@ var TelemetryDestinations = /* @__PURE__ */ (() => {
             const { betas } = params ?? {};
             return this._client.get(path_path `/v1/organizations/telemetry_destinations/${destinationID}?beta=true`, {
                 ...options,
-                headers: internal_headers_buildHeaders([
+                headers: headers_buildHeaders([
                     { 'anthropic-beta': [...(betas ?? []), 'telemetry-destinations-2026-08-11'].toString() },
                     options?.headers,
                 ]),
@@ -60611,7 +60622,7 @@ var TelemetryDestinations = /* @__PURE__ */ (() => {
             return this._client.post(path_path `/v1/organizations/telemetry_destinations/${destinationID}?beta=true`, {
                 body,
                 ...options,
-                headers: internal_headers_buildHeaders([
+                headers: headers_buildHeaders([
                     { 'anthropic-beta': [...(betas ?? []), 'telemetry-destinations-2026-08-11'].toString() },
                     options?.headers,
                 ]),
@@ -60642,7 +60653,7 @@ var TelemetryDestinations = /* @__PURE__ */ (() => {
             return this._client.getAPIList('/v1/organizations/telemetry_destinations?beta=true', (PageCursor), {
                 query,
                 ...options,
-                headers: internal_headers_buildHeaders([
+                headers: headers_buildHeaders([
                     { 'anthropic-beta': [...(betas ?? []), 'telemetry-destinations-2026-08-11'].toString() },
                     options?.headers,
                 ]),
@@ -60675,7 +60686,7 @@ var TelemetryDestinations = /* @__PURE__ */ (() => {
             const { betas } = params ?? {};
             return this._client.delete(path_path `/v1/organizations/telemetry_destinations/${destinationID}?beta=true`, {
                 ...options,
-                headers: internal_headers_buildHeaders([
+                headers: headers_buildHeaders([
                     { 'anthropic-beta': [...(betas ?? []), 'telemetry-destinations-2026-08-11'].toString() },
                     options?.headers,
                 ]),
@@ -60707,7 +60718,7 @@ var TelemetryDestinations = /* @__PURE__ */ (() => {
             const { betas } = params ?? {};
             return this._client.post(path_path `/v1/organizations/telemetry_destinations/${destinationID}/test?beta=true`, {
                 ...options,
-                headers: internal_headers_buildHeaders([
+                headers: headers_buildHeaders([
                     { 'anthropic-beta': [...(betas ?? []), 'telemetry-destinations-2026-08-11'].toString() },
                     options?.headers,
                 ]),
@@ -60722,7 +60733,7 @@ var TelemetryDestinations = /* @__PURE__ */ (() => {
     return TelemetryDestinations;
 })();
 //# sourceMappingURL=telemetry-destinations.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/@anthropic-ai/sdk/resources/beta/organization/workspaces/members.mjs
+;// ../../node_modules/@anthropic-ai/sdk/resources/beta/organization/workspaces/members.mjs
 
 
 
@@ -60860,7 +60871,7 @@ class workspaces_members_Members extends resource_APIResource {
     }
 }
 //# sourceMappingURL=members.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/@anthropic-ai/sdk/resources/beta/organization/workspaces/rate-limits.mjs
+;// ../../node_modules/@anthropic-ai/sdk/resources/beta/organization/workspaces/rate-limits.mjs
 
 
 
@@ -60939,7 +60950,7 @@ class organization_workspaces_rate_limits_RateLimits extends resource_APIResourc
     }
 }
 //# sourceMappingURL=rate-limits.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/@anthropic-ai/sdk/resources/beta/organization/workspaces/service-accounts.mjs
+;// ../../node_modules/@anthropic-ai/sdk/resources/beta/organization/workspaces/service-accounts.mjs
 
 
 
@@ -60973,7 +60984,7 @@ class organization_workspaces_service_accounts_ServiceAccounts extends resource_
         const { workspace_id, betas } = params;
         return this._client.get(path_path `/v1/organizations/workspaces/${workspace_id}/service_accounts/${serviceAccountID}?beta=true`, {
             ...options,
-            headers: internal_headers_buildHeaders([
+            headers: headers_buildHeaders([
                 { ...(betas?.toString() != null ? { 'anthropic-beta': betas?.toString() } : undefined) },
                 options?.headers,
             ]),
@@ -61017,7 +61028,7 @@ class organization_workspaces_service_accounts_ServiceAccounts extends resource_
         return this._client.post(path_path `/v1/organizations/workspaces/${workspace_id}/service_accounts/${serviceAccountID}?beta=true`, {
             body,
             ...options,
-            headers: internal_headers_buildHeaders([
+            headers: headers_buildHeaders([
                 { ...(betas?.toString() != null ? { 'anthropic-beta': betas?.toString() } : undefined) },
                 options?.headers,
             ]),
@@ -61059,7 +61070,7 @@ class organization_workspaces_service_accounts_ServiceAccounts extends resource_
         return this._client.getAPIList(path_path `/v1/organizations/workspaces/${workspaceID}/service_accounts?beta=true`, (PageCursor), {
             query,
             ...options,
-            headers: internal_headers_buildHeaders([
+            headers: headers_buildHeaders([
                 { ...(betas?.toString() != null ? { 'anthropic-beta': betas?.toString() } : undefined) },
                 options?.headers,
             ]),
@@ -61103,7 +61114,7 @@ class organization_workspaces_service_accounts_ServiceAccounts extends resource_
         return this._client.post(path_path `/v1/organizations/workspaces/${workspaceID}/service_accounts?beta=true`, {
             body,
             ...options,
-            headers: internal_headers_buildHeaders([
+            headers: headers_buildHeaders([
                 { ...(betas?.toString() != null ? { 'anthropic-beta': betas?.toString() } : undefined) },
                 options?.headers,
             ]),
@@ -61142,7 +61153,7 @@ class organization_workspaces_service_accounts_ServiceAccounts extends resource_
         const { workspace_id, betas } = params;
         return this._client.delete(path_path `/v1/organizations/workspaces/${workspace_id}/service_accounts/${serviceAccountID}?beta=true`, {
             ...options,
-            headers: internal_headers_buildHeaders([
+            headers: headers_buildHeaders([
                 { ...(betas?.toString() != null ? { 'anthropic-beta': betas?.toString() } : undefined) },
                 options?.headers,
             ]),
@@ -61157,7 +61168,7 @@ class organization_workspaces_service_accounts_ServiceAccounts extends resource_
     }
 }
 //# sourceMappingURL=service-accounts.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/@anthropic-ai/sdk/resources/beta/organization/workspaces/workspaces.mjs
+;// ../../node_modules/@anthropic-ai/sdk/resources/beta/organization/workspaces/workspaces.mjs
 
 
 
@@ -61193,7 +61204,7 @@ var organization_workspaces_workspaces_Workspaces = /* @__PURE__ */ (() => {
             return this._client.post('/v1/organizations/workspaces?beta=true', {
                 body,
                 ...options,
-                headers: internal_headers_buildHeaders([
+                headers: headers_buildHeaders([
                     { ...(betas?.toString() != null ? { 'anthropic-beta': betas?.toString() } : undefined) },
                     options?.headers,
                 ]),
@@ -61292,7 +61303,7 @@ var organization_workspaces_workspaces_Workspaces = /* @__PURE__ */ (() => {
     return Workspaces;
 })();
 //# sourceMappingURL=workspaces.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/@anthropic-ai/sdk/resources/beta/organization/organization.mjs
+;// ../../node_modules/@anthropic-ai/sdk/resources/beta/organization/organization.mjs
 
 
 
@@ -61390,7 +61401,7 @@ var organization_organization_Organization = /* @__PURE__ */ (() => {
     return Organization;
 })();
 //# sourceMappingURL=organization.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/@anthropic-ai/sdk/resources/beta/sessions/events.mjs
+;// ../../node_modules/@anthropic-ai/sdk/resources/beta/sessions/events.mjs
 
 
 
@@ -61417,7 +61428,7 @@ var events_Events = /* @__PURE__ */ (() => {
             return this._client.getAPIList(path_path `/v1/sessions/${sessionID}/events?beta=true`, (PageCursor), {
                 query,
                 ...options,
-                headers: internal_headers_buildHeaders([
+                headers: headers_buildHeaders([
                     {
                         'anthropic-beta': [...(betas ?? []), 'managed-agents-2026-04-01'].toString(),
                         ...(workspace_id != null ? { 'anthropic-workspace-id': workspace_id } : undefined),
@@ -61469,7 +61480,7 @@ var events_Events = /* @__PURE__ */ (() => {
             return this._client.post(path_path `/v1/sessions/${sessionID}/events?beta=true`, {
                 body,
                 ...options,
-                headers: internal_headers_buildHeaders([
+                headers: headers_buildHeaders([
                     {
                         'anthropic-beta': [...(betas ?? []), 'managed-agents-2026-04-01'].toString(),
                         ...(workspace_id != null ? { 'anthropic-workspace-id': workspace_id } : undefined),
@@ -61500,7 +61511,7 @@ var events_Events = /* @__PURE__ */ (() => {
             return this._client.get(path_path `/v1/sessions/${sessionID}/events/stream?beta=true`, {
                 query,
                 ...options,
-                headers: internal_headers_buildHeaders([
+                headers: headers_buildHeaders([
                     {
                         'anthropic-beta': [...(betas ?? []), 'managed-agents-2026-04-01'].toString(),
                         ...(workspace_id != null ? { 'anthropic-workspace-id': workspace_id } : undefined),
@@ -61543,7 +61554,7 @@ var events_Events = /* @__PURE__ */ (() => {
 })();
 
 //# sourceMappingURL=events.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/@anthropic-ai/sdk/resources/beta/sessions/resources.mjs
+;// ../../node_modules/@anthropic-ai/sdk/resources/beta/sessions/resources.mjs
 
 
 
@@ -61566,7 +61577,7 @@ class Resources extends resource_APIResource {
         const { session_id, betas, workspace_id } = params;
         return this._client.get(path_path `/v1/sessions/${session_id}/resources/${resourceID}?beta=true`, {
             ...options,
-            headers: internal_headers_buildHeaders([
+            headers: headers_buildHeaders([
                 {
                     'anthropic-beta': [...(betas ?? []), 'managed-agents-2026-04-01'].toString(),
                     ...(workspace_id != null ? { 'anthropic-workspace-id': workspace_id } : undefined),
@@ -61599,7 +61610,7 @@ class Resources extends resource_APIResource {
         return this._client.post(path_path `/v1/sessions/${session_id}/resources/${resourceID}?beta=true`, {
             body,
             ...options,
-            headers: internal_headers_buildHeaders([
+            headers: headers_buildHeaders([
                 {
                     'anthropic-beta': [...(betas ?? []), 'managed-agents-2026-04-01'].toString(),
                     ...(workspace_id != null ? { 'anthropic-workspace-id': workspace_id } : undefined),
@@ -61630,7 +61641,7 @@ class Resources extends resource_APIResource {
         return this._client.getAPIList(path_path `/v1/sessions/${sessionID}/resources?beta=true`, (PageCursor), {
             query,
             ...options,
-            headers: internal_headers_buildHeaders([
+            headers: headers_buildHeaders([
                 {
                     'anthropic-beta': [...(betas ?? []), 'managed-agents-2026-04-01'].toString(),
                     ...(workspace_id != null ? { 'anthropic-workspace-id': workspace_id } : undefined),
@@ -61660,7 +61671,7 @@ class Resources extends resource_APIResource {
         const { session_id, betas, workspace_id } = params;
         return this._client.delete(path_path `/v1/sessions/${session_id}/resources/${resourceID}?beta=true`, {
             ...options,
-            headers: internal_headers_buildHeaders([
+            headers: headers_buildHeaders([
                 {
                     'anthropic-beta': [...(betas ?? []), 'managed-agents-2026-04-01'].toString(),
                     ...(workspace_id != null ? { 'anthropic-workspace-id': workspace_id } : undefined),
@@ -61693,7 +61704,7 @@ class Resources extends resource_APIResource {
         return this._client.post(path_path `/v1/sessions/${sessionID}/resources?beta=true`, {
             body,
             ...options,
-            headers: internal_headers_buildHeaders([
+            headers: headers_buildHeaders([
                 {
                     'anthropic-beta': [...(betas ?? []), 'managed-agents-2026-04-01'].toString(),
                     ...(workspace_id != null ? { 'anthropic-workspace-id': workspace_id } : undefined),
@@ -61709,7 +61720,7 @@ class Resources extends resource_APIResource {
     }
 }
 //# sourceMappingURL=resources.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/@anthropic-ai/sdk/resources/beta/sessions/threads/events.mjs
+;// ../../node_modules/@anthropic-ai/sdk/resources/beta/sessions/threads/events.mjs
 
 
 
@@ -61735,7 +61746,7 @@ class threads_events_Events extends resource_APIResource {
         return this._client.getAPIList(path_path `/v1/sessions/${session_id}/threads/${threadID}/events?beta=true`, (PageCursor), {
             query,
             ...options,
-            headers: internal_headers_buildHeaders([
+            headers: headers_buildHeaders([
                 {
                     'anthropic-beta': [...(betas ?? []), 'managed-agents-2026-04-01'].toString(),
                     ...(workspace_id != null ? { 'anthropic-workspace-id': workspace_id } : undefined),
@@ -61769,7 +61780,7 @@ class threads_events_Events extends resource_APIResource {
         return this._client.get(path_path `/v1/sessions/${session_id}/threads/${threadID}/stream?beta=true`, {
             query,
             ...options,
-            headers: internal_headers_buildHeaders([
+            headers: headers_buildHeaders([
                 {
                     'anthropic-beta': [...(betas ?? []), 'managed-agents-2026-04-01'].toString(),
                     ...(workspace_id != null ? { 'anthropic-workspace-id': workspace_id } : undefined),
@@ -61786,7 +61797,7 @@ class threads_events_Events extends resource_APIResource {
     }
 }
 //# sourceMappingURL=events.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/@anthropic-ai/sdk/resources/beta/sessions/threads/threads.mjs
+;// ../../node_modules/@anthropic-ai/sdk/resources/beta/sessions/threads/threads.mjs
 
 
 
@@ -61816,7 +61827,7 @@ var threads_threads_Threads = /* @__PURE__ */ (() => {
             const { session_id, betas, workspace_id } = params;
             return this._client.get(path_path `/v1/sessions/${session_id}/threads/${threadID}?beta=true`, {
                 ...options,
-                headers: internal_headers_buildHeaders([
+                headers: headers_buildHeaders([
                     {
                         'anthropic-beta': [...(betas ?? []), 'managed-agents-2026-04-01'].toString(),
                         ...(workspace_id != null ? { 'anthropic-workspace-id': workspace_id } : undefined),
@@ -61847,7 +61858,7 @@ var threads_threads_Threads = /* @__PURE__ */ (() => {
             return this._client.getAPIList(path_path `/v1/sessions/${sessionID}/threads?beta=true`, (PageCursor), {
                 query,
                 ...options,
-                headers: internal_headers_buildHeaders([
+                headers: headers_buildHeaders([
                     {
                         'anthropic-beta': [...(betas ?? []), 'managed-agents-2026-04-01'].toString(),
                         ...(workspace_id != null ? { 'anthropic-workspace-id': workspace_id } : undefined),
@@ -61877,7 +61888,7 @@ var threads_threads_Threads = /* @__PURE__ */ (() => {
             const { session_id, betas, workspace_id } = params;
             return this._client.post(path_path `/v1/sessions/${session_id}/threads/${threadID}/archive?beta=true`, {
                 ...options,
-                headers: internal_headers_buildHeaders([
+                headers: headers_buildHeaders([
                     {
                         'anthropic-beta': [...(betas ?? []), 'managed-agents-2026-04-01'].toString(),
                         ...(workspace_id != null ? { 'anthropic-workspace-id': workspace_id } : undefined),
@@ -61895,7 +61906,7 @@ var threads_threads_Threads = /* @__PURE__ */ (() => {
     return Threads;
 })();
 //# sourceMappingURL=threads.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/@anthropic-ai/sdk/resources/beta/sessions/sessions.mjs
+;// ../../node_modules/@anthropic-ai/sdk/resources/beta/sessions/sessions.mjs
 
 
 
@@ -61941,7 +61952,7 @@ var sessions_sessions_Sessions = /* @__PURE__ */ (() => {
          */
         create(params, options) {
             const { betas, workspace_id, ...body } = params;
-            const headers = internal_headers_buildHeaders([
+            const headers = headers_buildHeaders([
                 {
                     'anthropic-beta': [...(betas ?? []), 'managed-agents-2026-04-01'].toString(),
                     ...(workspace_id != null ? { 'anthropic-workspace-id': workspace_id } : undefined),
@@ -61986,7 +61997,7 @@ var sessions_sessions_Sessions = /* @__PURE__ */ (() => {
             const { betas, workspace_id } = params ?? {};
             return this._client.get(path_path `/v1/sessions/${sessionID}?beta=true`, {
                 ...options,
-                headers: internal_headers_buildHeaders([
+                headers: headers_buildHeaders([
                     {
                         'anthropic-beta': [...(betas ?? []), 'managed-agents-2026-04-01'].toString(),
                         ...(workspace_id != null ? { 'anthropic-workspace-id': workspace_id } : undefined),
@@ -62015,7 +62026,7 @@ var sessions_sessions_Sessions = /* @__PURE__ */ (() => {
             return this._client.post(path_path `/v1/sessions/${sessionID}?beta=true`, {
                 body,
                 ...options,
-                headers: internal_headers_buildHeaders([
+                headers: headers_buildHeaders([
                     {
                         'anthropic-beta': [...(betas ?? []), 'managed-agents-2026-04-01'].toString(),
                         ...(workspace_id != null ? { 'anthropic-workspace-id': workspace_id } : undefined),
@@ -62044,7 +62055,7 @@ var sessions_sessions_Sessions = /* @__PURE__ */ (() => {
             return this._client.getAPIList('/v1/sessions?beta=true', (BidirectionalPageCursor), {
                 query,
                 ...options,
-                headers: internal_headers_buildHeaders([
+                headers: headers_buildHeaders([
                     {
                         'anthropic-beta': [...(betas ?? []), 'managed-agents-2026-04-01'].toString(),
                         ...(workspace_id != null ? { 'anthropic-workspace-id': workspace_id } : undefined),
@@ -62086,7 +62097,7 @@ var sessions_sessions_Sessions = /* @__PURE__ */ (() => {
             const { betas, workspace_id } = params ?? {};
             return this._client.delete(path_path `/v1/sessions/${sessionID}?beta=true`, {
                 ...options,
-                headers: internal_headers_buildHeaders([
+                headers: headers_buildHeaders([
                     {
                         'anthropic-beta': [...(betas ?? []), 'managed-agents-2026-04-01'].toString(),
                         ...(workspace_id != null ? { 'anthropic-workspace-id': workspace_id } : undefined),
@@ -62114,7 +62125,7 @@ var sessions_sessions_Sessions = /* @__PURE__ */ (() => {
             const { betas, workspace_id } = params ?? {};
             return this._client.post(path_path `/v1/sessions/${sessionID}/archive?beta=true`, {
                 ...options,
-                headers: internal_headers_buildHeaders([
+                headers: headers_buildHeaders([
                     {
                         'anthropic-beta': [...(betas ?? []), 'managed-agents-2026-04-01'].toString(),
                         ...(workspace_id != null ? { 'anthropic-workspace-id': workspace_id } : undefined),
@@ -62134,7 +62145,7 @@ var sessions_sessions_Sessions = /* @__PURE__ */ (() => {
     return Sessions;
 })();
 //# sourceMappingURL=sessions.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/@anthropic-ai/sdk/resources/beta/skills/versions.mjs
+;// ../../node_modules/@anthropic-ai/sdk/resources/beta/skills/versions.mjs
 
 
 
@@ -62158,7 +62169,7 @@ class skills_versions_Versions extends resource_APIResource {
         return this._client.post(path_path `/v1/skills/${skillID}/versions?beta=true`, uploads_multipartFormRequestOptions({
             body,
             ...options,
-            headers: internal_headers_buildHeaders([
+            headers: headers_buildHeaders([
                 {
                     ...(betas?.toString() != null ? { 'anthropic-beta': betas?.toString() } : undefined),
                     ...(workspace_id != null ? { 'anthropic-workspace-id': workspace_id } : undefined),
@@ -62187,7 +62198,7 @@ class skills_versions_Versions extends resource_APIResource {
         const { skill_id, betas, workspace_id } = params;
         return this._client.get(path_path `/v1/skills/${skill_id}/versions/${version}?beta=true`, {
             ...options,
-            headers: internal_headers_buildHeaders([
+            headers: headers_buildHeaders([
                 {
                     ...(betas?.toString() != null ? { 'anthropic-beta': betas?.toString() } : undefined),
                     ...(workspace_id != null ? { 'anthropic-workspace-id': workspace_id } : undefined),
@@ -62218,7 +62229,7 @@ class skills_versions_Versions extends resource_APIResource {
         return this._client.getAPIList(path_path `/v1/skills/${skillID}/versions?beta=true`, (PageCursor), {
             query,
             ...options,
-            headers: internal_headers_buildHeaders([
+            headers: headers_buildHeaders([
                 {
                     ...(betas?.toString() != null ? { 'anthropic-beta': betas?.toString() } : undefined),
                     ...(workspace_id != null ? { 'anthropic-workspace-id': workspace_id } : undefined),
@@ -62247,7 +62258,7 @@ class skills_versions_Versions extends resource_APIResource {
         const { skill_id, betas, workspace_id } = params;
         return this._client.delete(path_path `/v1/skills/${skill_id}/versions/${version}?beta=true`, {
             ...options,
-            headers: internal_headers_buildHeaders([
+            headers: headers_buildHeaders([
                 {
                     ...(betas?.toString() != null ? { 'anthropic-beta': betas?.toString() } : undefined),
                     ...(workspace_id != null ? { 'anthropic-workspace-id': workspace_id } : undefined),
@@ -62278,7 +62289,7 @@ class skills_versions_Versions extends resource_APIResource {
         const { skill_id, betas, workspace_id } = params;
         return this._client.get(path_path `/v1/skills/${skill_id}/versions/${version}/content?beta=true`, {
             ...options,
-            headers: internal_headers_buildHeaders([
+            headers: headers_buildHeaders([
                 {
                     Accept: 'application/binary',
                     ...(betas?.toString() != null ? { 'anthropic-beta': betas?.toString() } : undefined),
@@ -62295,7 +62306,7 @@ class skills_versions_Versions extends resource_APIResource {
     }
 }
 //# sourceMappingURL=versions.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/@anthropic-ai/sdk/resources/beta/skills/skills.mjs
+;// ../../node_modules/@anthropic-ai/sdk/resources/beta/skills/skills.mjs
 
 
 
@@ -62325,7 +62336,7 @@ var skills_skills_Skills = /* @__PURE__ */ (() => {
             return this._client.post('/v1/skills?beta=true', uploads_multipartFormRequestOptions({
                 body,
                 ...options,
-                headers: internal_headers_buildHeaders([
+                headers: headers_buildHeaders([
                     {
                         ...(betas?.toString() != null ? { 'anthropic-beta': betas?.toString() } : undefined),
                         ...(workspace_id != null ? { 'anthropic-workspace-id': workspace_id } : undefined),
@@ -62352,7 +62363,7 @@ var skills_skills_Skills = /* @__PURE__ */ (() => {
             const { betas, workspace_id } = params ?? {};
             return this._client.get(path_path `/v1/skills/${skillID}?beta=true`, {
                 ...options,
-                headers: internal_headers_buildHeaders([
+                headers: headers_buildHeaders([
                     {
                         ...(betas?.toString() != null ? { 'anthropic-beta': betas?.toString() } : undefined),
                         ...(workspace_id != null ? { 'anthropic-workspace-id': workspace_id } : undefined),
@@ -62381,7 +62392,7 @@ var skills_skills_Skills = /* @__PURE__ */ (() => {
             return this._client.getAPIList('/v1/skills?beta=true', (PageCursor), {
                 query,
                 ...options,
-                headers: internal_headers_buildHeaders([
+                headers: headers_buildHeaders([
                     {
                         ...(betas?.toString() != null ? { 'anthropic-beta': betas?.toString() } : undefined),
                         ...(workspace_id != null ? { 'anthropic-workspace-id': workspace_id } : undefined),
@@ -62408,7 +62419,7 @@ var skills_skills_Skills = /* @__PURE__ */ (() => {
             const { betas, workspace_id } = params ?? {};
             return this._client.delete(path_path `/v1/skills/${skillID}?beta=true`, {
                 ...options,
-                headers: internal_headers_buildHeaders([
+                headers: headers_buildHeaders([
                     {
                         ...(betas?.toString() != null ? { 'anthropic-beta': betas?.toString() } : undefined),
                         ...(workspace_id != null ? { 'anthropic-workspace-id': workspace_id } : undefined),
@@ -62426,7 +62437,7 @@ var skills_skills_Skills = /* @__PURE__ */ (() => {
     return Skills;
 })();
 //# sourceMappingURL=skills.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/@anthropic-ai/sdk/resources/beta/tunnels/certificates.mjs
+;// ../../node_modules/@anthropic-ai/sdk/resources/beta/tunnels/certificates.mjs
 
 
 
@@ -62457,7 +62468,7 @@ class tunnels_certificates_Certificates extends resource_APIResource {
         return this._client.post(path_path `/v1/tunnels/${tunnelID}/certificates?beta=true`, {
             body,
             ...options,
-            headers: internal_headers_buildHeaders([
+            headers: headers_buildHeaders([
                 {
                     'anthropic-beta': [...(betas ?? []), 'mcp-tunnels-2026-06-22'].toString(),
                     ...(workspace_id != null ? { 'anthropic-workspace-id': workspace_id } : undefined),
@@ -62492,7 +62503,7 @@ class tunnels_certificates_Certificates extends resource_APIResource {
         const { tunnel_id, betas, workspace_id } = params;
         return this._client.get(path_path `/v1/tunnels/${tunnel_id}/certificates/${certificateID}?beta=true`, {
             ...options,
-            headers: internal_headers_buildHeaders([
+            headers: headers_buildHeaders([
                 {
                     'anthropic-beta': [...(betas ?? []), 'mcp-tunnels-2026-06-22'].toString(),
                     ...(workspace_id != null ? { 'anthropic-workspace-id': workspace_id } : undefined),
@@ -62529,7 +62540,7 @@ class tunnels_certificates_Certificates extends resource_APIResource {
         return this._client.getAPIList(path_path `/v1/tunnels/${tunnelID}/certificates?beta=true`, (PageCursor), {
             query,
             ...options,
-            headers: internal_headers_buildHeaders([
+            headers: headers_buildHeaders([
                 {
                     'anthropic-beta': [...(betas ?? []), 'mcp-tunnels-2026-06-22'].toString(),
                     ...(workspace_id != null ? { 'anthropic-workspace-id': workspace_id } : undefined),
@@ -62567,7 +62578,7 @@ class tunnels_certificates_Certificates extends resource_APIResource {
         const { tunnel_id, betas, workspace_id } = params;
         return this._client.post(path_path `/v1/tunnels/${tunnel_id}/certificates/${certificateID}/archive?beta=true`, {
             ...options,
-            headers: internal_headers_buildHeaders([
+            headers: headers_buildHeaders([
                 {
                     'anthropic-beta': [...(betas ?? []), 'mcp-tunnels-2026-06-22'].toString(),
                     ...(workspace_id != null ? { 'anthropic-workspace-id': workspace_id } : undefined),
@@ -62582,7 +62593,7 @@ class tunnels_certificates_Certificates extends resource_APIResource {
     }
 }
 //# sourceMappingURL=certificates.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/@anthropic-ai/sdk/resources/beta/tunnels/tunnels.mjs
+;// ../../node_modules/@anthropic-ai/sdk/resources/beta/tunnels/tunnels.mjs
 
 
 
@@ -62616,7 +62627,7 @@ var Tunnels = /* @__PURE__ */ (() => {
             return this._client.post('/v1/tunnels?beta=true', {
                 body,
                 ...options,
-                headers: internal_headers_buildHeaders([
+                headers: headers_buildHeaders([
                     {
                         'anthropic-beta': [...(betas ?? []), 'mcp-tunnels-2026-06-22'].toString(),
                         ...(workspace_id != null ? { 'anthropic-workspace-id': workspace_id } : undefined),
@@ -62648,7 +62659,7 @@ var Tunnels = /* @__PURE__ */ (() => {
             const { betas, workspace_id } = params ?? {};
             return this._client.get(path_path `/v1/tunnels/${tunnelID}?beta=true`, {
                 ...options,
-                headers: internal_headers_buildHeaders([
+                headers: headers_buildHeaders([
                     {
                         'anthropic-beta': [...(betas ?? []), 'mcp-tunnels-2026-06-22'].toString(),
                         ...(workspace_id != null ? { 'anthropic-workspace-id': workspace_id } : undefined),
@@ -62683,7 +62694,7 @@ var Tunnels = /* @__PURE__ */ (() => {
             return this._client.getAPIList('/v1/tunnels?beta=true', (PageCursor), {
                 query,
                 ...options,
-                headers: internal_headers_buildHeaders([
+                headers: headers_buildHeaders([
                     {
                         'anthropic-beta': [...(betas ?? []), 'mcp-tunnels-2026-06-22'].toString(),
                         ...(workspace_id != null ? { 'anthropic-workspace-id': workspace_id } : undefined),
@@ -62718,7 +62729,7 @@ var Tunnels = /* @__PURE__ */ (() => {
             const { betas, workspace_id } = params ?? {};
             return this._client.post(path_path `/v1/tunnels/${tunnelID}/archive?beta=true`, {
                 ...options,
-                headers: internal_headers_buildHeaders([
+                headers: headers_buildHeaders([
                     {
                         'anthropic-beta': [...(betas ?? []), 'mcp-tunnels-2026-06-22'].toString(),
                         ...(workspace_id != null ? { 'anthropic-workspace-id': workspace_id } : undefined),
@@ -62752,7 +62763,7 @@ var Tunnels = /* @__PURE__ */ (() => {
             const { betas, workspace_id } = params ?? {};
             return this._client.post(path_path `/v1/tunnels/${tunnelID}/reveal_token?beta=true`, {
                 ...options,
-                headers: internal_headers_buildHeaders([
+                headers: headers_buildHeaders([
                     {
                         'anthropic-beta': [...(betas ?? []), 'mcp-tunnels-2026-06-22'].toString(),
                         ...(workspace_id != null ? { 'anthropic-workspace-id': workspace_id } : undefined),
@@ -62786,7 +62797,7 @@ var Tunnels = /* @__PURE__ */ (() => {
             return this._client.post(path_path `/v1/tunnels/${tunnelID}/rotate_token?beta=true`, {
                 body,
                 ...options,
-                headers: internal_headers_buildHeaders([
+                headers: headers_buildHeaders([
                     {
                         'anthropic-beta': [...(betas ?? []), 'mcp-tunnels-2026-06-22'].toString(),
                         ...(workspace_id != null ? { 'anthropic-workspace-id': workspace_id } : undefined),
@@ -62804,7 +62815,7 @@ var Tunnels = /* @__PURE__ */ (() => {
     return Tunnels;
 })();
 //# sourceMappingURL=tunnels.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/@anthropic-ai/sdk/resources/beta/user-profiles/action-urls.mjs
+;// ../../node_modules/@anthropic-ai/sdk/resources/beta/user-profiles/action-urls.mjs
 
 
 
@@ -62827,7 +62838,7 @@ class action_urls_ActionURLs extends resource_APIResource {
         return this._client.post(path_path `/v1/user_profiles/${userProfileID}/action_urls?beta=true`, {
             body,
             ...options,
-            headers: internal_headers_buildHeaders([
+            headers: headers_buildHeaders([
                 {
                     'anthropic-beta': [...(betas ?? []), 'user-profiles-2026-08-18'].toString(),
                     ...(workspace_id != null ? { 'anthropic-workspace-id': workspace_id } : undefined),
@@ -62842,7 +62853,7 @@ class action_urls_ActionURLs extends resource_APIResource {
     }
 }
 //# sourceMappingURL=action-urls.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/@anthropic-ai/sdk/resources/beta/user-profiles/user-profiles.mjs
+;// ../../node_modules/@anthropic-ai/sdk/resources/beta/user-profiles/user-profiles.mjs
 
 
 
@@ -62870,7 +62881,7 @@ var user_profiles_UserProfiles = /* @__PURE__ */ (() => {
             return this._client.post('/v1/user_profiles?beta=true', {
                 body,
                 ...options,
-                headers: internal_headers_buildHeaders([
+                headers: headers_buildHeaders([
                     {
                         'anthropic-beta': [...(betas ?? []), 'user-profiles-2026-08-18'].toString(),
                         ...(workspace_id != null ? { 'anthropic-workspace-id': workspace_id } : undefined),
@@ -62898,7 +62909,7 @@ var user_profiles_UserProfiles = /* @__PURE__ */ (() => {
             const { betas, workspace_id } = params ?? {};
             return this._client.get(path_path `/v1/user_profiles/${userProfileID}?beta=true`, {
                 ...options,
-                headers: internal_headers_buildHeaders([
+                headers: headers_buildHeaders([
                     {
                         'anthropic-beta': [...(betas ?? []), 'user-profiles-2026-08-18'].toString(),
                         ...(workspace_id != null ? { 'anthropic-workspace-id': workspace_id } : undefined),
@@ -62927,7 +62938,7 @@ var user_profiles_UserProfiles = /* @__PURE__ */ (() => {
             return this._client.post(path_path `/v1/user_profiles/${userProfileID}?beta=true`, {
                 body,
                 ...options,
-                headers: internal_headers_buildHeaders([
+                headers: headers_buildHeaders([
                     {
                         'anthropic-beta': [...(betas ?? []), 'user-profiles-2026-08-18'].toString(),
                         ...(workspace_id != null ? { 'anthropic-workspace-id': workspace_id } : undefined),
@@ -62956,7 +62967,7 @@ var user_profiles_UserProfiles = /* @__PURE__ */ (() => {
             return this._client.getAPIList('/v1/user_profiles?beta=true', (PageCursor), {
                 query,
                 ...options,
-                headers: internal_headers_buildHeaders([
+                headers: headers_buildHeaders([
                     {
                         'anthropic-beta': [...(betas ?? []), 'user-profiles-2026-08-18'].toString(),
                         ...(workspace_id != null ? { 'anthropic-workspace-id': workspace_id } : undefined),
@@ -62984,7 +62995,7 @@ var user_profiles_UserProfiles = /* @__PURE__ */ (() => {
             const { betas, workspace_id } = params ?? {};
             return this._client.delete(path_path `/v1/user_profiles/${userProfileID}?beta=true`, {
                 ...options,
-                headers: internal_headers_buildHeaders([
+                headers: headers_buildHeaders([
                     {
                         'anthropic-beta': [...(betas ?? []), 'user-profiles-2026-08-18'].toString(),
                         ...(workspace_id != null ? { 'anthropic-workspace-id': workspace_id } : undefined),
@@ -63012,7 +63023,7 @@ var user_profiles_UserProfiles = /* @__PURE__ */ (() => {
             const { betas, workspace_id } = params ?? {};
             return this._client.post(path_path `/v1/user_profiles/${userProfileID}/enrollment_url?beta=true`, {
                 ...options,
-                headers: internal_headers_buildHeaders([
+                headers: headers_buildHeaders([
                     {
                         'anthropic-beta': [...(betas ?? []), 'user-profiles-2026-08-18'].toString(),
                         ...(workspace_id != null ? { 'anthropic-workspace-id': workspace_id } : undefined),
@@ -63030,7 +63041,7 @@ var user_profiles_UserProfiles = /* @__PURE__ */ (() => {
     return UserProfiles;
 })();
 //# sourceMappingURL=user-profiles.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/@anthropic-ai/sdk/resources/beta/vaults/credentials.mjs
+;// ../../node_modules/@anthropic-ai/sdk/resources/beta/vaults/credentials.mjs
 
 
 
@@ -63061,7 +63072,7 @@ class credentials_Credentials extends resource_APIResource {
         return this._client.post(path_path `/v1/vaults/${vaultID}/credentials?beta=true`, {
             body,
             ...options,
-            headers: internal_headers_buildHeaders([
+            headers: headers_buildHeaders([
                 {
                     'anthropic-beta': [...(betas ?? []), 'managed-agents-2026-04-01'].toString(),
                     ...(workspace_id != null ? { 'anthropic-workspace-id': workspace_id } : undefined),
@@ -63091,7 +63102,7 @@ class credentials_Credentials extends resource_APIResource {
         const { vault_id, betas, workspace_id } = params;
         return this._client.get(path_path `/v1/vaults/${vault_id}/credentials/${credentialID}?beta=true`, {
             ...options,
-            headers: internal_headers_buildHeaders([
+            headers: headers_buildHeaders([
                 {
                     'anthropic-beta': [...(betas ?? []), 'managed-agents-2026-04-01'].toString(),
                     ...(workspace_id != null ? { 'anthropic-workspace-id': workspace_id } : undefined),
@@ -63121,7 +63132,7 @@ class credentials_Credentials extends resource_APIResource {
         return this._client.post(path_path `/v1/vaults/${vault_id}/credentials/${credentialID}?beta=true`, {
             body,
             ...options,
-            headers: internal_headers_buildHeaders([
+            headers: headers_buildHeaders([
                 {
                     'anthropic-beta': [...(betas ?? []), 'managed-agents-2026-04-01'].toString(),
                     ...(workspace_id != null ? { 'anthropic-workspace-id': workspace_id } : undefined),
@@ -63152,7 +63163,7 @@ class credentials_Credentials extends resource_APIResource {
         return this._client.getAPIList(path_path `/v1/vaults/${vaultID}/credentials?beta=true`, (PageCursor), {
             query,
             ...options,
-            headers: internal_headers_buildHeaders([
+            headers: headers_buildHeaders([
                 {
                     'anthropic-beta': [...(betas ?? []), 'managed-agents-2026-04-01'].toString(),
                     ...(workspace_id != null ? { 'anthropic-workspace-id': workspace_id } : undefined),
@@ -63182,7 +63193,7 @@ class credentials_Credentials extends resource_APIResource {
         const { vault_id, betas, workspace_id } = params;
         return this._client.delete(path_path `/v1/vaults/${vault_id}/credentials/${credentialID}?beta=true`, {
             ...options,
-            headers: internal_headers_buildHeaders([
+            headers: headers_buildHeaders([
                 {
                     'anthropic-beta': [...(betas ?? []), 'managed-agents-2026-04-01'].toString(),
                     ...(workspace_id != null ? { 'anthropic-workspace-id': workspace_id } : undefined),
@@ -63211,7 +63222,7 @@ class credentials_Credentials extends resource_APIResource {
         const { vault_id, betas, workspace_id } = params;
         return this._client.post(path_path `/v1/vaults/${vault_id}/credentials/${credentialID}/archive?beta=true`, {
             ...options,
-            headers: internal_headers_buildHeaders([
+            headers: headers_buildHeaders([
                 {
                     'anthropic-beta': [...(betas ?? []), 'managed-agents-2026-04-01'].toString(),
                     ...(workspace_id != null ? { 'anthropic-workspace-id': workspace_id } : undefined),
@@ -63240,7 +63251,7 @@ class credentials_Credentials extends resource_APIResource {
         const { vault_id, betas, workspace_id } = params;
         return this._client.post(path_path `/v1/vaults/${vault_id}/credentials/${credentialID}/mcp_oauth_validate?beta=true`, {
             ...options,
-            headers: internal_headers_buildHeaders([
+            headers: headers_buildHeaders([
                 {
                     'anthropic-beta': [...(betas ?? []), 'managed-agents-2026-04-01'].toString(),
                     ...(workspace_id != null ? { 'anthropic-workspace-id': workspace_id } : undefined),
@@ -63255,7 +63266,7 @@ class credentials_Credentials extends resource_APIResource {
     }
 }
 //# sourceMappingURL=credentials.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/@anthropic-ai/sdk/resources/beta/vaults/vaults.mjs
+;// ../../node_modules/@anthropic-ai/sdk/resources/beta/vaults/vaults.mjs
 
 
 
@@ -63285,7 +63296,7 @@ var vaults_Vaults = /* @__PURE__ */ (() => {
             return this._client.post('/v1/vaults?beta=true', {
                 body,
                 ...options,
-                headers: internal_headers_buildHeaders([
+                headers: headers_buildHeaders([
                     {
                         'anthropic-beta': [...(betas ?? []), 'managed-agents-2026-04-01'].toString(),
                         ...(workspace_id != null ? { 'anthropic-workspace-id': workspace_id } : undefined),
@@ -63313,7 +63324,7 @@ var vaults_Vaults = /* @__PURE__ */ (() => {
             const { betas, workspace_id } = params ?? {};
             return this._client.get(path_path `/v1/vaults/${vaultID}?beta=true`, {
                 ...options,
-                headers: internal_headers_buildHeaders([
+                headers: headers_buildHeaders([
                     {
                         'anthropic-beta': [...(betas ?? []), 'managed-agents-2026-04-01'].toString(),
                         ...(workspace_id != null ? { 'anthropic-workspace-id': workspace_id } : undefined),
@@ -63342,7 +63353,7 @@ var vaults_Vaults = /* @__PURE__ */ (() => {
             return this._client.post(path_path `/v1/vaults/${vaultID}?beta=true`, {
                 body,
                 ...options,
-                headers: internal_headers_buildHeaders([
+                headers: headers_buildHeaders([
                     {
                         'anthropic-beta': [...(betas ?? []), 'managed-agents-2026-04-01'].toString(),
                         ...(workspace_id != null ? { 'anthropic-workspace-id': workspace_id } : undefined),
@@ -63371,7 +63382,7 @@ var vaults_Vaults = /* @__PURE__ */ (() => {
             return this._client.getAPIList('/v1/vaults?beta=true', (PageCursor), {
                 query,
                 ...options,
-                headers: internal_headers_buildHeaders([
+                headers: headers_buildHeaders([
                     {
                         'anthropic-beta': [...(betas ?? []), 'managed-agents-2026-04-01'].toString(),
                         ...(workspace_id != null ? { 'anthropic-workspace-id': workspace_id } : undefined),
@@ -63399,7 +63410,7 @@ var vaults_Vaults = /* @__PURE__ */ (() => {
             const { betas, workspace_id } = params ?? {};
             return this._client.delete(path_path `/v1/vaults/${vaultID}?beta=true`, {
                 ...options,
-                headers: internal_headers_buildHeaders([
+                headers: headers_buildHeaders([
                     {
                         'anthropic-beta': [...(betas ?? []), 'managed-agents-2026-04-01'].toString(),
                         ...(workspace_id != null ? { 'anthropic-workspace-id': workspace_id } : undefined),
@@ -63427,7 +63438,7 @@ var vaults_Vaults = /* @__PURE__ */ (() => {
             const { betas, workspace_id } = params ?? {};
             return this._client.post(path_path `/v1/vaults/${vaultID}/archive?beta=true`, {
                 ...options,
-                headers: internal_headers_buildHeaders([
+                headers: headers_buildHeaders([
                     {
                         'anthropic-beta': [...(betas ?? []), 'managed-agents-2026-04-01'].toString(),
                         ...(workspace_id != null ? { 'anthropic-workspace-id': workspace_id } : undefined),
@@ -63445,7 +63456,7 @@ var vaults_Vaults = /* @__PURE__ */ (() => {
     return Vaults;
 })();
 //# sourceMappingURL=vaults.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/@anthropic-ai/sdk/resources/beta/beta.mjs
+;// ../../node_modules/@anthropic-ai/sdk/resources/beta/beta.mjs
 
 
 
@@ -63520,7 +63531,7 @@ var beta_Beta = /* @__PURE__ */ (() => {
     return Beta;
 })();
 //# sourceMappingURL=beta.mjs.map
-;// CONCATENATED MODULE: ../../node_modules/@anthropic-ai/sdk/client.mjs
+;// ../../node_modules/@anthropic-ai/sdk/client.mjs
 var _BaseAnthropic_instances, sdk_client_a, _BaseAnthropic_encoder, _BaseAnthropic_openTelemetry, _BaseAnthropic_baseURLOverridden;
 
 
@@ -63926,21 +63937,21 @@ var BaseAnthropic = /* @__PURE__ */ (() => {
             if (this._authState.tokenCache && this.apiKey == null) {
                 const token = await this._authState.tokenCache.getToken();
                 this._authFlags(opts).usedTokenCache = true;
-                return internal_headers_buildHeaders([{ Authorization: `Bearer ${token}` }]);
+                return headers_buildHeaders([{ Authorization: `Bearer ${token}` }]);
             }
-            return internal_headers_buildHeaders([await this.apiKeyAuth(opts), await this.bearerAuth(opts)]);
+            return headers_buildHeaders([await this.apiKeyAuth(opts), await this.bearerAuth(opts)]);
         }
         async apiKeyAuth(opts) {
             if (this.apiKey == null) {
                 return undefined;
             }
-            return internal_headers_buildHeaders([{ 'X-Api-Key': this.apiKey }]);
+            return headers_buildHeaders([{ 'X-Api-Key': this.apiKey }]);
         }
         async bearerAuth(opts) {
             if (this.authToken == null) {
                 return undefined;
             }
-            return internal_headers_buildHeaders([{ Authorization: `Bearer ${this.authToken}` }]);
+            return headers_buildHeaders([{ Authorization: `Bearer ${this.authToken}` }]);
         }
         stringifyQuery(query) {
             return query_stringifyQuery(query);
@@ -64296,7 +64307,7 @@ var BaseAnthropic = /* @__PURE__ */ (() => {
                 }
                 await this.prepareRequest(innerInit, { url: innerUrlStr, options: requestOptions });
                 if (traceHeaders.length) {
-                    innerInit.headers = internal_headers_buildHeaders([innerInit.headers, traceHeaders]).values;
+                    innerInit.headers = headers_buildHeaders([innerInit.headers, traceHeaders]).values;
                 }
                 const call = requestOptions.__span;
                 if (call) {
@@ -64444,7 +64455,7 @@ var BaseAnthropic = /* @__PURE__ */ (() => {
             return { req, url, timeout: options.timeout };
         }
         async buildHeaders({ options, method, bodyHeaders, retryCount, timeout, }) {
-            const headers = internal_headers_buildHeaders([
+            const headers = headers_buildHeaders([
                 {
                     Accept: 'application/json',
                     'User-Agent': this.getUserAgent(),
@@ -64473,7 +64484,7 @@ var BaseAnthropic = /* @__PURE__ */ (() => {
             if (!body) {
                 return { bodyHeaders: undefined, body: undefined };
             }
-            const headers = internal_headers_buildHeaders([rawHeaders]);
+            const headers = headers_buildHeaders([rawHeaders]);
             if (
             // Pass raw type verbatim
             ArrayBuffer.isView(body) ||
@@ -64574,7 +64585,7 @@ var Anthropic = /* @__PURE__ */ (() => {
     return Anthropic;
 })();
 //# sourceMappingURL=client.mjs.map
-;// CONCATENATED MODULE: ../pipeline-runtime/dist/providers/anthropic.js
+;// ../pipeline-runtime/dist/providers/anthropic.js
 /**
  * Anthropic Claude 3 provider — claude-3-opus / sonnet / haiku.
  *
@@ -64694,7 +64705,7 @@ function anthropic_joinSystem(existing, parts) {
     return existing && existing.length > 0 ? `${existing}\n\n${joined}` : joined;
 }
 
-;// CONCATENATED MODULE: ../pipeline-runtime/dist/fallback.js
+;// ../pipeline-runtime/dist/fallback.js
 /**
  * FallbackProvider — tries providers in order on failure.
  *
@@ -64782,7 +64793,7 @@ function createFallbackProvider(providers) {
     return providers.length === 1 ? providers[0] : new FallbackProvider(providers);
 }
 
-;// CONCATENATED MODULE: ../../node_modules/js-yaml/dist/js-yaml.mjs
+;// ../../node_modules/js-yaml/dist/js-yaml.mjs
 function getDefaultExportFromCjs(x) {
   return x && x.__esModule && Object.prototype.hasOwnProperty.call(x, "default") ? x["default"] : x;
 }
@@ -65456,13 +65467,13 @@ function requireJson() {
   });
   return json;
 }
-var js_yaml_core;
+var core;
 var hasRequiredCore;
 function requireCore() {
-  if (hasRequiredCore) return js_yaml_core;
+  if (hasRequiredCore) return core;
   hasRequiredCore = 1;
-  js_yaml_core = requireJson();
-  return js_yaml_core;
+  core = requireJson();
+  return core;
 }
 var timestamp;
 var hasRequiredTimestamp;
@@ -67850,7 +67861,7 @@ const {
 
 //# sourceMappingURL=js-yaml.mjs.map
 
-;// CONCATENATED MODULE: ../pipeline-runtime/dist/resolve-vars.js
+;// ../pipeline-runtime/dist/resolve-vars.js
 /**
  * Pipeline text ${VAR} resolution + YAML parse.
  *
@@ -68055,7 +68066,7 @@ function loadPipelineYaml(raw, env) {
     return yaml.load(expandPipelineText(raw, env));
 }
 
-;// CONCATENATED MODULE: ../pipeline-runtime/dist/retry.js
+;// ../pipeline-runtime/dist/retry.js
 /**
  * R10.1 — Retry config primitive per ADR Q3.
  *
@@ -68118,7 +68129,7 @@ class RetryAttemptError extends Error {
     }
 }
 
-;// CONCATENATED MODULE: ../pipeline-runtime/dist/when.js
+;// ../pipeline-runtime/dist/when.js
 /**
  * R10.2 — `when` DSL per ADR Q5.
  *
@@ -68329,7 +68340,7 @@ function normaliseStageCondition(stage) {
     return { ...stage, when: combined };
 }
 
-;// CONCATENATED MODULE: ../pipeline-runtime/dist/streaming-events.js
+;// ../pipeline-runtime/dist/streaming-events.js
 /**
  * Pipeline event stream — used by integrations (Action log groups, dashboards,
  * cost trackers, etc.) to react to pipeline execution without coupling to the
@@ -68475,7 +68486,7 @@ function makeStageRetriedEvent(args) {
     };
 }
 
-;// CONCATENATED MODULE: ../pipeline-runtime/dist/runtime-constraints.js
+;// ../pipeline-runtime/dist/runtime-constraints.js
 /**
  * Runtime constraints — ADR Q9. Validates a stage against a constraints spec
  * (network policy, allowed providers, required skills, max runtime/cost).
@@ -68537,7 +68548,7 @@ function collectRuntimeWarnings(stage, constraints) {
     return warnings;
 }
 
-;// CONCATENATED MODULE: ../pipeline-runtime/dist/parallel.js
+;// ../pipeline-runtime/dist/parallel.js
 /**
  * Parallel execution group detection — ADR Q7.
  *
@@ -68622,7 +68633,7 @@ function groupIndependentStages(stages) {
     return groups;
 }
 
-;// CONCATENATED MODULE: ../pipeline-runtime/dist/composition.js
+;// ../pipeline-runtime/dist/composition.js
 /**
  * Pipeline composition — ADR Q10.
  *
@@ -68816,7 +68827,7 @@ async function expandComposition(stages, fetcher, depth = 0, options = {}) {
     return expanded;
 }
 
-;// CONCATENATED MODULE: ../pipeline-runtime/dist/pricing.js
+;// ../pipeline-runtime/dist/pricing.js
 /**
  * Pricing resolver — converts LLM token usage to micro-USDC cost.
  *
@@ -69068,7 +69079,7 @@ function createDefaultPricingResolver(opts = {}) {
     ]);
 }
 
-;// CONCATENATED MODULE: ../pipeline-runtime/dist/checkpoints.js
+;// ../pipeline-runtime/dist/checkpoints.js
 /**
  * Pipeline checkpoint storage — ADR Q6.
  *
@@ -69263,7 +69274,7 @@ function restoreFromCheckpoint(checkpoint) {
     };
 }
 
-;// CONCATENATED MODULE: ../pipeline-runtime/dist/model-resolver.js
+;// ../pipeline-runtime/dist/model-resolver.js
 /**
  * Model resolver — determines which model runs for a given stage.
  *
@@ -69352,7 +69363,7 @@ function resolveModelSync(stage, pipeline, skill, opts = {}) {
     return createModelResolver(opts).resolveSync(stage, pipeline, skill);
 }
 
-;// CONCATENATED MODULE: ../pipeline-runtime/dist/content-hash.js
+;// ../pipeline-runtime/dist/content-hash.js
 function bufToHex(buf) {
     const bytes = new Uint8Array(buf);
     let out = '';
@@ -69371,7 +69382,7 @@ async function computeSkillContentHash(skill) {
     return sha256Hex(`${body}\n---\nversion:${version}\nauthor:${author}`);
 }
 
-;// CONCATENATED MODULE: ../../node_modules/@noble/hashes/esm/_assert.js
+;// ../../node_modules/@noble/hashes/esm/_assert.js
 function number(n) {
     if (!Number.isSafeInteger(n) || n < 0)
         throw new Error(`Wrong positive integer: ${n}`);
@@ -69406,10 +69417,10 @@ function output(out, instance) {
     }
 }
 
-const _assert_assert = { number, bool: _assert_bool, bytes, hash: _assert_hash, exists, output };
-/* harmony default export */ const _assert = ((/* unused pure expression or super */ null && (_assert_assert)));
+const assert = (/* unused pure expression or super */ null && ({ number, bool: _assert_bool, bytes, hash: _assert_hash, exists, output }));
+/* harmony default export */ const _assert = ((/* unused pure expression or super */ null && (assert)));
 //# sourceMappingURL=_assert.js.map
-;// CONCATENATED MODULE: ../../node_modules/@noble/hashes/esm/_u64.js
+;// ../../node_modules/@noble/hashes/esm/_u64.js
 const U32_MASK64 = /* @__PURE__ */ BigInt(2 ** 32 - 1);
 const _32n = /* @__PURE__ */ BigInt(32);
 // We are not using BigUint64Array, because they are extremely slow as per 2022
@@ -69462,20 +69473,20 @@ const add5H = (low, Ah, Bh, Ch, Dh, Eh) => (Ah + Bh + Ch + Dh + Eh + ((low / 2 *
 // prettier-ignore
 
 // prettier-ignore
-const u64 = {
+const u64 = (/* unused pure expression or super */ null && ({
     fromBig, split, toBig,
     shrSH, shrSL,
     rotrSH, rotrSL, rotrBH, rotrBL,
     rotr32H, rotr32L,
     rotlSH, rotlSL, rotlBH, rotlBL,
     add, add3L, add3H, add4L, add4H, add5H, add5L,
-};
+}));
 /* harmony default export */ const _u64 = ((/* unused pure expression or super */ null && (u64)));
 //# sourceMappingURL=_u64.js.map
 // EXTERNAL MODULE: external "node:crypto"
 var external_node_crypto_ = __nccwpck_require__(598);
 var external_node_crypto_namespaceObject = /*#__PURE__*/__nccwpck_require__.t(external_node_crypto_, 2);
-;// CONCATENATED MODULE: ../../node_modules/@noble/hashes/esm/cryptoNode.js
+;// ../../node_modules/@noble/hashes/esm/cryptoNode.js
 // We use WebCrypto aka globalThis.crypto, which exists in browsers and node.js 16+.
 // See utils.ts for details.
 // The file will throw on node.js 14 and earlier.
@@ -69483,7 +69494,7 @@ var external_node_crypto_namespaceObject = /*#__PURE__*/__nccwpck_require__.t(ex
 
 const cryptoNode_crypto = external_node_crypto_namespaceObject && typeof external_node_crypto_namespaceObject === 'object' && "webcrypto" in external_node_crypto_namespaceObject ? external_node_crypto_.webcrypto : undefined;
 //# sourceMappingURL=cryptoNode.js.map
-;// CONCATENATED MODULE: ../../node_modules/@noble/hashes/esm/utils.js
+;// ../../node_modules/@noble/hashes/esm/utils.js
 /*! noble-hashes - MIT License (c) 2022 Paul Miller (paulmillr.com) */
 // We use WebCrypto aka globalThis.crypto, which exists in browsers and node.js 16+.
 // node.js versions earlier than v19 don't declare it in global scope.
@@ -69505,7 +69516,7 @@ const rotr = (word, shift) => (word << (32 - shift)) | (word >>> shift);
 const isLE = new Uint8Array(new Uint32Array([0x11223344]).buffer)[0] === 0x44;
 if (!isLE)
     throw new Error('Non little-endian hardware is not supported');
-const hexes = /* @__PURE__ */ Array.from({ length: 256 }, (_, i) => i.toString(16).padStart(2, '0'));
+const hexes = /* @__PURE__ */ (/* unused pure expression or super */ null && (Array.from({ length: 256 }, (_, i) => i.toString(16).padStart(2, '0'))));
 /**
  * @example bytesToHex(Uint8Array.from([0xca, 0xfe, 0x01, 0x23])) // 'cafe0123'
  */
@@ -69604,7 +69615,7 @@ function checkOpts(defaults, opts) {
     const merged = Object.assign(defaults, opts);
     return merged;
 }
-function utils_wrapConstructor(hashCons) {
+function wrapConstructor(hashCons) {
     const hashC = (msg) => hashCons().update(toBytes(msg)).digest();
     const tmp = hashCons();
     hashC.outputLen = tmp.outputLen;
@@ -69620,7 +69631,7 @@ function wrapConstructorWithOpts(hashCons) {
     hashC.create = (opts) => hashCons(opts);
     return hashC;
 }
-function utils_wrapXOFConstructorWithOpts(hashCons) {
+function wrapXOFConstructorWithOpts(hashCons) {
     const hashC = (msg, opts) => hashCons(opts).update(toBytes(msg)).digest();
     const tmp = hashCons({});
     hashC.outputLen = tmp.outputLen;
@@ -69631,14 +69642,15 @@ function utils_wrapXOFConstructorWithOpts(hashCons) {
 /**
  * Secure PRNG. Uses `crypto.getRandomValues`, which defers to OS.
  */
-function utils_randomBytes(bytesLength = 32) {
+function randomBytes(bytesLength = 32) {
     if (cryptoNode_crypto && typeof cryptoNode_crypto.getRandomValues === 'function') {
         return cryptoNode_crypto.getRandomValues(new Uint8Array(bytesLength));
     }
     throw new Error('crypto.getRandomValues must be defined');
 }
 //# sourceMappingURL=utils.js.map
-;// CONCATENATED MODULE: ../../node_modules/@noble/hashes/esm/sha3.js
+;// ../../node_modules/@noble/hashes/esm/sha3.js
+/* unused harmony import specifier */ var sha3_wrapXOFConstructorWithOpts;
 
 
 
@@ -69826,7 +69838,7 @@ class Keccak extends Hash {
         return to;
     }
 }
-const gen = (suffix, blockLen, outputLen) => utils_wrapConstructor(() => new Keccak(blockLen, suffix, outputLen));
+const gen = (suffix, blockLen, outputLen) => wrapConstructor(() => new Keccak(blockLen, suffix, outputLen));
 const sha3_224 = /* @__PURE__ */ (/* unused pure expression or super */ null && (gen(0x06, 144, 224 / 8)));
 /**
  * SHA3-256 hash function
@@ -69843,18 +69855,18 @@ const keccak_224 = /* @__PURE__ */ (/* unused pure expression or super */ null &
 const keccak_256 = /* @__PURE__ */ gen(0x01, 136, 256 / 8);
 const keccak_384 = /* @__PURE__ */ (/* unused pure expression or super */ null && (gen(0x01, 104, 384 / 8)));
 const keccak_512 = /* @__PURE__ */ (/* unused pure expression or super */ null && (gen(0x01, 72, 512 / 8)));
-const genShake = (suffix, blockLen, outputLen) => wrapXOFConstructorWithOpts((opts = {}) => new Keccak(blockLen, suffix, opts.dkLen === undefined ? outputLen : opts.dkLen, true));
+const genShake = (suffix, blockLen, outputLen) => sha3_wrapXOFConstructorWithOpts((opts = {}) => new Keccak(blockLen, suffix, opts.dkLen === undefined ? outputLen : opts.dkLen, true));
 const shake128 = /* @__PURE__ */ (/* unused pure expression or super */ null && (genShake(0x1f, 168, 128 / 8)));
 const shake256 = /* @__PURE__ */ (/* unused pure expression or super */ null && (genShake(0x1f, 136, 256 / 8)));
 //# sourceMappingURL=sha3.js.map
-;// CONCATENATED MODULE: ../../node_modules/ethers/lib.esm/_version.js
+;// ../../node_modules/ethers/lib.esm/_version.js
 /* Do NOT modify this file; see /src.ts/_admin/update-version.ts */
 /**
  *  The current version of Ethers.
  */
 const version = "6.17.0";
 //# sourceMappingURL=_version.js.map
-;// CONCATENATED MODULE: ../../node_modules/ethers/lib.esm/utils/properties.js
+;// ../../node_modules/ethers/lib.esm/utils/properties.js
 /**
  *  Property helper functions.
  *
@@ -69909,7 +69921,7 @@ function defineProperties(target, values, types) {
     }
 }
 //# sourceMappingURL=properties.js.map
-;// CONCATENATED MODULE: ../../node_modules/ethers/lib.esm/utils/errors.js
+;// ../../node_modules/ethers/lib.esm/utils/errors.js
 /**
  *  All errors in ethers include properties to ensure they are both
  *  human-readable (i.e. ``.message``) and machine-readable (i.e. ``.code``).
@@ -70142,7 +70154,8 @@ function assertPrivate(givenGuard, guard, className) {
     }
 }
 //# sourceMappingURL=errors.js.map
-;// CONCATENATED MODULE: ../../node_modules/ethers/lib.esm/utils/data.js
+;// ../../node_modules/ethers/lib.esm/utils/data.js
+/* unused harmony import specifier */ var data_assert;
 /**
  *  Some data helpers.
  *
@@ -70212,14 +70225,14 @@ function isHexString(value, length) {
  *  Returns true if %%value%% is a valid representation of arbitrary
  *  data (i.e. a valid [[DataHexString]] or a Uint8Array).
  */
-function data_isBytesLike(value) {
+function isBytesLike(value) {
     return (isHexString(value, true) || (value instanceof Uint8Array));
 }
 const HexCharacters = "0123456789abcdef";
 /**
  *  Returns a [[DataHexString]] representation of %%data%%.
  */
-function data_hexlify(data) {
+function hexlify(data) {
     const bytes = data_getBytes(data);
     let result = "0x";
     for (let i = 0; i < bytes.length; i++) {
@@ -70233,7 +70246,7 @@ function data_hexlify(data) {
  *  within %%data%%.
  */
 function concat(datas) {
-    return "0x" + datas.map((d) => data_hexlify(d).substring(2)).join("");
+    return "0x" + datas.map((d) => hexlify(d).substring(2)).join("");
 }
 /**
  *  Returns the length of %%data%%, in bytes.
@@ -70253,18 +70266,18 @@ function dataLength(data) {
 function dataSlice(data, start, end) {
     const bytes = data_getBytes(data);
     if (end != null && end > bytes.length) {
-        assert(false, "cannot slice beyond data bounds", "BUFFER_OVERRUN", {
+        data_assert(false, "cannot slice beyond data bounds", "BUFFER_OVERRUN", {
             buffer: bytes, length: bytes.length, offset: end
         });
     }
-    return data_hexlify(bytes.slice((start == null) ? 0 : start, (end == null) ? bytes.length : end));
+    return hexlify(bytes.slice((start == null) ? 0 : start, (end == null) ? bytes.length : end));
 }
 /**
  *  Return the [[DataHexString]] result by stripping all **leading**
  ** zero bytes from %%data%%.
  */
 function stripZerosLeft(data) {
-    let bytes = data_hexlify(data).substring(2);
+    let bytes = hexlify(data).substring(2);
     while (bytes.startsWith("00")) {
         bytes = bytes.substring(2);
     }
@@ -70285,7 +70298,7 @@ function zeroPad(data, length, left) {
     else {
         result.set(bytes, 0);
     }
-    return data_hexlify(result);
+    return hexlify(result);
 }
 /**
  *  Return the [[DataHexString]] of %%data%% padded on the **left**
@@ -70314,7 +70327,7 @@ function zeroPadBytes(data, length) {
     return zeroPad(data, length, false);
 }
 //# sourceMappingURL=data.js.map
-;// CONCATENATED MODULE: ../../node_modules/ethers/lib.esm/crypto/keccak.js
+;// ../../node_modules/ethers/lib.esm/crypto/keccak.js
 /**
  *  Cryptographic hashing functions
  *
@@ -70351,7 +70364,7 @@ let __keccak256 = _keccak256;
  */
 function keccak256(_data) {
     const data = data_getBytes(_data, "data");
-    return data_hexlify(__keccak256(data));
+    return hexlify(__keccak256(data));
 }
 keccak256._ = _keccak256;
 keccak256.lock = function () { locked = true; };
@@ -70363,7 +70376,8 @@ keccak256.register = function (func) {
 };
 Object.freeze(keccak256);
 //# sourceMappingURL=keccak.js.map
-;// CONCATENATED MODULE: ../../node_modules/ethers/lib.esm/utils/utf8.js
+;// ../../node_modules/ethers/lib.esm/utils/utf8.js
+/* unused harmony import specifier */ var utf8_getBytes;
 /**
  *  Using strings in Ethereum (or any security-basd system) requires
  *  additional care. These utilities attempt to mitigate some of the
@@ -70434,7 +70448,7 @@ function getUtf8CodePoints(_bytes, onError) {
     if (onError == null) {
         onError = Utf8ErrorFuncs.error;
     }
-    const bytes = getBytes(_bytes, "bytes");
+    const bytes = utf8_getBytes(_bytes, "bytes");
     const result = [];
     let i = 0;
     // Invalid bytes are ignored
@@ -70585,7 +70599,7 @@ function toUtf8CodePoints(str, form) {
     return getUtf8CodePoints(toUtf8Bytes(str, form));
 }
 //# sourceMappingURL=utf8.js.map
-;// CONCATENATED MODULE: ../../node_modules/ethers/lib.esm/hash/id.js
+;// ../../node_modules/ethers/lib.esm/hash/id.js
 
 
 /**
@@ -70603,7 +70617,7 @@ function id(value) {
     return keccak256(toUtf8Bytes(value));
 }
 //# sourceMappingURL=id.js.map
-;// CONCATENATED MODULE: ../pipeline-runtime/dist/receipt-hash.js
+;// ../pipeline-runtime/dist/receipt-hash.js
 /**
  * The hashes of a receipt — the binding between a spec, its inputs and its
  * outputs.
@@ -70663,7 +70677,7 @@ function computeOutputsHash(outputsValues) {
     return computeHashFromValue(outputsValues);
 }
 
-;// CONCATENATED MODULE: ../pipeline-runtime/dist/tools/http-request.js
+;// ../pipeline-runtime/dist/tools/http-request.js
 /**
  * tool:http_request — an HTTP request made by a pipeline stage.
  *
@@ -70910,7 +70924,7 @@ function parseInput(input) {
     return { method: methodRaw, url, headers, body: obj.body, timeout_ms: timeout };
 }
 
-;// CONCATENATED MODULE: ../pipeline-runtime/dist/evidence.js
+;// ../pipeline-runtime/dist/evidence.js
 /**
  * The evidence of a run — what each stage actually did.
  *
@@ -70990,7 +71004,7 @@ function evidenceBlobHash(blob) {
     return hashEvidence(blob);
 }
 
-;// CONCATENATED MODULE: ../pipeline-runtime/dist/limits.js
+;// ../pipeline-runtime/dist/limits.js
 /**
  * Per-pipeline resource ceilings — the `limits:` block of the pipeline spec
  * (pipeline spec §7):
@@ -71054,7 +71068,7 @@ function normalizePipelineLimits(raw) {
     return Object.keys(out).length > 0 ? out : undefined;
 }
 
-;// CONCATENATED MODULE: ../pipeline-runtime/dist/loop.js
+;// ../pipeline-runtime/dist/loop.js
 /**
  * M6.2 — Loop executor for pipeline stages (2026-09-25).
  *
@@ -71298,7 +71312,7 @@ async function executeLoop(opts) {
     return { trace };
 }
 
-;// CONCATENATED MODULE: ../pipeline-runtime/dist/providers/types.js
+;// ../pipeline-runtime/dist/providers/types.js
 class ProviderError extends Error {
     provider;
     statusCode;
@@ -71331,7 +71345,7 @@ async function safeJsonParse(res, provider) {
     }
 }
 
-;// CONCATENATED MODULE: ../pipeline-runtime/dist/providers/openai-vision.js
+;// ../pipeline-runtime/dist/providers/openai-vision.js
 /**
  * OpenAI Vision provider — gpt-4o-mini multimodal.
  * Used by image_describe tool skill.
@@ -71376,7 +71390,7 @@ async function openaiVisionDescribe(input) {
     };
 }
 
-;// CONCATENATED MODULE: ../pipeline-runtime/dist/tools/image-describe.js
+;// ../pipeline-runtime/dist/tools/image-describe.js
 
 async function imageDescribeHandler(input, ctx) {
     const parsed = image_describe_parseInput(input);
@@ -71425,7 +71439,7 @@ async function realProviderCall(parsed, _ctx) {
     });
 }
 
-;// CONCATENATED MODULE: ../pipeline-runtime/dist/providers/openai-whisper.js
+;// ../pipeline-runtime/dist/providers/openai-whisper.js
 /**
  * OpenAI Whisper provider — speech-to-text.
  * Used by audio_transcribe tool skill.
@@ -71470,7 +71484,7 @@ async function openaiWhisperTranscribe(input) {
     };
 }
 
-;// CONCATENATED MODULE: ../pipeline-runtime/dist/tools/audio-transcribe.js
+;// ../pipeline-runtime/dist/tools/audio-transcribe.js
 
 const audio_transcribe_MAX_AUDIO_BYTES = 25 * 1024 * 1024;
 async function audioTranscribeHandler(input, ctx) {
@@ -71517,7 +71531,7 @@ async function audio_transcribe_realProviderCall(parsed, _ctx) {
     });
 }
 
-;// CONCATENATED MODULE: ../pipeline-runtime/dist/providers/openai-tts.js
+;// ../pipeline-runtime/dist/providers/openai-tts.js
 /**
  * OpenAI TTS provider — text-to-speech.
  * Used by tts_synthesize tool skill.
@@ -71565,7 +71579,7 @@ async function openaiTtsSynthesize(input) {
     };
 }
 
-;// CONCATENATED MODULE: ../pipeline-runtime/dist/tools/tts-synthesize.js
+;// ../pipeline-runtime/dist/tools/tts-synthesize.js
 
 const tts_synthesize_MAX_CHARS = 5000;
 async function ttsSynthesizeHandler(input, ctx) {
@@ -71617,7 +71631,7 @@ async function tts_synthesize_realProviderCall(parsed, _ctx) {
     });
 }
 
-;// CONCATENATED MODULE: ../pipeline-runtime/dist/providers/openai-dalle.js
+;// ../pipeline-runtime/dist/providers/openai-dalle.js
 /**
  * OpenAI DALL-E 3 provider — text-to-image.
  * Used by image_generate tool skill.
@@ -71660,7 +71674,7 @@ async function openaiDallEGenerate(input) {
     };
 }
 
-;// CONCATENATED MODULE: ../pipeline-runtime/dist/tools/image-generate.js
+;// ../pipeline-runtime/dist/tools/image-generate.js
 
 async function imageGenerateHandler(input, ctx) {
     const parsed = image_generate_parseInput(input);
@@ -71709,7 +71723,7 @@ async function image_generate_realProviderCall(parsed, _ctx) {
     });
 }
 
-;// CONCATENATED MODULE: ../pipeline-runtime/dist/providers/replicate.js
+;// ../pipeline-runtime/dist/providers/replicate.js
 /**
  * Replicate provider — generic async polling for video/image models.
  * Used by video_generate tool skill (Runway Gen-3 / Pika / Stable Video).
@@ -71772,7 +71786,7 @@ async function replicateGenerateVideo(input) {
     };
 }
 
-;// CONCATENATED MODULE: ../pipeline-runtime/dist/tools/video-generate.js
+;// ../pipeline-runtime/dist/tools/video-generate.js
 
 const MAX_DURATION = 30;
 async function videoGenerateHandler(input, ctx) {
@@ -71821,7 +71835,7 @@ async function video_generate_realProviderCall(parsed, _ctx) {
     });
 }
 
-;// CONCATENATED MODULE: ../pipeline-runtime/dist/memory.js
+;// ../pipeline-runtime/dist/memory.js
 /**
  * Pipeline memory — M6.1 (2026-09-25).
  *
@@ -71949,7 +71963,7 @@ class R2MemoryStore {
     }
 }
 
-;// CONCATENATED MODULE: ../pipeline-runtime/dist/tools/memory-shared.js
+;// ../pipeline-runtime/dist/tools/memory-shared.js
 
 const globalStoreCache = new Map();
 function getStoreForAgent(ctx) {
@@ -71959,7 +71973,7 @@ function getStoreForAgent(ctx) {
     return globalStoreCache.get(ctx.agentId);
 }
 
-;// CONCATENATED MODULE: ../pipeline-runtime/dist/tools/memory-recall.js
+;// ../pipeline-runtime/dist/tools/memory-recall.js
 
 function getStore(ctx) {
     return getStoreForAgent(ctx);
@@ -72024,7 +72038,7 @@ async function realStoreCall(parsed, store) {
     };
 }
 
-;// CONCATENATED MODULE: ../pipeline-runtime/dist/tools/memory-store.js
+;// ../pipeline-runtime/dist/tools/memory-store.js
 
 function memory_store_getStore(ctx) {
     return getStoreForAgent(ctx);
@@ -72094,7 +72108,7 @@ async function memory_store_realStoreCall(parsed, store) {
     };
 }
 
-;// CONCATENATED MODULE: ../pipeline-runtime/dist/agents/adapter-contract.js
+;// ../pipeline-runtime/dist/agents/adapter-contract.js
 /**
  * The agent adapter contract — how a local agent CLI is driven.
  *
@@ -72409,7 +72423,7 @@ function findAdapter(adapters, ref) {
     return found;
 }
 
-;// CONCATENATED MODULE: ../pipeline-runtime/dist/agents/adapter-skills.js
+;// ../pipeline-runtime/dist/agents/adapter-skills.js
 /**
  * Adapters are skills.
  *
@@ -72543,7 +72557,7 @@ async function loadShippedSkill(name) {
     }
 }
 
-;// CONCATENATED MODULE: ../pipeline-runtime/dist/agents/worktree.js
+;// ../pipeline-runtime/dist/agents/worktree.js
 /**
  * A read-only checkout for the audit.
  *
@@ -72676,7 +72690,7 @@ async function git(shell, cwd, args) {
  * has no way to pass a clean environment yet; upgrade when it can.
  */
 
-;// CONCATENATED MODULE: ../pipeline-runtime/dist/agents/agent-cli.js
+;// ../pipeline-runtime/dist/agents/agent-cli.js
 /**
  * tool:agent_cli — drive a local agent CLI from a pipeline stage.
  *
@@ -72767,7 +72781,7 @@ async function agentCliHandler(input, ctx) {
         throw new AgentCliError(`the prompt is ${promptBytes} bytes — the ceiling is ${MAX_PROMPT_BYTES}. `
             + 'A rules set this big belongs in a file the agent reads, not in one argument', 'PROMPT_TOO_LARGE');
     }
-    const promptHash = await agent_cli_sha256(prompt);
+    const promptHash = await sha256(prompt);
     // The checkout. The agent reads the code under review from its own
     // worktree, so "change no code" is a fact the run checks, not a promise
     // the report makes.
@@ -72876,12 +72890,12 @@ async function agentCliHandler(input, ctx) {
         binary_version: binaryVersion,
         model: model || null,
         prompt_hash: promptHash,
-        stdout_hash: await agent_cli_sha256(stdout),
+        stdout_hash: await sha256(stdout),
         exit_code: exitCode,
         duration_ms: Date.now() - started,
         scope: parsed.scope ?? null,
-        scope_hash: await agent_cli_sha256(normalizeScope(parsed.scope)),
-        rules_hash: await agent_cli_sha256(rules),
+        scope_hash: await sha256(normalizeScope(parsed.scope)),
+        rules_hash: await sha256(rules),
         worktree_commit: worktree?.commit ?? null,
         coverage_json: {
             scope: normalizeScope(parsed.scope) || null,
@@ -73139,7 +73153,7 @@ function parseRulesRef(ref) {
 async function assertRulesHash(name, wanted, fullMd) {
     if (wanted === null)
         return;
-    const actual = `sha256:${await agent_cli_sha256(fullMd)}`;
+    const actual = `sha256:${await sha256(fullMd)}`;
     if (actual !== wanted) {
         throw new AgentCliError(`rules skill '${name}' does not match the pinned ${wanted} — the content changed`, 'RULES_HASH_MISMATCH');
     }
@@ -73193,7 +73207,7 @@ async function resolveAdapters(ref, ctx) {
         // version a promise: a marketplace can republish the same version with a
         // different body, and without this the run would obey it.
         if (hash !== undefined) {
-            const actual = await agent_cli_sha256(skill.full_md ?? '');
+            const actual = await sha256(skill.full_md ?? '');
             if (`sha256:${actual}` !== hash) {
                 throw new AgentCliError(`adapter '${name}' does not match the pinned ${hash} — the marketplace body changed`, 'ADAPTER_HASH_MISMATCH');
             }
@@ -73638,7 +73652,7 @@ async function describeSites(shell, cwd, commit, path) {
             files: ordered.slice(0, MAX_SITES),
             total: all.length,
             truncated: all.length > MAX_SITES,
-            hash: await agent_cli_sha256(all.join('\n')),
+            hash: await sha256(all.join('\n')),
         };
     }
     catch {
@@ -73652,12 +73666,12 @@ async function describeSites(shell, cwd, commit, path) {
  * server runs on Cloudflare Workers, where a top-level `node:crypto` import
  * would crash the process at startup. The tool only ever runs locally.
  */
-async function agent_cli_sha256(text) {
+async function sha256(text) {
     const { createHash } = await Promise.resolve(/* import() */).then(__nccwpck_require__.t.bind(__nccwpck_require__, 598, 19));
     return createHash('sha256').update(text, 'utf8').digest('hex');
 }
 
-;// CONCATENATED MODULE: ../pipeline-runtime/dist/agents/audit-journal.js
+;// ../pipeline-runtime/dist/agents/audit-journal.js
 /**
  * The audit journal — a stable id for every finding, and the diff between
  * two runs of the same review.
@@ -74032,7 +74046,7 @@ function stableJson(value) {
     return `{${entries.join(',')}}`;
 }
 
-;// CONCATENATED MODULE: ../pipeline-runtime/dist/tools/audit-journal.js
+;// ../pipeline-runtime/dist/tools/audit-journal.js
 /**
  * `tool:audit_normalize` and `tool:audit_compare` — the two stages of a
  * review that are not the model.
@@ -74354,7 +74368,7 @@ async function auditCompareHandler(input, ctx) {
     };
 }
 
-;// CONCATENATED MODULE: ../pipeline-runtime/dist/tools/audit-issues.js
+;// ../pipeline-runtime/dist/tools/audit-issues.js
 /**
  * `tool:audit_issues` — the diff of two runs, turned into GitHub issues.
  *
@@ -74689,7 +74703,7 @@ function countActions(actions) {
     };
 }
 
-;// CONCATENATED MODULE: ../pipeline-runtime/dist/tools/osv-lookup.js
+;// ../pipeline-runtime/dist/tools/osv-lookup.js
 /**
  * tool:osv_lookup — ask OSV.dev what a package version is vulnerable to.
  *
@@ -75061,7 +75075,7 @@ function countSeverities(advisories) {
     return counts;
 }
 
-;// CONCATENATED MODULE: ../pipeline-runtime/dist/tools/tool-skills.js
+;// ../pipeline-runtime/dist/tools/tool-skills.js
 /**
  * Built-in tool skills — execute natively in the runtime instead of going
  * through LLM-as-skill composition.
@@ -75186,7 +75200,7 @@ function stripHtmlToText(html) {
         .trim();
 }
 
-;// CONCATENATED MODULE: ../pipeline-runtime/dist/mcp/client.js
+;// ../pipeline-runtime/dist/mcp/client.js
 /**
  * Minimal MCP client for pipeline stages (issue #201).
  *
@@ -75499,7 +75513,7 @@ async function callMCPTool(server, tool, args, options = {}) {
     return callHttp(url, name, args, options);
 }
 
-;// CONCATENATED MODULE: ../pipeline-runtime/dist/output-errors.js
+;// ../pipeline-runtime/dist/output-errors.js
 /**
  * M5 — Output validation error + retry mode primitives.
  *
@@ -75629,7 +75643,7 @@ function isOutputValidationMode(value) {
     return value === 'none' || value === 'single' || value === 'loop';
 }
 
-;// CONCATENATED MODULE: ../pipeline-runtime/dist/quality.js
+;// ../pipeline-runtime/dist/quality.js
 /**
  * The quality promise of a stage — enforced, not decorative (issue #199).
  *
@@ -75792,7 +75806,7 @@ function evaluateStageQuality(quality, output, stageId, parseJson) {
     }
 }
 
-;// CONCATENATED MODULE: ../pipeline-runtime/dist/shell-stage.js
+;// ../pipeline-runtime/dist/shell-stage.js
 /**
  * P4 — Shell stages (CLI-only).
  *
@@ -76064,7 +76078,7 @@ class NodeShellExecutor {
     }
 }
 
-;// CONCATENATED MODULE: ../pipeline-runtime/dist/stages.js
+;// ../pipeline-runtime/dist/stages.js
 /**
  * Stage executor — extracted from server/src/index.ts so both server AND CLI
  * can run pipeline stages with identical semantics.
@@ -77847,7 +77861,7 @@ async function runPipelineV2(opts) {
 }
 
 
-;// CONCATENATED MODULE: ../pipeline-runtime/dist/output-spec.js
+;// ../pipeline-runtime/dist/output-spec.js
 /**
  * P1.1 — PipelineOutputSpec type + validateOutputSpec pure function.
  *
@@ -77969,7 +77983,7 @@ function validateOutputSpec(raw) {
     return { ok: true, value };
 }
 
-;// CONCATENATED MODULE: ../pipeline-runtime/dist/capabilities.js
+;// ../pipeline-runtime/dist/capabilities.js
 /**
  * P2.1 — analyzeCapabilities: pure function over a parsed pipeline spec.
  *
@@ -78142,7 +78156,7 @@ function deriveHasRetry(stages) {
     return false;
 }
 
-;// CONCATENATED MODULE: ../pipeline-runtime/dist/file-output.js
+;// ../pipeline-runtime/dist/file-output.js
 /**
  * P5 — Server-side file output collection.
  *
@@ -78285,7 +78299,7 @@ function globToRegex(pattern) {
     return new RegExp('^' + regex + '$');
 }
 
-;// CONCATENATED MODULE: ../pipeline-runtime/dist/http-shell-executor.js
+;// ../pipeline-runtime/dist/http-shell-executor.js
 /**
  * P4 — the HTTP shell executor: the server's way of running a command.
  *
@@ -78386,7 +78400,7 @@ class HttpShellExecutor {
     }
 }
 
-;// CONCATENATED MODULE: ../../node_modules/zod/v4/core/util.js
+;// ../../node_modules/zod/v4/core/util.js
 
 // functions
 function assertEqual(val) {
@@ -78481,7 +78495,7 @@ function defineLazy(object, key, getter) {
 function objectClone(obj) {
     return Object.create(Object.getPrototypeOf(obj), Object.getOwnPropertyDescriptors(obj));
 }
-function util_assignProp(target, prop, value) {
+function assignProp(target, prop, value) {
     Object.defineProperty(target, prop, {
         value,
         writable: true,
@@ -78507,7 +78521,7 @@ function deferProp(target, key, getter) {
     Object.defineProperty(target, key, {
         get() {
             const value = getter();
-            util_assignProp(this, key, value);
+            assignProp(this, key, value);
             return value;
         },
         enumerable: true,
@@ -78517,7 +78531,7 @@ function deferProp(target, key, getter) {
 // Writes a settled key. A plain assignment is much cheaper than `defineProperty` and produces the same descriptor, but it runs whatever setter already answers to the key — an accessor this shape deferred, or an inherited one, which `__proto__` has on every object and prototype pollution can add for any name.
 function putProp(target, key, value) {
     if (key in target)
-        util_assignProp(target, key, value);
+        assignProp(target, key, value);
     else
         target[key] = value;
 }
@@ -78707,14 +78721,14 @@ const getParsedType = (data) => {
     }
 };
 const propertyKeyTypes = /* @__PURE__*/ new Set(["string", "number", "symbol"]);
-const primitiveTypes = /* @__PURE__*/ new Set([
+const primitiveTypes = /* @__PURE__*/ (/* unused pure expression or super */ null && (new Set([
     "string",
     "number",
     "bigint",
     "boolean",
     "symbol",
     "undefined",
-]);
+])));
 function escapeRegex(str) {
     return str.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
@@ -79261,13 +79275,13 @@ function constantCatch(value) {
     return fn;
 }
 
-;// CONCATENATED MODULE: ../../node_modules/zod/v4/core/core.js
+;// ../../node_modules/zod/v4/core/core.js
 var core_a;
 
 /** A special constant with type `never` */
-const NEVER = /*@__PURE__*/ Object.freeze({
+const NEVER = /*@__PURE__*/ (/* unused pure expression or super */ null && (Object.freeze({
     status: "aborted",
-});
+})));
 /* Shared descriptor for installing `_zod`; defineProperty reads it
  * synchronously, so reusing one object avoids a per-instance allocation. */
 const _zodDesc = { value: undefined, enumerable: false };
@@ -79404,7 +79418,7 @@ function config(newConfig) {
     return globalConfig;
 }
 
-;// CONCATENATED MODULE: ../../node_modules/zod/v4/core/memoizer.js
+;// ../../node_modules/zod/v4/core/memoizer.js
 
 class $ZodCyclicError extends Error {
     constructor() {
@@ -79717,7 +79731,8 @@ function isBackEdge(ctx, value) {
     return backEdges !== undefined && isRef(value) && backEdges.has(value);
 }
 
-;// CONCATENATED MODULE: ../../node_modules/zod/v4/core/regexes.js
+;// ../../node_modules/zod/v4/core/regexes.js
+/* unused harmony import specifier */ var util;
 
 /**
  * @deprecated CUID v1 is deprecated by its authors due to information leakage
@@ -79875,7 +79890,9 @@ const sha512_hex = /^[0-9a-fA-F]{128}$/;
 const sha512_base64 = /*@__PURE__*/ (/* unused pure expression or super */ null && (fixedBase64(86, "==")));
 const sha512_base64url = /*@__PURE__*/ (/* unused pure expression or super */ null && (fixedBase64url(86)));
 
-;// CONCATENATED MODULE: ../../node_modules/zod/v4/core/checks.js
+;// ../../node_modules/zod/v4/core/checks.js
+/* unused harmony import specifier */ var checks_core;
+/* unused harmony import specifier */ var checks_util;
 // import { $ZodType } from "./schemas.js";
 
 
@@ -79889,7 +79906,7 @@ const $ZodCheck = /*@__PURE__*/ $constructor("$ZodCheck", (inst, def) => {
 /** Default `when` for size-based checks: run only on non-nullish values with a `size`. */
 const _whenHasSize = (payload) => {
     const val = payload.value;
-    return !util.nullish(val) && val.size !== undefined;
+    return !checks_util.nullish(val) && val.size !== undefined;
 };
 /** Default `when` for length-based checks: run only on non-nullish values with a `length`. */
 const _whenHasLength = (payload) => {
@@ -80050,9 +80067,9 @@ const $ZodCheckNumberFormat = /*@__PURE__*/ $constructor("$ZodCheckNumberFormat"
         }
     };
 });
-const $ZodCheckBigIntFormat = /*@__PURE__*/ (/* unused pure expression or super */ null && (core.$constructor("$ZodCheckBigIntFormat", (inst, def) => {
+const $ZodCheckBigIntFormat = /*@__PURE__*/ (/* unused pure expression or super */ null && (checks_core.$constructor("$ZodCheckBigIntFormat", (inst, def) => {
     $ZodCheck.init(inst, def); // no format checks
-    const [minimum, maximum] = util.BIGINT_FORMAT_RANGES[def.format];
+    const [minimum, maximum] = checks_util.BIGINT_FORMAT_RANGES[def.format];
     inst._zod.check = (payload) => {
         const input = payload.value;
         if (input < minimum) {
@@ -80079,7 +80096,7 @@ const $ZodCheckBigIntFormat = /*@__PURE__*/ (/* unused pure expression or super 
         }
     };
 })));
-const $ZodCheckMaxSize = /*@__PURE__*/ (/* unused pure expression or super */ null && (core.$constructor("$ZodCheckMaxSize", (inst, def) => {
+const $ZodCheckMaxSize = /*@__PURE__*/ (/* unused pure expression or super */ null && (checks_core.$constructor("$ZodCheckMaxSize", (inst, def) => {
     var _a;
     $ZodCheck.init(inst, def);
     (_a = inst._zod.def).when ?? (_a.when = _whenHasSize);
@@ -80089,7 +80106,7 @@ const $ZodCheckMaxSize = /*@__PURE__*/ (/* unused pure expression or super */ nu
         if (size <= def.maximum)
             return;
         payload.issues.push({
-            origin: util.getSizableOrigin(input),
+            origin: checks_util.getSizableOrigin(input),
             code: "too_big",
             maximum: def.maximum,
             inclusive: true,
@@ -80099,7 +80116,7 @@ const $ZodCheckMaxSize = /*@__PURE__*/ (/* unused pure expression or super */ nu
         });
     };
 })));
-const $ZodCheckMinSize = /*@__PURE__*/ (/* unused pure expression or super */ null && (core.$constructor("$ZodCheckMinSize", (inst, def) => {
+const $ZodCheckMinSize = /*@__PURE__*/ (/* unused pure expression or super */ null && (checks_core.$constructor("$ZodCheckMinSize", (inst, def) => {
     var _a;
     $ZodCheck.init(inst, def);
     (_a = inst._zod.def).when ?? (_a.when = _whenHasSize);
@@ -80109,7 +80126,7 @@ const $ZodCheckMinSize = /*@__PURE__*/ (/* unused pure expression or super */ nu
         if (size >= def.minimum)
             return;
         payload.issues.push({
-            origin: util.getSizableOrigin(input),
+            origin: checks_util.getSizableOrigin(input),
             code: "too_small",
             minimum: def.minimum,
             inclusive: true,
@@ -80119,7 +80136,7 @@ const $ZodCheckMinSize = /*@__PURE__*/ (/* unused pure expression or super */ nu
         });
     };
 })));
-const $ZodCheckSizeEquals = /*@__PURE__*/ (/* unused pure expression or super */ null && (core.$constructor("$ZodCheckSizeEquals", (inst, def) => {
+const $ZodCheckSizeEquals = /*@__PURE__*/ (/* unused pure expression or super */ null && (checks_core.$constructor("$ZodCheckSizeEquals", (inst, def) => {
     var _a;
     $ZodCheck.init(inst, def);
     (_a = inst._zod.def).when ?? (_a.when = _whenHasSize);
@@ -80130,7 +80147,7 @@ const $ZodCheckSizeEquals = /*@__PURE__*/ (/* unused pure expression or super */
             return;
         const tooBig = size > def.size;
         payload.issues.push({
-            origin: util.getSizableOrigin(input),
+            origin: checks_util.getSizableOrigin(input),
             ...(tooBig ? { code: "too_big", maximum: def.size } : { code: "too_small", minimum: def.size }),
             inclusive: true,
             exact: true,
@@ -80323,10 +80340,10 @@ const $ZodCheckEndsWith = /*@__PURE__*/ $constructor("$ZodCheckEndsWith", (inst,
 ///////////////////////////////////
 function handleCheckPropertyResult(result, payload, property) {
     if (result.issues.length) {
-        payload.issues.push(...prefixIssues(property, result.issues));
+        payload.issues.push(...checks_util.prefixIssues(property, result.issues));
     }
 }
-const $ZodCheckProperty = /*@__PURE__*/ (/* unused pure expression or super */ null && (core.$constructor("$ZodCheckProperty", (inst, def) => {
+const $ZodCheckProperty = /*@__PURE__*/ (/* unused pure expression or super */ null && (checks_core.$constructor("$ZodCheckProperty", (inst, def) => {
     $ZodCheck.init(inst, def);
     inst._zod.check = (payload) => {
         const result = def.schema._zod.run({
@@ -80340,9 +80357,9 @@ const $ZodCheckProperty = /*@__PURE__*/ (/* unused pure expression or super */ n
         return;
     };
 })));
-const $ZodCheckProperties = /*@__PURE__*/ $constructor("$ZodCheckProperties", (inst, def) => {
+const $ZodCheckProperties = /*@__PURE__*/ (/* unused pure expression or super */ null && (checks_core.$constructor("$ZodCheckProperties", (inst, def) => {
     $ZodCheck.init(inst, def);
-    hide(inst, Symbol.iterator, function* () {
+    checks_util.hide(inst, Symbol.iterator, function* () {
         yield inst;
     });
     // key and schema snapshotted together: reading one live and the other cached lets a later mutation of the caller's shape object pair a stale key with a missing schema
@@ -80370,8 +80387,8 @@ const $ZodCheckProperties = /*@__PURE__*/ $constructor("$ZodCheckProperties", (i
             return Promise.all(proms).then(() => undefined);
         return undefined;
     };
-});
-const $ZodCheckMimeType = /*@__PURE__*/ (/* unused pure expression or super */ null && (core.$constructor("$ZodCheckMimeType", (inst, def) => {
+})));
+const $ZodCheckMimeType = /*@__PURE__*/ (/* unused pure expression or super */ null && (checks_core.$constructor("$ZodCheckMimeType", (inst, def) => {
     $ZodCheck.init(inst, def);
     const mimeSet = new Set(def.mime);
     inst._zod.check = (payload) => {
@@ -80393,7 +80410,7 @@ const $ZodCheckOverwrite = /*@__PURE__*/ $constructor("$ZodCheckOverwrite", (ins
     };
 });
 
-;// CONCATENATED MODULE: ../../node_modules/zod/v4/core/doc.js
+;// ../../node_modules/zod/v4/core/doc.js
 class Doc {
     constructor(args = [], closed = {}) {
         this.content = [];
@@ -80433,14 +80450,20 @@ class Doc {
     }
 }
 
-;// CONCATENATED MODULE: ../../node_modules/zod/v4/core/versions.js
+;// ../../node_modules/zod/v4/core/versions.js
 const versions_version = {
     major: 4,
     minor: 6,
     patch: 7,
 };
 
-;// CONCATENATED MODULE: ../../node_modules/zod/v4/core/schemas.js
+;// ../../node_modules/zod/v4/core/schemas.js
+/* unused harmony import specifier */ var checks;
+/* unused harmony import specifier */ var schemas_core;
+/* unused harmony import specifier */ var parse;
+/* unused harmony import specifier */ var parseAsync;
+/* unused harmony import specifier */ var regexes;
+/* unused harmony import specifier */ var schemas_util;
 
 
 
@@ -80849,7 +80872,7 @@ const $ZodIPv6 = /*@__PURE__*/ $constructor("$ZodIPv6", (inst, def) => {
         }
     };
 });
-const $ZodMAC = /*@__PURE__*/ (/* unused pure expression or super */ null && (core.$constructor("$ZodMAC", (inst, def) => {
+const $ZodMAC = /*@__PURE__*/ (/* unused pure expression or super */ null && (schemas_core.$constructor("$ZodMAC", (inst, def) => {
     def.pattern ?? (def.pattern = regexes.mac(def.delimiter));
     $ZodStringFormat.init(inst, def);
 })));
@@ -80969,7 +80992,7 @@ function isValidCreditCard(input) {
         return false;
     return isLuhnAlgo(input.replace(CC_SANITIZE, ""));
 }
-const $ZodCreditCard = /*@__PURE__*/ (/* unused pure expression or super */ null && (core.$constructor("$ZodCreditCard", (inst, def) => {
+const $ZodCreditCard = /*@__PURE__*/ (/* unused pure expression or super */ null && (schemas_core.$constructor("$ZodCreditCard", (inst, def) => {
     // Shape only — the Luhn check below is not expressible as a pattern, so consumers of `pattern` (JSON Schema, template literals) get the length and separator rules alone.
     def.pattern ?? (def.pattern = regexes.creditCard);
     $ZodStringFormat.init(inst, def);
@@ -81005,7 +81028,7 @@ function isValidIBAN(input) {
         return false;
     return isIso7064Mod97(input);
 }
-const $ZodIBAN = /*@__PURE__*/ (/* unused pure expression or super */ null && (core.$constructor("$ZodIBAN", (inst, def) => {
+const $ZodIBAN = /*@__PURE__*/ (/* unused pure expression or super */ null && (schemas_core.$constructor("$ZodIBAN", (inst, def) => {
     // shape only — checksum is not expressible as a pattern
     def.pattern ?? (def.pattern = regexes.iban);
     $ZodStringFormat.init(inst, def);
@@ -81058,7 +81081,7 @@ const $ZodJWT = /*@__PURE__*/ $constructor("$ZodJWT", (inst, def) => {
         });
     };
 });
-const $ZodCustomStringFormat = /*@__PURE__*/ (/* unused pure expression or super */ null && (core.$constructor("$ZodCustomStringFormat", (inst, def) => {
+const $ZodCustomStringFormat = /*@__PURE__*/ (/* unused pure expression or super */ null && (schemas_core.$constructor("$ZodCustomStringFormat", (inst, def) => {
     $ZodStringFormat.init(inst, def);
     inst._zod.check = (payload) => {
         if (def.fn(payload.value))
@@ -81127,9 +81150,9 @@ const $ZodBoolean = /*@__PURE__*/ $constructor("$ZodBoolean", (inst, def) => {
         return payload;
     };
 });
-const $ZodBigInt = /*@__PURE__*/ $constructor("$ZodBigInt", (inst, def) => {
+const $ZodBigInt = /*@__PURE__*/ (/* unused pure expression or super */ null && (schemas_core.$constructor("$ZodBigInt", (inst, def) => {
     $ZodType.init(inst, def);
-    inst._zod.pattern = bigint;
+    inst._zod.pattern = regexes.bigint;
     inst._zod.parse = (payload, _ctx) => {
         if (def.coerce)
             try {
@@ -81146,12 +81169,12 @@ const $ZodBigInt = /*@__PURE__*/ $constructor("$ZodBigInt", (inst, def) => {
         });
         return payload;
     };
-});
-const $ZodBigIntFormat = /*@__PURE__*/ (/* unused pure expression or super */ null && (core.$constructor("$ZodBigIntFormat", (inst, def) => {
+})));
+const $ZodBigIntFormat = /*@__PURE__*/ (/* unused pure expression or super */ null && (schemas_core.$constructor("$ZodBigIntFormat", (inst, def) => {
     checks.$ZodCheckBigIntFormat.init(inst, def);
     $ZodBigInt.init(inst, def); // no format checks
 })));
-const $ZodSymbol = /*@__PURE__*/ (/* unused pure expression or super */ null && (core.$constructor("$ZodSymbol", (inst, def) => {
+const $ZodSymbol = /*@__PURE__*/ (/* unused pure expression or super */ null && (schemas_core.$constructor("$ZodSymbol", (inst, def) => {
     $ZodType.init(inst, def);
     inst._zod.parse = (payload, _ctx) => {
         const input = payload.value;
@@ -81166,7 +81189,7 @@ const $ZodSymbol = /*@__PURE__*/ (/* unused pure expression or super */ null && 
         return payload;
     };
 })));
-const $ZodUndefined = /*@__PURE__*/ (/* unused pure expression or super */ null && (core.$constructor("$ZodUndefined", (inst, def) => {
+const $ZodUndefined = /*@__PURE__*/ (/* unused pure expression or super */ null && (schemas_core.$constructor("$ZodUndefined", (inst, def) => {
     $ZodType.init(inst, def);
     inst._zod.pattern = regexes.undefined;
     inst._zod.values = new Set([undefined]);
@@ -81183,7 +81206,7 @@ const $ZodUndefined = /*@__PURE__*/ (/* unused pure expression or super */ null 
         return payload;
     };
 })));
-const $ZodNull = /*@__PURE__*/ (/* unused pure expression or super */ null && (core.$constructor("$ZodNull", (inst, def) => {
+const $ZodNull = /*@__PURE__*/ (/* unused pure expression or super */ null && (schemas_core.$constructor("$ZodNull", (inst, def) => {
     $ZodType.init(inst, def);
     inst._zod.pattern = regexes.null;
     inst._zod.values = new Set([null]);
@@ -81200,7 +81223,7 @@ const $ZodNull = /*@__PURE__*/ (/* unused pure expression or super */ null && (c
         return payload;
     };
 })));
-const $ZodAny = /*@__PURE__*/ (/* unused pure expression or super */ null && (core.$constructor("$ZodAny", (inst, def) => {
+const $ZodAny = /*@__PURE__*/ (/* unused pure expression or super */ null && (schemas_core.$constructor("$ZodAny", (inst, def) => {
     $ZodType.init(inst, def);
     inst._zod.parse = (payload) => payload;
 })));
@@ -81220,7 +81243,7 @@ const $ZodNever = /*@__PURE__*/ $constructor("$ZodNever", (inst, def) => {
         return payload;
     };
 });
-const $ZodVoid = /*@__PURE__*/ (/* unused pure expression or super */ null && (core.$constructor("$ZodVoid", (inst, def) => {
+const $ZodVoid = /*@__PURE__*/ (/* unused pure expression or super */ null && (schemas_core.$constructor("$ZodVoid", (inst, def) => {
     $ZodType.init(inst, def);
     inst._zod.parse = (payload, _ctx) => {
         const input = payload.value;
@@ -81235,7 +81258,7 @@ const $ZodVoid = /*@__PURE__*/ (/* unused pure expression or super */ null && (c
         return payload;
     };
 })));
-const $ZodDate = /*@__PURE__*/ $constructor("$ZodDate", (inst, def) => {
+const $ZodDate = /*@__PURE__*/ (/* unused pure expression or super */ null && (schemas_core.$constructor("$ZodDate", (inst, def) => {
     $ZodType.init(inst, def);
     inst._zod.parse = (payload, _ctx) => {
         if (def.coerce) {
@@ -81258,7 +81281,7 @@ const $ZodDate = /*@__PURE__*/ $constructor("$ZodDate", (inst, def) => {
         });
         return payload;
     };
-});
+})));
 // an oversized container fails its leading size checks before any element is parsed
 function capSize(inst, size) {
     const caps = sizeCaps(inst._zod.def.checks);
@@ -81468,7 +81491,7 @@ const $ZodObject = /*@__PURE__*/ $constructor("$ZodObject", (inst, def) => {
             const field = shape[key]._zod;
             if (field.values) {
                 if (!Object.prototype.hasOwnProperty.call(propValues, key)) {
-                    util_assignProp(propValues, key, new Set());
+                    assignProp(propValues, key, new Set());
                 }
                 for (const v of field.values)
                     propValues[key].add(v);
@@ -81749,7 +81772,7 @@ function handleExclusiveUnionResults(results, final, inst, ctx) {
             code: "invalid_union",
             input: final.value,
             inst,
-            errors: results.map((result) => result.issues.map((iss) => util.finalizeIssue(iss, ctx, core.config()))),
+            errors: results.map((result) => result.issues.map((iss) => schemas_util.finalizeIssue(iss, ctx, schemas_core.config()))),
         });
     }
     else {
@@ -81765,7 +81788,7 @@ function handleExclusiveUnionResults(results, final, inst, ctx) {
     }
     return final;
 }
-const $ZodXor = /*@__PURE__*/ (/* unused pure expression or super */ null && (core.$constructor("$ZodXor", (inst, def) => {
+const $ZodXor = /*@__PURE__*/ (/* unused pure expression or super */ null && (schemas_core.$constructor("$ZodXor", (inst, def) => {
     $ZodUnion.init(inst, def);
     def.inclusive = false;
     const first = def.options.length === 1 ? def.options[0]._zod.run : null;
@@ -81830,11 +81853,11 @@ function discriminatorMap(def) {
 }
 const $ZodDiscriminatedUnion = 
 /*@__PURE__*/
-(/* unused pure expression or super */ null && (core.$constructor("$ZodDiscriminatedUnion", (inst, def) => {
+(/* unused pure expression or super */ null && (schemas_core.$constructor("$ZodDiscriminatedUnion", (inst, def) => {
     def.inclusive = false;
     $ZodUnion.init(inst, def);
     const _super = inst._zod.parse;
-    util.defineLazyInternal(inst, "propValues", (zod) => {
+    schemas_util.defineLazyInternal(inst, "propValues", (zod) => {
         const propValues = {};
         let undefinedCount = 0;
         for (const option of zod.def.options) {
@@ -81845,7 +81868,7 @@ const $ZodDiscriminatedUnion =
                 undefinedCount++;
             for (const [k, v] of Object.entries(pv)) {
                 if (!Object.prototype.hasOwnProperty.call(propValues, k)) {
-                    util.assignProp(propValues, k, new Set());
+                    schemas_util.assignProp(propValues, k, new Set());
                 }
                 for (const val of v) {
                     propValues[k].add(val);
@@ -81858,15 +81881,15 @@ const $ZodDiscriminatedUnion =
     });
     // Checked now rather than in the lookup map below, so an option that lacks the discriminator fails at the `discriminatedUnion` call instead of on the first object parsed. Options whose shape cannot be enumerated without resolving it — pipes and lazies — are left to the map.
     def.options.forEach((option, i) => {
-        const propShape = util.rawShape(option._zod.def);
+        const propShape = schemas_util.rawShape(option._zod.def);
         if (propShape && !Object.prototype.hasOwnProperty.call(propShape, def.discriminator)) {
             throw new Error(`Invalid discriminated union option at index "${i}"`);
         }
     });
-    const disc = util.cached(() => discriminatorMap(def));
+    const disc = schemas_util.cached(() => discriminatorMap(def));
     inst._zod.parse = (payload, ctx) => {
         const input = payload.value;
-        if (!util.isObject(input)) {
+        if (!schemas_util.isObject(input)) {
             payload.issues.push({
                 code: "invalid_type",
                 expected: "object",
@@ -82021,10 +82044,10 @@ function handleIntersectionResults(result, left, right) {
     result.value = merged.data;
     return result;
 }
-const $ZodTuple = /*@__PURE__*/ $constructor("$ZodTuple", (inst, def) => {
+const $ZodTuple = /*@__PURE__*/ (/* unused pure expression or super */ null && (schemas_core.$constructor("$ZodTuple", (inst, def) => {
     $ZodType.init(inst, def);
     const items = def.items;
-    const memo = globalConfig.memoizer;
+    const memo = schemas_core.globalConfig.memoizer;
     memo?.attach(inst);
     inst._zod.parse = (payload, ctx) => {
         const input = payload.value;
@@ -82079,7 +82102,7 @@ const $ZodTuple = /*@__PURE__*/ $constructor("$ZodTuple", (inst, def) => {
             else {
                 itemResults[i] = r;
                 if (abortEarly && !itemAborted && r.issues.length)
-                    itemAborted = aborted(r);
+                    itemAborted = schemas_util.aborted(r);
             }
         }
         // sound because rest is non-empty exactly when every fixed index is present, the one case handleTupleResults cannot discard an item's issues
@@ -82089,7 +82112,7 @@ const $ZodTuple = /*@__PURE__*/ $constructor("$ZodTuple", (inst, def) => {
             let seen = payload.issues.length;
             for (const el of rest) {
                 if (abortEarly && payload.issues.length !== seen) {
-                    if (aborted(payload, seen))
+                    if (schemas_util.aborted(payload, seen))
                         break;
                     seen = payload.issues.length;
                 }
@@ -82108,7 +82131,7 @@ const $ZodTuple = /*@__PURE__*/ $constructor("$ZodTuple", (inst, def) => {
         }
         return handleTupleResults(itemResults, payload, items, input, optoutStart);
     };
-});
+})));
 function getTupleOptStart(items, key) {
     for (let i = items.length - 1; i >= 0; i--) {
         // optin is a three-rung ladder so any rung above `undefined` permits an absent slot; optout stays two-valued.
@@ -82120,7 +82143,7 @@ function getTupleOptStart(items, key) {
 }
 function handleTupleResult(result, final, index) {
     if (result.issues.length) {
-        final.issues.push(...prefixIssues(index, result.issues));
+        final.issues.push(...schemas_util.prefixIssues(index, result.issues));
     }
     final.value[index] = result.value;
 }
@@ -82139,7 +82162,7 @@ function handleTupleResults(itemResults, final, items, input, optoutStart) {
                 final.value.length = i;
                 break;
             }
-            final.issues.push(...prefixIssues(i, r.issues));
+            final.issues.push(...schemas_util.prefixIssues(i, r.issues));
         }
         final.value[i] = r.value;
     }
@@ -82329,9 +82352,9 @@ const $ZodRecord = /*@__PURE__*/ $constructor("$ZodRecord", (inst, def) => {
         return payload;
     };
 });
-const $ZodMap = /*@__PURE__*/ (/* unused pure expression or super */ null && (core.$constructor("$ZodMap", (inst, def) => {
+const $ZodMap = /*@__PURE__*/ (/* unused pure expression or super */ null && (schemas_core.$constructor("$ZodMap", (inst, def) => {
     $ZodType.init(inst, def);
-    const memo = core.globalConfig.memoizer;
+    const memo = schemas_core.globalConfig.memoizer;
     memo?.attach(inst);
     inst._zod.parse = (payload, ctx) => {
         const input = payload.value;
@@ -82350,7 +82373,7 @@ const $ZodMap = /*@__PURE__*/ (/* unused pure expression or super */ null && (co
         let seen = payload.issues.length;
         for (const [key, value] of input) {
             if (abortEarly && payload.issues.length !== seen) {
-                if (util.aborted(payload, seen))
+                if (schemas_util.aborted(payload, seen))
                     break;
                 seen = payload.issues.length;
             }
@@ -82373,8 +82396,8 @@ const $ZodMap = /*@__PURE__*/ (/* unused pure expression or super */ null && (co
 })));
 function handleMapResult(keyResult, valueResult, final, key, input, inst, ctx) {
     if (keyResult.issues.length) {
-        if (util.propertyKeyTypes.has(typeof key)) {
-            final.issues.push(...util.prefixIssues(key, keyResult.issues));
+        if (schemas_util.propertyKeyTypes.has(typeof key)) {
+            final.issues.push(...schemas_util.prefixIssues(key, keyResult.issues));
         }
         else {
             final.issues.push({
@@ -82382,13 +82405,13 @@ function handleMapResult(keyResult, valueResult, final, key, input, inst, ctx) {
                 origin: "map",
                 input,
                 inst,
-                issues: keyResult.issues.map((iss) => util.finalizeIssue(iss, ctx, core.config())),
+                issues: keyResult.issues.map((iss) => schemas_util.finalizeIssue(iss, ctx, schemas_core.config())),
             });
         }
     }
     if (valueResult.issues.length) {
-        if (util.propertyKeyTypes.has(typeof key)) {
-            final.issues.push(...util.prefixIssues(key, valueResult.issues));
+        if (schemas_util.propertyKeyTypes.has(typeof key)) {
+            final.issues.push(...schemas_util.prefixIssues(key, valueResult.issues));
         }
         else {
             final.issues.push({
@@ -82397,15 +82420,15 @@ function handleMapResult(keyResult, valueResult, final, key, input, inst, ctx) {
                 input,
                 inst,
                 key: key,
-                issues: valueResult.issues.map((iss) => util.finalizeIssue(iss, ctx, core.config())),
+                issues: valueResult.issues.map((iss) => schemas_util.finalizeIssue(iss, ctx, schemas_core.config())),
             });
         }
     }
     final.value.set(keyResult.value, valueResult.value);
 }
-const $ZodSet = /*@__PURE__*/ (/* unused pure expression or super */ null && (core.$constructor("$ZodSet", (inst, def) => {
+const $ZodSet = /*@__PURE__*/ (/* unused pure expression or super */ null && (schemas_core.$constructor("$ZodSet", (inst, def) => {
     $ZodType.init(inst, def);
-    const memo = core.globalConfig.memoizer;
+    const memo = schemas_core.globalConfig.memoizer;
     memo?.attach(inst);
     inst._zod.parse = (payload, ctx) => {
         const input = payload.value;
@@ -82424,7 +82447,7 @@ const $ZodSet = /*@__PURE__*/ (/* unused pure expression or super */ null && (co
         let seen = payload.issues.length;
         for (const item of input) {
             if (abortEarly && payload.issues.length !== seen) {
-                if (util.aborted(payload, seen))
+                if (schemas_util.aborted(payload, seen))
                     break;
                 seen = payload.issues.length;
             }
@@ -82498,7 +82521,7 @@ const $ZodLiteral = /*@__PURE__*/ $constructor("$ZodLiteral", (inst, def) => {
         return payload;
     };
 });
-const $ZodFile = /*@__PURE__*/ (/* unused pure expression or super */ null && (core.$constructor("$ZodFile", (inst, def) => {
+const $ZodFile = /*@__PURE__*/ (/* unused pure expression or super */ null && (schemas_core.$constructor("$ZodFile", (inst, def) => {
     $ZodType.init(inst, def);
     inst._zod.parse = (payload, _ctx) => {
         const input = payload.value;
@@ -82669,11 +82692,11 @@ function handleNonOptionalResult(payload, inst) {
     }
     return payload;
 }
-const $ZodSuccess = /*@__PURE__*/ (/* unused pure expression or super */ null && (core.$constructor("$ZodSuccess", (inst, def) => {
+const $ZodSuccess = /*@__PURE__*/ (/* unused pure expression or super */ null && (schemas_core.$constructor("$ZodSuccess", (inst, def) => {
     $ZodType.init(inst, def);
     inst._zod.parse = (payload, ctx) => {
         if (ctx.direction === "backward") {
-            throw new core.$ZodEncodeError("ZodSuccess");
+            throw new schemas_core.$ZodEncodeError("ZodSuccess");
         }
         const result = def.innerType._zod.run(payload, ctx);
         if (result instanceof Promise) {
@@ -82722,7 +82745,7 @@ const $ZodCatch = /*@__PURE__*/ $constructor("$ZodCatch", (inst, def) => {
         return handleCatchResult(payload, result, def, ctx);
     };
 });
-const $ZodNaN = /*@__PURE__*/ (/* unused pure expression or super */ null && (core.$constructor("$ZodNaN", (inst, def) => {
+const $ZodNaN = /*@__PURE__*/ (/* unused pure expression or super */ null && (schemas_core.$constructor("$ZodNaN", (inst, def) => {
     $ZodType.init(inst, def);
     inst._zod.parse = (payload, _ctx) => {
         if (typeof payload.value !== "number" || !Number.isNaN(payload.value)) {
@@ -82767,12 +82790,12 @@ function handlePipeResult(left, next, ctx) {
     }
     return next._zod.run({ value: left.value, issues: left.issues }, ctx);
 }
-const $ZodCodec = /*@__PURE__*/ (/* unused pure expression or super */ null && (core.$constructor("$ZodCodec", (inst, def) => {
+const $ZodCodec = /*@__PURE__*/ (/* unused pure expression or super */ null && (schemas_core.$constructor("$ZodCodec", (inst, def) => {
     $ZodType.init(inst, def);
-    util.defineLazyInternal(inst, "values", (zod) => zod.def.in._zod.values);
-    util.defineLazyInternal(inst, "optin", (zod) => zod.def.in._zod.optin);
-    util.defineLazyInternal(inst, "optout", (zod) => zod.def.out._zod.optout);
-    util.defineLazyInternal(inst, "propValues", (zod) => zod.def.in._zod.propValues);
+    schemas_util.defineLazyInternal(inst, "values", (zod) => zod.def.in._zod.values);
+    schemas_util.defineLazyInternal(inst, "optin", (zod) => zod.def.in._zod.optin);
+    schemas_util.defineLazyInternal(inst, "optout", (zod) => zod.def.out._zod.optout);
+    schemas_util.defineLazyInternal(inst, "propValues", (zod) => zod.def.in._zod.propValues);
     inst._zod.parse = (payload, ctx) => {
         const direction = ctx.direction || "forward";
         if (direction === "forward") {
@@ -82886,18 +82909,18 @@ function partPattern(schema) {
         const before = inner._zod.pattern?.source;
         const after = partPattern(inner);
         if (own && before && after && after !== before) {
-            return own.replace(util.cleanRegex(before), () => util.cleanRegex(after));
+            return own.replace(schemas_util.cleanRegex(before), () => schemas_util.cleanRegex(after));
         }
         return own;
     }
     if (def.options) {
         const sources = def.options.map(partPattern);
         if (sources.every(Boolean))
-            return `^(${sources.map((s) => util.cleanRegex(s)).join("|")})$`;
+            return `^(${sources.map((s) => schemas_util.cleanRegex(s)).join("|")})$`;
     }
     return leafPattern(schema);
 }
-const $ZodTemplateLiteral = /*@__PURE__*/ (/* unused pure expression or super */ null && (core.$constructor("$ZodTemplateLiteral", (inst, def) => {
+const $ZodTemplateLiteral = /*@__PURE__*/ (/* unused pure expression or super */ null && (schemas_core.$constructor("$ZodTemplateLiteral", (inst, def) => {
     $ZodType.init(inst, def);
     const regexParts = [];
     for (const part of def.parts) {
@@ -82907,10 +82930,10 @@ const $ZodTemplateLiteral = /*@__PURE__*/ (/* unused pure expression or super */
             if (!source) {
                 throw new Error(`Invalid template literal part, no pattern found: ${[...part._zod.traits].shift()}`);
             }
-            regexParts.push(util.cleanRegex(source));
+            regexParts.push(schemas_util.cleanRegex(source));
         }
-        else if (part === null || util.primitiveTypes.has(typeof part)) {
-            regexParts.push(util.escapeRegex(`${part}`));
+        else if (part === null || schemas_util.primitiveTypes.has(typeof part)) {
+            regexParts.push(schemas_util.escapeRegex(`${part}`));
         }
         else {
             throw new Error(`Invalid template literal part: ${part}`);
@@ -82941,7 +82964,7 @@ const $ZodTemplateLiteral = /*@__PURE__*/ (/* unused pure expression or super */
         return payload;
     };
 })));
-const $ZodFunction = /*@__PURE__*/ (/* unused pure expression or super */ null && (core.$constructor("$ZodFunction", (inst, def) => {
+const $ZodFunction = /*@__PURE__*/ (/* unused pure expression or super */ null && (schemas_core.$constructor("$ZodFunction", (inst, def) => {
     $ZodType.init(inst, def);
     // Defined, not assigned: the classic prototype exposes `_def` as a getter with no setter.
     Object.defineProperty(inst, "_def", { value: def });
@@ -83022,25 +83045,25 @@ const $ZodFunction = /*@__PURE__*/ (/* unused pure expression or super */ null &
     };
     return inst;
 })));
-const $ZodPromise = /*@__PURE__*/ (/* unused pure expression or super */ null && (core.$constructor("$ZodPromise", (inst, def) => {
+const $ZodPromise = /*@__PURE__*/ (/* unused pure expression or super */ null && (schemas_core.$constructor("$ZodPromise", (inst, def) => {
     $ZodType.init(inst, def);
     inst._zod.parse = (payload, ctx) => {
         return Promise.resolve(payload.value).then((inner) => def.innerType._zod.run({ value: inner, issues: [] }, ctx));
     };
 })));
-const $ZodLazy = /*@__PURE__*/ (/* unused pure expression or super */ null && (core.$constructor("$ZodLazy", (inst, def) => {
+const $ZodLazy = /*@__PURE__*/ (/* unused pure expression or super */ null && (schemas_core.$constructor("$ZodLazy", (inst, def) => {
     $ZodType.init(inst, def);
     // Cache the resolved inner type on the shared `def` so all clones of this lazy (e.g. via `.describe()`/`.meta()`) share the same inner instance, preserving identity for cycle detection on recursive schemas.
-    util.defineLazy(inst._zod, "innerType", () => {
+    schemas_util.defineLazy(inst._zod, "innerType", () => {
         const d = def;
         if (!d._cachedInner)
             d._cachedInner = def.getter();
         return d._cachedInner;
     });
-    util.defineLazyInternal(inst, "pattern", (zod) => zod.innerType?._zod?.pattern);
-    util.defineLazyInternal(inst, "propValues", (zod) => zod.innerType?._zod?.propValues);
-    util.defineLazyInternal(inst, "optin", (zod) => zod.innerType?._zod?.optin ?? undefined);
-    util.defineLazyInternal(inst, "optout", (zod) => zod.innerType?._zod?.optout ?? undefined);
+    schemas_util.defineLazyInternal(inst, "pattern", (zod) => zod.innerType?._zod?.pattern);
+    schemas_util.defineLazyInternal(inst, "propValues", (zod) => zod.innerType?._zod?.propValues);
+    schemas_util.defineLazyInternal(inst, "optin", (zod) => zod.innerType?._zod?.optin ?? undefined);
+    schemas_util.defineLazyInternal(inst, "optout", (zod) => zod.innerType?._zod?.optout ?? undefined);
     inst._zod.parse = (payload, ctx) => {
         const inner = inst._zod.innerType;
         return inner._zod.run(payload, ctx);
@@ -83078,7 +83101,7 @@ function handleRefineResult(result, payload, input, inst) {
     }
 }
 
-;// CONCATENATED MODULE: ../../node_modules/zod/v4/core/registries.js
+;// ../../node_modules/zod/v4/core/registries.js
 var registries_a;
 const $output = /*@__PURE__*/ (/* unused pure expression or super */ null && (Symbol("ZodOutput")));
 const $input = /*@__PURE__*/ (/* unused pure expression or super */ null && (Symbol("ZodInput")));
@@ -83131,7 +83154,10 @@ function registries_registry() {
 (registries_a = globalThis).__zod_globalRegistry ?? (registries_a.__zod_globalRegistry = registries_registry());
 const globalRegistry = globalThis.__zod_globalRegistry;
 
-;// CONCATENATED MODULE: ../../node_modules/zod/v4/core/api.js
+;// ../../node_modules/zod/v4/core/api.js
+/* unused harmony import specifier */ var api_checks;
+/* unused harmony import specifier */ var schemas;
+/* unused harmony import specifier */ var api_util;
 
 
 
@@ -83147,7 +83173,7 @@ function _string(Class, params) {
 }
 // @__NO_SIDE_EFFECTS__
 function _coercedString(Class, params) {
-    return new Class(snapshotChecks({ type: "string", coerce: true, ...util.normalizeParams(params) }));
+    return new Class(snapshotChecks({ type: "string", coerce: true, ...api_util.normalizeParams(params) }));
 }
 // @__NO_SIDE_EFFECTS__
 function _email(Class, params) {
@@ -83324,7 +83350,7 @@ function _mac(Class, params) {
         format: "mac",
         check: "string_format",
         abort: false,
-        ...util.normalizeParams(params),
+        ...api_util.normalizeParams(params),
     });
 }
 // @__NO_SIDE_EFFECTS__
@@ -83384,7 +83410,7 @@ function _creditCard(Class, params) {
         format: "credit_card",
         check: "string_format",
         abort: false,
-        ...util.normalizeParams(params),
+        ...api_util.normalizeParams(params),
     });
 }
 // @__NO_SIDE_EFFECTS__
@@ -83394,7 +83420,7 @@ function _iban(Class, params) {
         format: "iban",
         check: "string_format",
         abort: false,
-        ...util.normalizeParams(params),
+        ...api_util.normalizeParams(params),
     });
 }
 // @__NO_SIDE_EFFECTS__
@@ -83407,13 +83433,13 @@ function _jwt(Class, params) {
         ...normalizeParams(params),
     });
 }
-const TimePrecision = {
+const TimePrecision = (/* unused pure expression or super */ null && ({
     Any: null,
     Minute: -1,
     Second: 0,
     Millisecond: 3,
     Microsecond: 6,
-};
+}));
 // @__NO_SIDE_EFFECTS__
 function _isoDateTime(Class, params) {
     return new Class({
@@ -83460,7 +83486,7 @@ function _number(Class, params) {
 }
 // @__NO_SIDE_EFFECTS__
 function _coercedNumber(Class, params) {
-    return new Class(snapshotChecks({ type: "number", coerce: true, checks: [], ...util.normalizeParams(params) }));
+    return new Class(snapshotChecks({ type: "number", coerce: true, checks: [], ...api_util.normalizeParams(params) }));
 }
 // @__NO_SIDE_EFFECTS__
 function _int(Class, params) {
@@ -83479,7 +83505,7 @@ function _float32(Class, params) {
         check: "number_format",
         abort: false,
         format: "float32",
-        ...util.normalizeParams(params),
+        ...api_util.normalizeParams(params),
     });
 }
 // @__NO_SIDE_EFFECTS__
@@ -83489,7 +83515,7 @@ function _float64(Class, params) {
         check: "number_format",
         abort: false,
         format: "float64",
-        ...util.normalizeParams(params),
+        ...api_util.normalizeParams(params),
     });
 }
 // @__NO_SIDE_EFFECTS__
@@ -83499,7 +83525,7 @@ function _int32(Class, params) {
         check: "number_format",
         abort: false,
         format: "int32",
-        ...util.normalizeParams(params),
+        ...api_util.normalizeParams(params),
     });
 }
 // @__NO_SIDE_EFFECTS__
@@ -83509,7 +83535,7 @@ function _uint32(Class, params) {
         check: "number_format",
         abort: false,
         format: "uint32",
-        ...util.normalizeParams(params),
+        ...api_util.normalizeParams(params),
     });
 }
 // @__NO_SIDE_EFFECTS__
@@ -83524,14 +83550,14 @@ function _coercedBoolean(Class, params) {
     return new Class({
         type: "boolean",
         coerce: true,
-        ...util.normalizeParams(params),
+        ...api_util.normalizeParams(params),
     });
 }
 // @__NO_SIDE_EFFECTS__
 function _bigint(Class, params) {
     return new Class({
         type: "bigint",
-        ...util.normalizeParams(params),
+        ...api_util.normalizeParams(params),
     });
 }
 // @__NO_SIDE_EFFECTS__
@@ -83539,7 +83565,7 @@ function _coercedBigint(Class, params) {
     return new Class({
         type: "bigint",
         coerce: true,
-        ...util.normalizeParams(params),
+        ...api_util.normalizeParams(params),
     });
 }
 // @__NO_SIDE_EFFECTS__
@@ -83549,7 +83575,7 @@ function _int64(Class, params) {
         check: "bigint_format",
         abort: false,
         format: "int64",
-        ...util.normalizeParams(params),
+        ...api_util.normalizeParams(params),
     });
 }
 // @__NO_SIDE_EFFECTS__
@@ -83559,28 +83585,28 @@ function _uint64(Class, params) {
         check: "bigint_format",
         abort: false,
         format: "uint64",
-        ...util.normalizeParams(params),
+        ...api_util.normalizeParams(params),
     });
 }
 // @__NO_SIDE_EFFECTS__
 function _symbol(Class, params) {
     return new Class({
         type: "symbol",
-        ...util.normalizeParams(params),
+        ...api_util.normalizeParams(params),
     });
 }
 // @__NO_SIDE_EFFECTS__
 function api_undefined(Class, params) {
     return new Class({
         type: "undefined",
-        ...util.normalizeParams(params),
+        ...api_util.normalizeParams(params),
     });
 }
 // @__NO_SIDE_EFFECTS__
 function api_null(Class, params) {
     return new Class({
         type: "null",
-        ...util.normalizeParams(params),
+        ...api_util.normalizeParams(params),
     });
 }
 // @__NO_SIDE_EFFECTS__
@@ -83606,14 +83632,14 @@ function _never(Class, params) {
 function _void(Class, params) {
     return new Class({
         type: "void",
-        ...util.normalizeParams(params),
+        ...api_util.normalizeParams(params),
     });
 }
 // @__NO_SIDE_EFFECTS__
 function _date(Class, params) {
     return new Class({
         type: "date",
-        ...util.normalizeParams(params),
+        ...api_util.normalizeParams(params),
     });
 }
 // @__NO_SIDE_EFFECTS__
@@ -83621,14 +83647,14 @@ function _coercedDate(Class, params) {
     return new Class({
         type: "date",
         coerce: true,
-        ...util.normalizeParams(params),
+        ...api_util.normalizeParams(params),
     });
 }
 // @__NO_SIDE_EFFECTS__
 function _nan(Class, params) {
     return new Class({
         type: "nan",
-        ...util.normalizeParams(params),
+        ...api_util.normalizeParams(params),
     });
 }
 // @__NO_SIDE_EFFECTS__
@@ -83698,25 +83724,25 @@ function _multipleOf(value, params) {
 }
 // @__NO_SIDE_EFFECTS__
 function _maxSize(maximum, params) {
-    return new checks.$ZodCheckMaxSize({
+    return new api_checks.$ZodCheckMaxSize({
         check: "max_size",
-        ...util.normalizeParams(params),
+        ...api_util.normalizeParams(params),
         maximum,
     });
 }
 // @__NO_SIDE_EFFECTS__
 function _minSize(minimum, params) {
-    return new checks.$ZodCheckMinSize({
+    return new api_checks.$ZodCheckMinSize({
         check: "min_size",
-        ...util.normalizeParams(params),
+        ...api_util.normalizeParams(params),
         minimum,
     });
 }
 // @__NO_SIDE_EFFECTS__
 function _size(size, params) {
-    return new checks.$ZodCheckSizeEquals({
+    return new api_checks.$ZodCheckSizeEquals({
         check: "size_equals",
-        ...util.normalizeParams(params),
+        ...api_util.normalizeParams(params),
         size,
     });
 }
@@ -83799,27 +83825,27 @@ function _endsWith(suffix, params) {
 }
 // @__NO_SIDE_EFFECTS__
 function _property(property, schema, params) {
-    return new checks.$ZodCheckProperty({
+    return new api_checks.$ZodCheckProperty({
         check: "property",
         property,
         schema,
-        ...util.normalizeParams(params),
+        ...api_util.normalizeParams(params),
     });
 }
 // @__NO_SIDE_EFFECTS__
 function _properties(shape, params) {
-    return new $ZodCheckProperties({
+    return new api_checks.$ZodCheckProperties({
         check: "properties",
         shape,
-        ...normalizeParams(params),
+        ...api_util.normalizeParams(params),
     });
 }
 // @__NO_SIDE_EFFECTS__
 function _mime(types, params) {
-    return new checks.$ZodCheckMimeType({
+    return new api_checks.$ZodCheckMimeType({
         check: "mime_type",
         mime: types,
-        ...util.normalizeParams(params),
+        ...api_util.normalizeParams(params),
     });
 }
 // @__NO_SIDE_EFFECTS__
@@ -83870,7 +83896,7 @@ function _union(Class, options, params) {
     return new Class({
         type: "union",
         options,
-        ...util.normalizeParams(params),
+        ...api_util.normalizeParams(params),
     });
 }
 function _xor(Class, options, params) {
@@ -83878,7 +83904,7 @@ function _xor(Class, options, params) {
         type: "union",
         options,
         inclusive: false,
-        ...util.normalizeParams(params),
+        ...api_util.normalizeParams(params),
     });
 }
 // @__NO_SIDE_EFFECTS__
@@ -83887,7 +83913,7 @@ function _discriminatedUnion(Class, discriminator, options, params) {
         type: "union",
         options: options,
         discriminator,
-        ...util.normalizeParams(params),
+        ...api_util.normalizeParams(params),
     });
 }
 // @__NO_SIDE_EFFECTS__
@@ -83912,7 +83938,7 @@ function _tuple(Class, items, _paramsOrRest, _params) {
         type: "tuple",
         items,
         rest,
-        ...util.normalizeParams(params),
+        ...api_util.normalizeParams(params),
     });
 }
 // @__NO_SIDE_EFFECTS__
@@ -83921,7 +83947,7 @@ function _record(Class, keyType, valueType, params) {
         type: "record",
         keyType,
         valueType,
-        ...util.normalizeParams(params),
+        ...api_util.normalizeParams(params),
     });
 }
 // @__NO_SIDE_EFFECTS__
@@ -83930,7 +83956,7 @@ function _map(Class, keyType, valueType, params) {
         type: "map",
         keyType,
         valueType,
-        ...util.normalizeParams(params),
+        ...api_util.normalizeParams(params),
     });
 }
 // @__NO_SIDE_EFFECTS__
@@ -83938,7 +83964,7 @@ function _set(Class, valueType, params) {
     return new Class({
         type: "set",
         valueType,
-        ...util.normalizeParams(params),
+        ...api_util.normalizeParams(params),
     });
 }
 // @__NO_SIDE_EFFECTS__
@@ -83958,7 +83984,7 @@ function _enum(Class, values, params) {
     return new Class({
         type: "enum",
         entries,
-        ...util.normalizeParams(params),
+        ...api_util.normalizeParams(params),
     });
 }
 // @__NO_SIDE_EFFECTS__
@@ -83973,7 +83999,7 @@ function _nativeEnum(Class, entries, params) {
     return new Class({
         type: "enum",
         entries,
-        ...util.normalizeParams(params),
+        ...api_util.normalizeParams(params),
     });
 }
 // @__NO_SIDE_EFFECTS__
@@ -83981,14 +84007,14 @@ function _literal(Class, value, params) {
     return new Class({
         type: "literal",
         values: Array.isArray(value) ? value : [value],
-        ...util.normalizeParams(params),
+        ...api_util.normalizeParams(params),
     });
 }
 // @__NO_SIDE_EFFECTS__
 function _file(Class, params) {
     return new Class({
         type: "file",
-        ...util.normalizeParams(params),
+        ...api_util.normalizeParams(params),
     });
 }
 // @__NO_SIDE_EFFECTS__
@@ -84018,7 +84044,7 @@ function api_default(Class, innerType, defaultValue) {
         type: "default",
         innerType,
         get defaultValue() {
-            return typeof defaultValue === "function" ? defaultValue() : util.shallowClone(defaultValue);
+            return typeof defaultValue === "function" ? defaultValue() : api_util.shallowClone(defaultValue);
         },
     });
 }
@@ -84027,7 +84053,7 @@ function _nonoptional(Class, innerType, params) {
     return new Class({
         type: "nonoptional",
         innerType,
-        ...util.normalizeParams(params),
+        ...api_util.normalizeParams(params),
     });
 }
 // @__NO_SIDE_EFFECTS__
@@ -84042,7 +84068,7 @@ function _catch(Class, innerType, catchValue) {
     return new Class({
         type: "catch",
         innerType,
-        catchValue: (typeof catchValue === "function" ? catchValue : util.constantCatch(catchValue)),
+        catchValue: (typeof catchValue === "function" ? catchValue : api_util.constantCatch(catchValue)),
     });
 }
 // @__NO_SIDE_EFFECTS__
@@ -84065,7 +84091,7 @@ function _templateLiteral(Class, parts, params) {
     return new Class({
         type: "template_literal",
         parts,
-        ...util.normalizeParams(params),
+        ...api_util.normalizeParams(params),
     });
 }
 // @__NO_SIDE_EFFECTS__
@@ -84084,7 +84110,7 @@ function _promise(Class, innerType) {
 }
 // @__NO_SIDE_EFFECTS__
 function _custom(Class, fn, _params) {
-    const norm = util.normalizeParams(_params);
+    const norm = api_util.normalizeParams(_params);
     norm.abort ?? (norm.abort = true); // default to abort:false
     const schema = new Class({
         type: "custom",
@@ -84164,7 +84190,7 @@ function meta(metadata) {
 }
 // @__NO_SIDE_EFFECTS__
 function _stringbool(Classes, _params) {
-    const params = util.normalizeParams(_params);
+    const params = api_util.normalizeParams(_params);
     let truthyArray = params.truthy ?? ["true", "1", "yes", "on", "y", "enabled"];
     let falsyArray = params.falsy ?? ["false", "0", "no", "off", "n", "disabled"];
     if (params.case !== "sensitive") {
@@ -84221,7 +84247,7 @@ function _stringbool(Classes, _params) {
 }
 // @__NO_SIDE_EFFECTS__
 function _stringFormat(Class, format, fnOrRegex, _params = {}) {
-    const params = util.normalizeParams(_params);
+    const params = api_util.normalizeParams(_params);
     const def = {
         check: "string_format",
         type: "string",
@@ -84236,14 +84262,14 @@ function _stringFormat(Class, format, fnOrRegex, _params = {}) {
     return inst;
 }
 
-;// CONCATENATED MODULE: ../../node_modules/zod/v4/core/to-json-schema.js
+;// ../../node_modules/zod/v4/core/to-json-schema.js
 
 
 function assignProps(target, ...sources) {
     for (const source of sources) {
         for (const key of Reflect.ownKeys(source)) {
             if (Object.prototype.propertyIsEnumerable.call(source, key)) {
-                util_assignProp(target, key, source[key]);
+                assignProp(target, key, source[key]);
             }
         }
     }
@@ -84257,7 +84283,7 @@ function assignProps(target, ...sources) {
 //     unrepresentable: inputs.unrepresentable ?? "throw",
 //   };
 // }
-function to_json_schema_initializeContext(params) {
+function initializeContext(params) {
     // Normalize target: convert old non-hyphenated versions to hyphenated versions
     let target = params?.target ?? "draft-2020-12";
     if (target === "draft-4")
@@ -84299,7 +84325,7 @@ function handleUnrepresentable(schema, ctx, json, params, message) {
     return true;
 }
 // never rename this back to `process`: bundler polyfills inject a top-level `const process` that a lexical declaration of the same name collides with (#6397)
-function to_json_schema_processSchema(schema, ctx, _params = { path: [], schemaPath: [] }) {
+function processSchema(schema, ctx, _params = { path: [], schemaPath: [] }) {
     var _a;
     const def = schema._zod.def;
     // check for schema in seens
@@ -84345,7 +84371,7 @@ function to_json_schema_processSchema(schema, ctx, _params = { path: [], schemaP
             // Also set ref if processor didn't (for inheritance)
             if (!result.ref)
                 result.ref = parent;
-            to_json_schema_processSchema(parent, ctx, params);
+            processSchema(parent, ctx, params);
             ctx.seen.get(parent).isParent = true;
         }
     }
@@ -84372,7 +84398,7 @@ function to_json_schema_processSchema(schema, ctx, _params = { path: [], schemaP
 function encodeJSONPointerSegment(segment) {
     return segment.replace(/~/g, "~0").replace(/\//g, "~1");
 }
-function to_json_schema_extractDefs(ctx, schema
+function extractDefs(ctx, schema
 // params: EmitParams
 ) {
     // iterate over seen map;
@@ -84560,7 +84586,7 @@ function foldObjects(members) {
             const merged = parts.length === 1
                 ? parts[0]
                 : (foldObjects(parts) ?? { allOf: parts });
-            util_assignProp(properties, key, merged);
+            assignProp(properties, key, merged);
         }
         for (const key of object.required ?? [])
             required.add(key);
@@ -84625,7 +84651,7 @@ function foldIntersection(json) {
     delete json.allOf;
     assignProps(json, folded);
 }
-function to_json_schema_finalize(ctx, schema) {
+function finalize(ctx, schema) {
     const root = ctx.seen.get(schema);
     if (!root)
         throw new Error("Unprocessed schema. This is a bug in Zod.");
@@ -84772,7 +84798,7 @@ function to_json_schema_finalize(ctx, schema) {
             if (seen.def && seen.defId) {
                 if (seen.def.id === seen.defId)
                     delete seen.def.id;
-                util_assignProp(defs, seen.defId, seen.def);
+                assignProp(defs, seen.defId, seen.def);
             }
         }
     }
@@ -84876,20 +84902,26 @@ function isTransforming(_schema, _ctx) {
  * This encapsulates the logic of initializing context, processing, extracting defs, and finalizing.
  */
 const createToJSONSchemaMethod = (schema, processors = {}) => (params) => {
-    const ctx = to_json_schema_initializeContext({ ...params, processors });
-    to_json_schema_processSchema(schema, ctx);
-    to_json_schema_extractDefs(ctx, schema);
-    return to_json_schema_finalize(ctx, schema);
+    const ctx = initializeContext({ ...params, processors });
+    processSchema(schema, ctx);
+    extractDefs(ctx, schema);
+    return finalize(ctx, schema);
 };
 const createStandardJSONSchemaMethod = (schema, io, processors = {}) => (params) => {
     const { libraryOptions, target } = params ?? {};
-    const ctx = to_json_schema_initializeContext({ ...(libraryOptions ?? {}), target, io, processors });
-    to_json_schema_processSchema(schema, ctx);
-    to_json_schema_extractDefs(ctx, schema);
-    return to_json_schema_finalize(ctx, schema);
+    const ctx = initializeContext({ ...(libraryOptions ?? {}), target, io, processors });
+    processSchema(schema, ctx);
+    extractDefs(ctx, schema);
+    return finalize(ctx, schema);
 };
 
-;// CONCATENATED MODULE: ../../node_modules/zod/v4/core/json-schema-processors.js
+;// ../../node_modules/zod/v4/core/json-schema-processors.js
+/* unused harmony import specifier */ var json_schema_processors_handleUnrepresentable;
+/* unused harmony import specifier */ var json_schema_processors_processSchema;
+/* unused harmony import specifier */ var json_schema_processors_initializeContext;
+/* unused harmony import specifier */ var json_schema_processors_extractDefs;
+/* unused harmony import specifier */ var json_schema_processors_finalize;
+/* unused harmony import specifier */ var json_schema_processors_assignProp;
 
 
 
@@ -85090,10 +85122,10 @@ const booleanProcessor = (_schema, _ctx, json, _params) => {
     json.type = "boolean";
 };
 const bigintProcessor = (schema, ctx, json, params) => {
-    handleUnrepresentable(schema, ctx, json, params, "BigInt cannot be represented in JSON Schema");
+    json_schema_processors_handleUnrepresentable(schema, ctx, json, params, "BigInt cannot be represented in JSON Schema");
 };
 const symbolProcessor = (schema, ctx, json, params) => {
-    handleUnrepresentable(schema, ctx, json, params, "Symbols cannot be represented in JSON Schema");
+    json_schema_processors_handleUnrepresentable(schema, ctx, json, params, "Symbols cannot be represented in JSON Schema");
 };
 const nullProcessor = (_schema, ctx, json, _params) => {
     if (ctx.target === "openapi-3.0") {
@@ -85106,10 +85138,10 @@ const nullProcessor = (_schema, ctx, json, _params) => {
     }
 };
 const undefinedProcessor = (schema, ctx, json, params) => {
-    handleUnrepresentable(schema, ctx, json, params, "Undefined cannot be represented in JSON Schema");
+    json_schema_processors_handleUnrepresentable(schema, ctx, json, params, "Undefined cannot be represented in JSON Schema");
 };
 const voidProcessor = (schema, ctx, json, params) => {
-    handleUnrepresentable(schema, ctx, json, params, "Void cannot be represented in JSON Schema");
+    json_schema_processors_handleUnrepresentable(schema, ctx, json, params, "Void cannot be represented in JSON Schema");
 };
 const neverProcessor = (_schema, _ctx, json, _params) => {
     json.not = {};
@@ -85121,7 +85153,7 @@ const unknownProcessor = (_schema, _ctx, _json, _params) => {
     // empty schema accepts anything
 };
 const dateProcessor = (schema, ctx, json, params) => {
-    handleUnrepresentable(schema, ctx, json, params, "Date cannot be represented in JSON Schema");
+    json_schema_processors_handleUnrepresentable(schema, ctx, json, params, "Date cannot be represented in JSON Schema");
 };
 const enumProcessor = (schema, _ctx, json, _params) => {
     const def = schema._zod.def;
@@ -85188,7 +85220,7 @@ const literalProcessor = (schema, ctx, json, params) => {
     }
 };
 const nanProcessor = (schema, ctx, json, params) => {
-    handleUnrepresentable(schema, ctx, json, params, "NaN cannot be represented in JSON Schema");
+    json_schema_processors_handleUnrepresentable(schema, ctx, json, params, "NaN cannot be represented in JSON Schema");
 };
 const templateLiteralProcessor = (schema, _ctx, json, _params) => {
     const _json = json;
@@ -85226,16 +85258,16 @@ const customProcessor = (schema, ctx, json, params) => {
     handleUnrepresentable(schema, ctx, json, params, "Custom types cannot be represented in JSON Schema");
 };
 const functionProcessor = (schema, ctx, json, params) => {
-    handleUnrepresentable(schema, ctx, json, params, "Function types cannot be represented in JSON Schema");
+    json_schema_processors_handleUnrepresentable(schema, ctx, json, params, "Function types cannot be represented in JSON Schema");
 };
 const transformProcessor = (schema, ctx, json, params) => {
     handleUnrepresentable(schema, ctx, json, params, "Transforms cannot be represented in JSON Schema");
 };
 const mapProcessor = (schema, ctx, json, params) => {
-    handleUnrepresentable(schema, ctx, json, params, "Map cannot be represented in JSON Schema");
+    json_schema_processors_handleUnrepresentable(schema, ctx, json, params, "Map cannot be represented in JSON Schema");
 };
 const setProcessor = (schema, ctx, json, params) => {
-    handleUnrepresentable(schema, ctx, json, params, "Set cannot be represented in JSON Schema");
+    json_schema_processors_handleUnrepresentable(schema, ctx, json, params, "Set cannot be represented in JSON Schema");
 };
 // ==================== COMPOSITE TYPE PROCESSORS ====================
 const arrayProcessor = (schema, ctx, _json, params) => {
@@ -85247,7 +85279,7 @@ const arrayProcessor = (schema, ctx, _json, params) => {
     if (typeof maximum === "number")
         json.maxItems = maximum;
     json.type = "array";
-    json.items = to_json_schema_processSchema(def.element, ctx, {
+    json.items = processSchema(def.element, ctx, {
         ...params,
         path: [...params.path, "items"],
     });
@@ -85281,7 +85313,7 @@ const objectProcessor = (schema, ctx, _json, params) => {
     json.properties = {};
     for (const key in shape) {
         // assignProp so a __proto__ key becomes an own property instead of hitting the inherited setter on the plain {} we build into
-        util_assignProp(json.properties, key, to_json_schema_processSchema(shape[key], ctx, {
+        assignProp(json.properties, key, processSchema(shape[key], ctx, {
             ...params,
             path: [...params.path, "properties", key],
         }));
@@ -85308,7 +85340,7 @@ const objectProcessor = (schema, ctx, _json, params) => {
             json.additionalProperties = false;
     }
     else if (def.catchall) {
-        json.additionalProperties = to_json_schema_processSchema(def.catchall, ctx, {
+        json.additionalProperties = processSchema(def.catchall, ctx, {
             ...params,
             path: [...params.path, "additionalProperties"],
         });
@@ -85318,7 +85350,7 @@ const unionProcessor = (schema, ctx, json, params) => {
     const def = schema._zod.def;
     // Exclusive unions (inclusive === false) use oneOf (exactly one match) instead of anyOf (one or more matches). This includes both z.xor() and discriminated unions
     const isExclusive = def.inclusive === false;
-    const options = def.options.map((x, i) => to_json_schema_processSchema(x, ctx, {
+    const options = def.options.map((x, i) => processSchema(x, ctx, {
         ...params,
         path: [...params.path, isExclusive ? "oneOf" : "anyOf", i],
     }));
@@ -85331,11 +85363,11 @@ const unionProcessor = (schema, ctx, json, params) => {
 };
 const intersectionProcessor = (schema, ctx, json, params) => {
     const def = schema._zod.def;
-    const a = to_json_schema_processSchema(def.left, ctx, {
+    const a = processSchema(def.left, ctx, {
         ...params,
         path: [...params.path, "allOf", 0],
     });
-    const b = to_json_schema_processSchema(def.right, ctx, {
+    const b = processSchema(def.right, ctx, {
         ...params,
         path: [...params.path, "allOf", 1],
     });
@@ -85354,12 +85386,12 @@ const tupleProcessor = (schema, ctx, _json, params) => {
     json.type = "array";
     const prefixPath = ctx.target === "draft-2020-12" ? "prefixItems" : "items";
     const restPath = ctx.target === "draft-2020-12" ? "items" : ctx.target === "openapi-3.0" ? "items" : "additionalItems";
-    const prefixItems = def.items.map((x, i) => to_json_schema_processSchema(x, ctx, {
+    const prefixItems = def.items.map((x, i) => json_schema_processors_processSchema(x, ctx, {
         ...params,
         path: [...params.path, prefixPath, i],
     }));
     const rest = def.rest
-        ? to_json_schema_processSchema(def.rest, ctx, {
+        ? json_schema_processors_processSchema(def.rest, ctx, {
             ...params,
             path: [...params.path, restPath, ...(ctx.target === "openapi-3.0" ? [def.items.length] : [])],
         })
@@ -85509,19 +85541,19 @@ const recordProcessor = (schema, ctx, _json, params) => {
     const patterns = aggregateChecks(keyType).patterns;
     if (def.mode === "loose" && patterns && patterns.size > 0) {
         // Use patternProperties for looseRecord with regex patterns
-        const valueSchema = to_json_schema_processSchema(def.valueType, ctx, {
+        const valueSchema = processSchema(def.valueType, ctx, {
             ...params,
             path: [...params.path, "patternProperties", "*"],
         });
         json.patternProperties = {};
         for (const pattern of patterns) {
-            util_assignProp(json.patternProperties, exactPattern(pattern).source, valueSchema);
+            assignProp(json.patternProperties, exactPattern(pattern).source, valueSchema);
         }
     }
     else {
         // Default behavior: use propertyNames + additionalProperties
         if (ctx.target === "draft-07" || ctx.target === "draft-2020-12") {
-            json.propertyNames = to_json_schema_processSchema(def.keyType, ctx, {
+            json.propertyNames = processSchema(def.keyType, ctx, {
                 ...params,
                 path: [...params.path, "propertyNames"],
             });
@@ -85533,7 +85565,7 @@ const recordProcessor = (schema, ctx, _json, params) => {
             }
             pending.push(schema);
         }
-        json.additionalProperties = to_json_schema_processSchema(def.valueType, ctx, {
+        json.additionalProperties = processSchema(def.valueType, ctx, {
             ...params,
             path: [...params.path, "additionalProperties"],
         });
@@ -85551,7 +85583,7 @@ const recordProcessor = (schema, ctx, _json, params) => {
 };
 const nullableProcessor = (schema, ctx, json, params) => {
     const def = schema._zod.def;
-    const inner = to_json_schema_processSchema(def.innerType, ctx, params);
+    const inner = processSchema(def.innerType, ctx, params);
     const seen = ctx.seen.get(schema);
     if (ctx.target === "openapi-3.0") {
         seen.ref = def.innerType;
@@ -85563,7 +85595,7 @@ const nullableProcessor = (schema, ctx, json, params) => {
 };
 const nonoptionalProcessor = (schema, ctx, _json, params) => {
     const def = schema._zod.def;
-    to_json_schema_processSchema(def.innerType, ctx, params);
+    processSchema(def.innerType, ctx, params);
     const seen = ctx.seen.get(schema);
     seen.ref = def.innerType;
 };
@@ -85586,7 +85618,7 @@ function serializeDefaultValue(value, schema, ctx, json, params) {
 }
 const defaultProcessor = (schema, ctx, json, params) => {
     const def = schema._zod.def;
-    to_json_schema_processSchema(def.innerType, ctx, params);
+    processSchema(def.innerType, ctx, params);
     const seen = ctx.seen.get(schema);
     seen.ref = def.innerType;
     const value = serializeDefaultValue(def.defaultValue, schema, ctx, json, params);
@@ -85595,7 +85627,7 @@ const defaultProcessor = (schema, ctx, json, params) => {
 };
 const prefaultProcessor = (schema, ctx, json, params) => {
     const def = schema._zod.def;
-    to_json_schema_processSchema(def.innerType, ctx, params);
+    processSchema(def.innerType, ctx, params);
     const seen = ctx.seen.get(schema);
     seen.ref = def.innerType;
     if (ctx.io !== "input")
@@ -85606,7 +85638,7 @@ const prefaultProcessor = (schema, ctx, json, params) => {
 };
 const catchProcessor = (schema, ctx, json, params) => {
     const def = schema._zod.def;
-    to_json_schema_processSchema(def.innerType, ctx, params);
+    processSchema(def.innerType, ctx, params);
     const seen = ctx.seen.get(schema);
     seen.ref = def.innerType;
     let catchValue;
@@ -85623,37 +85655,37 @@ const pipeProcessor = (schema, ctx, _json, params) => {
     const def = schema._zod.def;
     const inIsTransform = def.in._zod.traits.has("$ZodTransform");
     const innerType = ctx.io === "input" ? (inIsTransform ? def.out : def.in) : def.out;
-    to_json_schema_processSchema(innerType, ctx, params);
+    processSchema(innerType, ctx, params);
     const seen = ctx.seen.get(schema);
     seen.ref = innerType;
 };
 const readonlyProcessor = (schema, ctx, json, params) => {
     const def = schema._zod.def;
-    to_json_schema_processSchema(def.innerType, ctx, params);
+    processSchema(def.innerType, ctx, params);
     const seen = ctx.seen.get(schema);
     seen.ref = def.innerType;
     json.readOnly = true;
 };
 const promiseProcessor = (schema, ctx, _json, params) => {
     const def = schema._zod.def;
-    to_json_schema_processSchema(def.innerType, ctx, params);
+    json_schema_processors_processSchema(def.innerType, ctx, params);
     const seen = ctx.seen.get(schema);
     seen.ref = def.innerType;
 };
 const optionalProcessor = (schema, ctx, _json, params) => {
     const def = schema._zod.def;
-    to_json_schema_processSchema(def.innerType, ctx, params);
+    processSchema(def.innerType, ctx, params);
     const seen = ctx.seen.get(schema);
     seen.ref = def.innerType;
 };
 const lazyProcessor = (schema, ctx, _json, params) => {
     const innerType = schema._zod.innerType;
-    to_json_schema_processSchema(innerType, ctx, params);
+    json_schema_processors_processSchema(innerType, ctx, params);
     const seen = ctx.seen.get(schema);
     seen.ref = innerType;
 };
 // ==================== ALL PROCESSORS ====================
-const allProcessors = {
+const allProcessors = (/* unused pure expression or super */ null && ({
     string: stringProcessor,
     number: numberProcessor,
     boolean: booleanProcessor,
@@ -85693,17 +85725,17 @@ const allProcessors = {
     promise: promiseProcessor,
     optional: optionalProcessor,
     lazy: lazyProcessor,
-};
+}));
 function toJSONSchema(input, params) {
     if ("_idmap" in input) {
         // Registry case
         const registry = input;
-        const ctx = initializeContext({ ...params, processors: allProcessors });
+        const ctx = json_schema_processors_initializeContext({ ...params, processors: allProcessors });
         const defs = {};
         // First pass: process all schemas to build the seen map
         for (const entry of registry._idmap.entries()) {
             const [_, schema] = entry;
-            processSchema(schema, ctx);
+            json_schema_processors_processSchema(schema, ctx);
         }
         const schemas = {};
         const external = {
@@ -85716,8 +85748,8 @@ function toJSONSchema(input, params) {
         // Second pass: emit each schema
         for (const entry of registry._idmap.entries()) {
             const [key, schema] = entry;
-            extractDefs(ctx, schema);
-            assignProp(schemas, key, finalize(ctx, schema));
+            json_schema_processors_extractDefs(ctx, schema);
+            json_schema_processors_assignProp(schemas, key, json_schema_processors_finalize(ctx, schema));
         }
         if (Object.keys(defs).length > 0) {
             const defsSegment = ctx.target === "draft-2020-12" ? "$defs" : "definitions";
@@ -85728,13 +85760,13 @@ function toJSONSchema(input, params) {
         return { schemas };
     }
     // Single schema case
-    const ctx = initializeContext({ ...params, processors: allProcessors });
-    processSchema(input, ctx);
-    extractDefs(ctx, input);
-    return finalize(ctx, input);
+    const ctx = json_schema_processors_initializeContext({ ...params, processors: allProcessors });
+    json_schema_processors_processSchema(input, ctx);
+    json_schema_processors_extractDefs(ctx, input);
+    return json_schema_processors_finalize(ctx, input);
 }
 
-;// CONCATENATED MODULE: ../../node_modules/zod/v4/locales/en.js
+;// ../../node_modules/zod/v4/locales/en.js
 
 const error = () => {
     const Sizable = {
@@ -85861,7 +85893,7 @@ const error = () => {
     };
 }
 
-;// CONCATENATED MODULE: ../../node_modules/zod/v4/core/errors.js
+;// ../../node_modules/zod/v4/core/errors.js
 
 
 /* Computing the message eagerly is expensive (pretty-printed JSON of all
@@ -86130,7 +86162,7 @@ function prettifyError(error) {
     return lines.join("\n");
 }
 
-;// CONCATENATED MODULE: ../../node_modules/zod/v4/core/parse.js
+;// ../../node_modules/zod/v4/core/parse.js
 
 
 
@@ -86307,7 +86339,8 @@ const _safeDecodeAsync = (_Err) => async (schema, value, _ctx) => {
 };
 const safeDecodeAsync = /* @__PURE__*/ _safeDecodeAsync($ZodRealError);
 
-;// CONCATENATED MODULE: ../../node_modules/zod/v4/classic/errors.js
+;// ../../node_modules/zod/v4/classic/errors.js
+/* unused harmony import specifier */ var errors_core;
 
 
 
@@ -86359,14 +86392,14 @@ const errors_initializer = (inst, issues) => {
         },
     });
 };
-const ZodError = /*@__PURE__*/ (/* unused pure expression or super */ null && (core.$constructor("ZodError", errors_initializer)));
+const ZodError = /*@__PURE__*/ (/* unused pure expression or super */ null && (errors_core.$constructor("ZodError", errors_initializer)));
 const ZodRealError = /*@__PURE__*/ $constructor("ZodError", errors_initializer, undefined, {
     Parent: Error,
 });
 // /** @deprecated Use `z.core.$ZodErrorMapCtx` instead. */
 // export type ErrorMapCtx = core.$ZodErrorMapCtx;
 
-;// CONCATENATED MODULE: ../../node_modules/zod/v4/classic/parse.js
+;// ../../node_modules/zod/v4/classic/parse.js
 
 
 const classic_parse_parse = /* @__PURE__ */ _parse(ZodRealError);
@@ -86384,7 +86417,12 @@ const parse_safeDecode = /* @__PURE__ */ _safeDecode(ZodRealError);
 const parse_safeEncodeAsync = /* @__PURE__ */ _safeEncodeAsync(ZodRealError);
 const parse_safeDecodeAsync = /* @__PURE__ */ _safeDecodeAsync(ZodRealError);
 
-;// CONCATENATED MODULE: ../../node_modules/zod/v4/classic/schemas.js
+;// ../../node_modules/zod/v4/classic/schemas.js
+/* unused harmony import specifier */ var classic_schemas_core;
+/* unused harmony import specifier */ var classic_schemas_util;
+/* unused harmony import specifier */ var processors;
+/* unused harmony import specifier */ var schemas_regexes;
+/* unused harmony import specifier */ var schemas_checks;
 
 
 
@@ -86748,7 +86786,7 @@ const ZodEmail = /*@__PURE__*/ $constructor("ZodEmail", (inst, def) => {
     ZodStringFormat.init(inst, def);
 });
 function schemas_email(params) {
-    return core._email(ZodEmail, params);
+    return classic_schemas_core._email(ZodEmail, params);
 }
 const ZodGUID = /*@__PURE__*/ $constructor("ZodGUID", (inst, def) => {
     // ZodStringFormat.init(inst, def);
@@ -86756,7 +86794,7 @@ const ZodGUID = /*@__PURE__*/ $constructor("ZodGUID", (inst, def) => {
     ZodStringFormat.init(inst, def);
 });
 function schemas_guid(params) {
-    return core._guid(ZodGUID, params);
+    return classic_schemas_core._guid(ZodGUID, params);
 }
 const ZodUUID = /*@__PURE__*/ $constructor("ZodUUID", (inst, def) => {
     // ZodStringFormat.init(inst, def);
@@ -86764,18 +86802,18 @@ const ZodUUID = /*@__PURE__*/ $constructor("ZodUUID", (inst, def) => {
     ZodStringFormat.init(inst, def);
 });
 function schemas_uuid(params) {
-    return core._uuid(ZodUUID, params);
+    return classic_schemas_core._uuid(ZodUUID, params);
 }
 function uuidv4(params) {
-    return core._uuidv4(ZodUUID, params);
+    return classic_schemas_core._uuidv4(ZodUUID, params);
 }
 // ZodUUIDv6
 function uuidv6(params) {
-    return core._uuidv6(ZodUUID, params);
+    return classic_schemas_core._uuidv6(ZodUUID, params);
 }
 // ZodUUIDv7
 function uuidv7(params) {
-    return core._uuidv7(ZodUUID, params);
+    return classic_schemas_core._uuidv7(ZodUUID, params);
 }
 const ZodURL = /*@__PURE__*/ $constructor("ZodURL", (inst, def) => {
     // ZodStringFormat.init(inst, def);
@@ -86783,13 +86821,13 @@ const ZodURL = /*@__PURE__*/ $constructor("ZodURL", (inst, def) => {
     ZodStringFormat.init(inst, def);
 });
 function url(params) {
-    return core._url(ZodURL, params);
+    return classic_schemas_core._url(ZodURL, params);
 }
 function httpUrl(params) {
-    return core._url(ZodURL, {
-        protocol: regexes.httpProtocol,
-        hostname: regexes.domain,
-        ...util.normalizeParams(params),
+    return classic_schemas_core._url(ZodURL, {
+        protocol: schemas_regexes.httpProtocol,
+        hostname: schemas_regexes.domain,
+        ...classic_schemas_util.normalizeParams(params),
     });
 }
 const ZodEmoji = /*@__PURE__*/ $constructor("ZodEmoji", (inst, def) => {
@@ -86798,7 +86836,7 @@ const ZodEmoji = /*@__PURE__*/ $constructor("ZodEmoji", (inst, def) => {
     ZodStringFormat.init(inst, def);
 });
 function schemas_emoji(params) {
-    return core._emoji(ZodEmoji, params);
+    return classic_schemas_core._emoji(ZodEmoji, params);
 }
 const ZodNanoID = /*@__PURE__*/ $constructor("ZodNanoID", (inst, def) => {
     // ZodStringFormat.init(inst, def);
@@ -86806,7 +86844,7 @@ const ZodNanoID = /*@__PURE__*/ $constructor("ZodNanoID", (inst, def) => {
     ZodStringFormat.init(inst, def);
 });
 function schemas_nanoid(params) {
-    return core._nanoid(ZodNanoID, params);
+    return classic_schemas_core._nanoid(ZodNanoID, params);
 }
 /**
  * @deprecated CUID v1 is deprecated by its authors due to information leakage
@@ -86826,7 +86864,7 @@ const ZodCUID = /*@__PURE__*/ $constructor("ZodCUID", (inst, def) => {
  * See https://github.com/paralleldrive/cuid.
  */
 function schemas_cuid(params) {
-    return core._cuid(ZodCUID, params);
+    return classic_schemas_core._cuid(ZodCUID, params);
 }
 const ZodCUID2 = /*@__PURE__*/ $constructor("ZodCUID2", (inst, def) => {
     // ZodStringFormat.init(inst, def);
@@ -86834,7 +86872,7 @@ const ZodCUID2 = /*@__PURE__*/ $constructor("ZodCUID2", (inst, def) => {
     ZodStringFormat.init(inst, def);
 });
 function schemas_cuid2(params) {
-    return core._cuid2(ZodCUID2, params);
+    return classic_schemas_core._cuid2(ZodCUID2, params);
 }
 const ZodULID = /*@__PURE__*/ $constructor("ZodULID", (inst, def) => {
     // ZodStringFormat.init(inst, def);
@@ -86842,7 +86880,7 @@ const ZodULID = /*@__PURE__*/ $constructor("ZodULID", (inst, def) => {
     ZodStringFormat.init(inst, def);
 });
 function schemas_ulid(params) {
-    return core._ulid(ZodULID, params);
+    return classic_schemas_core._ulid(ZodULID, params);
 }
 const ZodXID = /*@__PURE__*/ $constructor("ZodXID", (inst, def) => {
     // ZodStringFormat.init(inst, def);
@@ -86850,7 +86888,7 @@ const ZodXID = /*@__PURE__*/ $constructor("ZodXID", (inst, def) => {
     ZodStringFormat.init(inst, def);
 });
 function schemas_xid(params) {
-    return core._xid(ZodXID, params);
+    return classic_schemas_core._xid(ZodXID, params);
 }
 const ZodKSUID = /*@__PURE__*/ $constructor("ZodKSUID", (inst, def) => {
     // ZodStringFormat.init(inst, def);
@@ -86858,7 +86896,7 @@ const ZodKSUID = /*@__PURE__*/ $constructor("ZodKSUID", (inst, def) => {
     ZodStringFormat.init(inst, def);
 });
 function schemas_ksuid(params) {
-    return core._ksuid(ZodKSUID, params);
+    return classic_schemas_core._ksuid(ZodKSUID, params);
 }
 const ZodIPv4 = /*@__PURE__*/ $constructor("ZodIPv4", (inst, def) => {
     // ZodStringFormat.init(inst, def);
@@ -86866,15 +86904,15 @@ const ZodIPv4 = /*@__PURE__*/ $constructor("ZodIPv4", (inst, def) => {
     ZodStringFormat.init(inst, def);
 });
 function schemas_ipv4(params) {
-    return core._ipv4(ZodIPv4, params);
+    return classic_schemas_core._ipv4(ZodIPv4, params);
 }
-const ZodMAC = /*@__PURE__*/ (/* unused pure expression or super */ null && (core.$constructor("ZodMAC", (inst, def) => {
+const ZodMAC = /*@__PURE__*/ (/* unused pure expression or super */ null && (classic_schemas_core.$constructor("ZodMAC", (inst, def) => {
     // ZodStringFormat.init(inst, def);
-    core.$ZodMAC.init(inst, def);
+    classic_schemas_core.$ZodMAC.init(inst, def);
     ZodStringFormat.init(inst, def);
 })));
 function schemas_mac(params) {
-    return core._mac(ZodMAC, params);
+    return classic_schemas_core._mac(ZodMAC, params);
 }
 const ZodIPv6 = /*@__PURE__*/ $constructor("ZodIPv6", (inst, def) => {
     // ZodStringFormat.init(inst, def);
@@ -86882,21 +86920,21 @@ const ZodIPv6 = /*@__PURE__*/ $constructor("ZodIPv6", (inst, def) => {
     ZodStringFormat.init(inst, def);
 });
 function schemas_ipv6(params) {
-    return core._ipv6(ZodIPv6, params);
+    return classic_schemas_core._ipv6(ZodIPv6, params);
 }
 const ZodCIDRv4 = /*@__PURE__*/ $constructor("ZodCIDRv4", (inst, def) => {
     $ZodCIDRv4.init(inst, def);
     ZodStringFormat.init(inst, def);
 });
 function schemas_cidrv4(params) {
-    return core._cidrv4(ZodCIDRv4, params);
+    return classic_schemas_core._cidrv4(ZodCIDRv4, params);
 }
 const ZodCIDRv6 = /*@__PURE__*/ $constructor("ZodCIDRv6", (inst, def) => {
     $ZodCIDRv6.init(inst, def);
     ZodStringFormat.init(inst, def);
 });
 function schemas_cidrv6(params) {
-    return core._cidrv6(ZodCIDRv6, params);
+    return classic_schemas_core._cidrv6(ZodCIDRv6, params);
 }
 const ZodBase64 = /*@__PURE__*/ $constructor("ZodBase64", (inst, def) => {
     // ZodStringFormat.init(inst, def);
@@ -86904,7 +86942,7 @@ const ZodBase64 = /*@__PURE__*/ $constructor("ZodBase64", (inst, def) => {
     ZodStringFormat.init(inst, def);
 });
 function schemas_base64(params) {
-    return core._base64(ZodBase64, params);
+    return classic_schemas_core._base64(ZodBase64, params);
 }
 const ZodBase64URL = /*@__PURE__*/ $constructor("ZodBase64URL", (inst, def) => {
     // ZodStringFormat.init(inst, def);
@@ -86912,7 +86950,7 @@ const ZodBase64URL = /*@__PURE__*/ $constructor("ZodBase64URL", (inst, def) => {
     ZodStringFormat.init(inst, def);
 });
 function schemas_base64url(params) {
-    return core._base64url(ZodBase64URL, params);
+    return classic_schemas_core._base64url(ZodBase64URL, params);
 }
 const ZodE164 = /*@__PURE__*/ $constructor("ZodE164", (inst, def) => {
     // ZodStringFormat.init(inst, def);
@@ -86920,21 +86958,21 @@ const ZodE164 = /*@__PURE__*/ $constructor("ZodE164", (inst, def) => {
     ZodStringFormat.init(inst, def);
 });
 function schemas_e164(params) {
-    return core._e164(ZodE164, params);
+    return classic_schemas_core._e164(ZodE164, params);
 }
-const ZodCreditCard = /*@__PURE__*/ (/* unused pure expression or super */ null && (core.$constructor("ZodCreditCard", (inst, def) => {
-    core.$ZodCreditCard.init(inst, def);
+const ZodCreditCard = /*@__PURE__*/ (/* unused pure expression or super */ null && (classic_schemas_core.$constructor("ZodCreditCard", (inst, def) => {
+    classic_schemas_core.$ZodCreditCard.init(inst, def);
     ZodStringFormat.init(inst, def);
 })));
 function schemas_creditCard(params) {
-    return core._creditCard(ZodCreditCard, params);
+    return classic_schemas_core._creditCard(ZodCreditCard, params);
 }
-const ZodIBAN = /*@__PURE__*/ (/* unused pure expression or super */ null && (core.$constructor("ZodIBAN", (inst, def) => {
-    core.$ZodIBAN.init(inst, def);
+const ZodIBAN = /*@__PURE__*/ (/* unused pure expression or super */ null && (classic_schemas_core.$constructor("ZodIBAN", (inst, def) => {
+    classic_schemas_core.$ZodIBAN.init(inst, def);
     ZodStringFormat.init(inst, def);
 })));
 function schemas_iban(params) {
-    return core._iban(ZodIBAN, params);
+    return classic_schemas_core._iban(ZodIBAN, params);
 }
 const ZodJWT = /*@__PURE__*/ $constructor("ZodJWT", (inst, def) => {
     // ZodStringFormat.init(inst, def);
@@ -86942,32 +86980,32 @@ const ZodJWT = /*@__PURE__*/ $constructor("ZodJWT", (inst, def) => {
     ZodStringFormat.init(inst, def);
 });
 function jwt(params) {
-    return core._jwt(ZodJWT, params);
+    return classic_schemas_core._jwt(ZodJWT, params);
 }
-const ZodCustomStringFormat = /*@__PURE__*/ (/* unused pure expression or super */ null && (core.$constructor("ZodCustomStringFormat", (inst, def) => {
+const ZodCustomStringFormat = /*@__PURE__*/ (/* unused pure expression or super */ null && (classic_schemas_core.$constructor("ZodCustomStringFormat", (inst, def) => {
     // ZodStringFormat.init(inst, def);
-    core.$ZodCustomStringFormat.init(inst, def);
+    classic_schemas_core.$ZodCustomStringFormat.init(inst, def);
     ZodStringFormat.init(inst, def);
 })));
 function stringFormat(format, fnOrRegex, _params = {}) {
-    return core._stringFormat(ZodCustomStringFormat, format, fnOrRegex, _params);
+    return classic_schemas_core._stringFormat(ZodCustomStringFormat, format, fnOrRegex, _params);
 }
 function schemas_hostname(_params) {
-    return core._stringFormat(ZodCustomStringFormat, "hostname", regexes.hostname, _params);
+    return classic_schemas_core._stringFormat(ZodCustomStringFormat, "hostname", schemas_regexes.hostname, _params);
 }
 function schemas_hex(_params) {
-    return core._stringFormat(ZodCustomStringFormat, "hex", regexes.hex, _params);
+    return classic_schemas_core._stringFormat(ZodCustomStringFormat, "hex", schemas_regexes.hex, _params);
 }
 function schemas_currencyCode(_params) {
-    return core._stringFormat(ZodCustomStringFormat, "currency_code", regexes.currencyCode, _params);
+    return classic_schemas_core._stringFormat(ZodCustomStringFormat, "currency_code", schemas_regexes.currencyCode, _params);
 }
 function hash(alg, params) {
     const enc = params?.enc ?? "hex";
     const format = `${alg}_${enc}`;
-    const regex = core.regexes[format];
+    const regex = classic_schemas_core.regexes[format];
     if (!regex)
         throw new Error(`Unrecognized hash format: ${format}`);
-    return core._stringFormat(ZodCustomStringFormat, format, regex, params);
+    return classic_schemas_core._stringFormat(ZodCustomStringFormat, format, regex, params);
 }
 const ZodNumber = /*@__PURE__*/ $constructor("ZodNumber", (inst, def) => {
     $ZodNumber.init(inst, def);
@@ -87047,16 +87085,16 @@ function schemas_int(params) {
     return _int(ZodNumberFormat, params);
 }
 function float32(params) {
-    return core._float32(ZodNumberFormat, params);
+    return classic_schemas_core._float32(ZodNumberFormat, params);
 }
 function float64(params) {
-    return core._float64(ZodNumberFormat, params);
+    return classic_schemas_core._float64(ZodNumberFormat, params);
 }
 function int32(params) {
-    return core._int32(ZodNumberFormat, params);
+    return classic_schemas_core._int32(ZodNumberFormat, params);
 }
 function uint32(params) {
-    return core._uint32(ZodNumberFormat, params);
+    return classic_schemas_core._uint32(ZodNumberFormat, params);
 }
 const ZodBoolean = /*@__PURE__*/ $constructor("ZodBoolean", (inst, def) => {
     $ZodBoolean.init(inst, def);
@@ -87066,96 +87104,96 @@ const ZodBoolean = /*@__PURE__*/ $constructor("ZodBoolean", (inst, def) => {
 function schemas_boolean(params) {
     return _boolean(ZodBoolean, params);
 }
-const ZodBigInt = /*@__PURE__*/ $constructor("ZodBigInt", (inst, def) => {
-    $ZodBigInt.init(inst, def);
+const ZodBigInt = /*@__PURE__*/ (/* unused pure expression or super */ null && (classic_schemas_core.$constructor("ZodBigInt", (inst, def) => {
+    classic_schemas_core.$ZodBigInt.init(inst, def);
     ZodType.init(inst, def);
-    inst._zod.processJSONSchema = (ctx, json, params) => bigintProcessor(inst, ctx, json, params);
+    inst._zod.processJSONSchema = (ctx, json, params) => processors.bigintProcessor(inst, ctx, json, params);
 }, 
-/*@__PURE__*/ derived({
-    minValue: (inst) => aggregateChecks(inst).minimum ?? null,
-    maxValue: (inst) => aggregateChecks(inst).maximum ?? null,
-    format: (inst) => aggregateChecks(inst).format ?? null,
+/*@__PURE__*/ classic_schemas_util.derived({
+    minValue: (inst) => processors.aggregateChecks(inst).minimum ?? null,
+    maxValue: (inst) => processors.aggregateChecks(inst).maximum ?? null,
+    format: (inst) => processors.aggregateChecks(inst).format ?? null,
 }, {
     gte(value, params) {
-        return this.check(_gte(value, params));
+        return this.check(schemas_checks.gte(value, params));
     },
     min(value, params) {
-        return this.check(_gte(value, params));
+        return this.check(schemas_checks.gte(value, params));
     },
     gt(value, params) {
-        return this.check(_gt(value, params));
+        return this.check(schemas_checks.gt(value, params));
     },
     lt(value, params) {
-        return this.check(_lt(value, params));
+        return this.check(schemas_checks.lt(value, params));
     },
     lte(value, params) {
-        return this.check(_lte(value, params));
+        return this.check(schemas_checks.lte(value, params));
     },
     max(value, params) {
-        return this.check(_lte(value, params));
+        return this.check(schemas_checks.lte(value, params));
     },
     positive(params) {
-        return this.check(_gt(BigInt(0), params));
+        return this.check(schemas_checks.gt(BigInt(0), params));
     },
     negative(params) {
-        return this.check(_lt(BigInt(0), params));
+        return this.check(schemas_checks.lt(BigInt(0), params));
     },
     nonpositive(params) {
-        return this.check(_lte(BigInt(0), params));
+        return this.check(schemas_checks.lte(BigInt(0), params));
     },
     nonnegative(params) {
-        return this.check(_gte(BigInt(0), params));
+        return this.check(schemas_checks.gte(BigInt(0), params));
     },
     multipleOf(value, params) {
-        return this.check(_multipleOf(value, params));
+        return this.check(schemas_checks.multipleOf(value, params));
     },
-}));
+}))));
 function schemas_bigint(params) {
-    return core._bigint(ZodBigInt, params);
+    return classic_schemas_core._bigint(ZodBigInt, params);
 }
-const ZodBigIntFormat = /*@__PURE__*/ (/* unused pure expression or super */ null && (core.$constructor("ZodBigIntFormat", (inst, def) => {
-    core.$ZodBigIntFormat.init(inst, def);
+const ZodBigIntFormat = /*@__PURE__*/ (/* unused pure expression or super */ null && (classic_schemas_core.$constructor("ZodBigIntFormat", (inst, def) => {
+    classic_schemas_core.$ZodBigIntFormat.init(inst, def);
     ZodBigInt.init(inst, def);
 })));
 function int64(params) {
-    return core._int64(ZodBigIntFormat, params);
+    return classic_schemas_core._int64(ZodBigIntFormat, params);
 }
 function uint64(params) {
-    return core._uint64(ZodBigIntFormat, params);
+    return classic_schemas_core._uint64(ZodBigIntFormat, params);
 }
-const ZodSymbol = /*@__PURE__*/ (/* unused pure expression or super */ null && (core.$constructor("ZodSymbol", (inst, def) => {
-    core.$ZodSymbol.init(inst, def);
+const ZodSymbol = /*@__PURE__*/ (/* unused pure expression or super */ null && (classic_schemas_core.$constructor("ZodSymbol", (inst, def) => {
+    classic_schemas_core.$ZodSymbol.init(inst, def);
     ZodType.init(inst, def);
     inst._zod.processJSONSchema = (ctx, json, params) => processors.symbolProcessor(inst, ctx, json, params);
 })));
 function symbol(params) {
-    return core._symbol(ZodSymbol, params);
+    return classic_schemas_core._symbol(ZodSymbol, params);
 }
-const ZodUndefined = /*@__PURE__*/ (/* unused pure expression or super */ null && (core.$constructor("ZodUndefined", (inst, def) => {
-    core.$ZodUndefined.init(inst, def);
+const ZodUndefined = /*@__PURE__*/ (/* unused pure expression or super */ null && (classic_schemas_core.$constructor("ZodUndefined", (inst, def) => {
+    classic_schemas_core.$ZodUndefined.init(inst, def);
     ZodType.init(inst, def);
     inst._zod.processJSONSchema = (ctx, json, params) => processors.undefinedProcessor(inst, ctx, json, params);
 })));
 function schemas_undefined(params) {
-    return core._undefined(ZodUndefined, params);
+    return classic_schemas_core._undefined(ZodUndefined, params);
 }
 
-const ZodNull = /*@__PURE__*/ (/* unused pure expression or super */ null && (core.$constructor("ZodNull", (inst, def) => {
-    core.$ZodNull.init(inst, def);
+const ZodNull = /*@__PURE__*/ (/* unused pure expression or super */ null && (classic_schemas_core.$constructor("ZodNull", (inst, def) => {
+    classic_schemas_core.$ZodNull.init(inst, def);
     ZodType.init(inst, def);
     inst._zod.processJSONSchema = (ctx, json, params) => processors.nullProcessor(inst, ctx, json, params);
 })));
 function schemas_null(params) {
-    return core._null(ZodNull, params);
+    return classic_schemas_core._null(ZodNull, params);
 }
 
-const ZodAny = /*@__PURE__*/ (/* unused pure expression or super */ null && (core.$constructor("ZodAny", (inst, def) => {
-    core.$ZodAny.init(inst, def);
+const ZodAny = /*@__PURE__*/ (/* unused pure expression or super */ null && (classic_schemas_core.$constructor("ZodAny", (inst, def) => {
+    classic_schemas_core.$ZodAny.init(inst, def);
     ZodType.init(inst, def);
     inst._zod.processJSONSchema = (ctx, json, params) => processors.anyProcessor(inst, ctx, json, params);
 })));
 function any() {
-    return core._any(ZodAny);
+    return classic_schemas_core._any(ZodAny);
 }
 const ZodUnknown = /*@__PURE__*/ $constructor("ZodUnknown", (inst, def) => {
     $ZodUnknown.init(inst, def);
@@ -87173,34 +87211,34 @@ const ZodNever = /*@__PURE__*/ $constructor("ZodNever", (inst, def) => {
 function never(params) {
     return _never(ZodNever, params);
 }
-const ZodVoid = /*@__PURE__*/ (/* unused pure expression or super */ null && (core.$constructor("ZodVoid", (inst, def) => {
-    core.$ZodVoid.init(inst, def);
+const ZodVoid = /*@__PURE__*/ (/* unused pure expression or super */ null && (classic_schemas_core.$constructor("ZodVoid", (inst, def) => {
+    classic_schemas_core.$ZodVoid.init(inst, def);
     ZodType.init(inst, def);
     inst._zod.processJSONSchema = (ctx, json, params) => processors.voidProcessor(inst, ctx, json, params);
 })));
 function schemas_void(params) {
-    return core._void(ZodVoid, params);
+    return classic_schemas_core._void(ZodVoid, params);
 }
 
-const ZodDate = /*@__PURE__*/ $constructor("ZodDate", (inst, def) => {
-    $ZodDate.init(inst, def);
+const ZodDate = /*@__PURE__*/ (/* unused pure expression or super */ null && (classic_schemas_core.$constructor("ZodDate", (inst, def) => {
+    classic_schemas_core.$ZodDate.init(inst, def);
     ZodType.init(inst, def);
-    inst._zod.processJSONSchema = (ctx, json, params) => dateProcessor(inst, ctx, json, params);
-    inst.min = (value, params) => inst.check(_gte(value, params));
-    inst.max = (value, params) => inst.check(_lte(value, params));
+    inst._zod.processJSONSchema = (ctx, json, params) => processors.dateProcessor(inst, ctx, json, params);
+    inst.min = (value, params) => inst.check(schemas_checks.gte(value, params));
+    inst.max = (value, params) => inst.check(schemas_checks.lte(value, params));
 }, 
-/*@__PURE__*/ derived({
+/*@__PURE__*/ classic_schemas_util.derived({
     minDate: (inst) => {
-        const { minimum } = aggregateChecks(inst);
+        const { minimum } = processors.aggregateChecks(inst);
         return minimum ? new Date(minimum) : null;
     },
     maxDate: (inst) => {
-        const { maximum } = aggregateChecks(inst);
+        const { maximum } = processors.aggregateChecks(inst);
         return maximum ? new Date(maximum) : null;
     },
-}, {}));
+}, {}))));
 function schemas_date(params) {
-    return core._date(ZodDate, params);
+    return classic_schemas_core._date(ZodDate, params);
 }
 const ZodArray = /*@__PURE__*/ $constructor("ZodArray", (inst, def) => {
     _ensureDefaultMemoizer();
@@ -87298,7 +87336,7 @@ function strictObject(shape, params) {
         type: "object",
         shape,
         catchall: never(),
-        ...util.normalizeParams(params),
+        ...classic_schemas_util.normalizeParams(params),
     });
 }
 // looseObject
@@ -87307,7 +87345,7 @@ function looseObject(shape, params) {
         type: "object",
         shape,
         catchall: unknown(),
-        ...util.normalizeParams(params),
+        ...classic_schemas_util.normalizeParams(params),
     });
 }
 const ZodUnion = /*@__PURE__*/ $constructor("ZodUnion", (inst, def) => {
@@ -87323,9 +87361,9 @@ function union(options, params) {
         ...normalizeParams(params),
     });
 }
-const ZodXor = /*@__PURE__*/ (/* unused pure expression or super */ null && (core.$constructor("ZodXor", (inst, def) => {
+const ZodXor = /*@__PURE__*/ (/* unused pure expression or super */ null && (classic_schemas_core.$constructor("ZodXor", (inst, def) => {
     ZodUnion.init(inst, def);
-    core.$ZodXor.init(inst, def);
+    classic_schemas_core.$ZodXor.init(inst, def);
     inst._zod.processJSONSchema = (ctx, json, params) => processors.unionProcessor(inst, ctx, json, params);
     inst.options = def.options;
 })));
@@ -87337,12 +87375,12 @@ function xor(options, params) {
         type: "union",
         options: options,
         inclusive: false,
-        ...util.normalizeParams(params),
+        ...classic_schemas_util.normalizeParams(params),
     });
 }
-const ZodDiscriminatedUnion = /*@__PURE__*/ (/* unused pure expression or super */ null && (core.$constructor("ZodDiscriminatedUnion", (inst, def) => {
+const ZodDiscriminatedUnion = /*@__PURE__*/ (/* unused pure expression or super */ null && (classic_schemas_core.$constructor("ZodDiscriminatedUnion", (inst, def) => {
     ZodUnion.init(inst, def);
-    core.$ZodDiscriminatedUnion.init(inst, def);
+    classic_schemas_core.$ZodDiscriminatedUnion.init(inst, def);
 })));
 function discriminatedUnion(discriminator, options, params) {
     // const [options, params] = args;
@@ -87350,7 +87388,7 @@ function discriminatedUnion(discriminator, options, params) {
         type: "union",
         options: options,
         discriminator,
-        ...util.normalizeParams(params),
+        ...classic_schemas_util.normalizeParams(params),
     });
 }
 const ZodIntersection = /*@__PURE__*/ $constructor("ZodIntersection", (inst, def) => {
@@ -87365,11 +87403,11 @@ function intersection(left, right) {
         right: right,
     });
 }
-const ZodTuple = /*@__PURE__*/ $constructor("ZodTuple", (inst, def) => {
+const ZodTuple = /*@__PURE__*/ (/* unused pure expression or super */ null && (classic_schemas_core.$constructor("ZodTuple", (inst, def) => {
     _ensureDefaultMemoizer();
-    $ZodTuple.init(inst, def);
+    classic_schemas_core.$ZodTuple.init(inst, def);
     ZodType.init(inst, def);
-    inst._zod.processJSONSchema = (ctx, json, params) => tupleProcessor(inst, ctx, json, params);
+    inst._zod.processJSONSchema = (ctx, json, params) => processors.tupleProcessor(inst, ctx, json, params);
 }, {
     rest(rest) {
         return this.clone({
@@ -87387,16 +87425,16 @@ const ZodTuple = /*@__PURE__*/ $constructor("ZodTuple", (inst, def) => {
             items: def.items.map((item) => new ZodOptional({ type: "optional", innerType: item })),
         });
     },
-});
+})));
 function tuple(items, _paramsOrRest, _params) {
-    const hasRest = _paramsOrRest instanceof core.$ZodType;
+    const hasRest = _paramsOrRest instanceof classic_schemas_core.$ZodType;
     const params = hasRest ? _params : _paramsOrRest;
     const rest = hasRest ? _paramsOrRest : null;
     return new ZodTuple({
         type: "tuple",
         items: items,
         rest,
-        ...util.normalizeParams(params),
+        ...classic_schemas_util.normalizeParams(params),
     });
 }
 const ZodRecord = /*@__PURE__*/ $constructor("ZodRecord", (inst, def) => {
@@ -87430,7 +87468,7 @@ function partialRecord(keyType, valueType, params) {
         type: "record",
         keyType,
         valueType: valueType,
-        ...util.normalizeParams(params),
+        ...classic_schemas_util.normalizeParams(params),
         partial: true,
     });
 }
@@ -87440,44 +87478,44 @@ function looseRecord(keyType, valueType, params) {
         keyType,
         valueType: valueType,
         mode: "loose",
-        ...util.normalizeParams(params),
+        ...classic_schemas_util.normalizeParams(params),
     });
 }
-const ZodMap = /*@__PURE__*/ (/* unused pure expression or super */ null && (core.$constructor("ZodMap", (inst, def) => {
+const ZodMap = /*@__PURE__*/ (/* unused pure expression or super */ null && (classic_schemas_core.$constructor("ZodMap", (inst, def) => {
     _ensureDefaultMemoizer();
-    core.$ZodMap.init(inst, def);
+    classic_schemas_core.$ZodMap.init(inst, def);
     ZodType.init(inst, def);
     inst._zod.processJSONSchema = (ctx, json, params) => processors.mapProcessor(inst, ctx, json, params);
     inst.keyType = def.keyType;
     inst.valueType = def.valueType;
-    inst.min = (...args) => inst.check(core._minSize(...args));
-    inst.nonempty = (params) => inst.check(core._minSize(1, params));
-    inst.max = (...args) => inst.check(core._maxSize(...args));
-    inst.size = (...args) => inst.check(core._size(...args));
+    inst.min = (...args) => inst.check(classic_schemas_core._minSize(...args));
+    inst.nonempty = (params) => inst.check(classic_schemas_core._minSize(1, params));
+    inst.max = (...args) => inst.check(classic_schemas_core._maxSize(...args));
+    inst.size = (...args) => inst.check(classic_schemas_core._size(...args));
 })));
 function schemas_map(keyType, valueType, params) {
     return new ZodMap({
         type: "map",
         keyType: keyType,
         valueType: valueType,
-        ...util.normalizeParams(params),
+        ...classic_schemas_util.normalizeParams(params),
     });
 }
-const ZodSet = /*@__PURE__*/ (/* unused pure expression or super */ null && (core.$constructor("ZodSet", (inst, def) => {
+const ZodSet = /*@__PURE__*/ (/* unused pure expression or super */ null && (classic_schemas_core.$constructor("ZodSet", (inst, def) => {
     _ensureDefaultMemoizer();
-    core.$ZodSet.init(inst, def);
+    classic_schemas_core.$ZodSet.init(inst, def);
     ZodType.init(inst, def);
     inst._zod.processJSONSchema = (ctx, json, params) => processors.setProcessor(inst, ctx, json, params);
-    inst.min = (...args) => inst.check(core._minSize(...args));
-    inst.nonempty = (params) => inst.check(core._minSize(1, params));
-    inst.max = (...args) => inst.check(core._maxSize(...args));
-    inst.size = (...args) => inst.check(core._size(...args));
+    inst.min = (...args) => inst.check(classic_schemas_core._minSize(...args));
+    inst.nonempty = (params) => inst.check(classic_schemas_core._minSize(1, params));
+    inst.max = (...args) => inst.check(classic_schemas_core._maxSize(...args));
+    inst.size = (...args) => inst.check(classic_schemas_core._size(...args));
 })));
 function schemas_set(valueType, params) {
     return new ZodSet({
         type: "set",
         valueType: valueType,
-        ...util.normalizeParams(params),
+        ...classic_schemas_util.normalizeParams(params),
     });
 }
 const ZodEnum = /*@__PURE__*/ $constructor("ZodEnum", (inst, def) => {
@@ -87541,7 +87579,7 @@ function nativeEnum(entries, params) {
     return new ZodEnum({
         type: "enum",
         entries,
-        ...util.normalizeParams(params),
+        ...classic_schemas_util.normalizeParams(params),
     });
 }
 const ZodLiteral = /*@__PURE__*/ $constructor("ZodLiteral", (inst, def) => {
@@ -87565,16 +87603,16 @@ function literal(value, params) {
         ...normalizeParams(params),
     });
 }
-const ZodFile = /*@__PURE__*/ (/* unused pure expression or super */ null && (core.$constructor("ZodFile", (inst, def) => {
-    core.$ZodFile.init(inst, def);
+const ZodFile = /*@__PURE__*/ (/* unused pure expression or super */ null && (classic_schemas_core.$constructor("ZodFile", (inst, def) => {
+    classic_schemas_core.$ZodFile.init(inst, def);
     ZodType.init(inst, def);
     inst._zod.processJSONSchema = (ctx, json, params) => processors.fileProcessor(inst, ctx, json, params);
-    inst.min = (size, params) => inst.check(core._minSize(size, params));
-    inst.max = (size, params) => inst.check(core._maxSize(size, params));
-    inst.mime = (types, params) => inst.check(core._mime(Array.isArray(types) ? types : [types], params));
+    inst.min = (size, params) => inst.check(classic_schemas_core._minSize(size, params));
+    inst.max = (size, params) => inst.check(classic_schemas_core._maxSize(size, params));
+    inst.mime = (types, params) => inst.check(classic_schemas_core._mime(Array.isArray(types) ? types : [types], params));
 })));
 function file(params) {
-    return core._file(ZodFile, params);
+    return classic_schemas_core._file(ZodFile, params);
 }
 const ZodTransform = /*@__PURE__*/ $constructor("ZodTransform", (inst, def) => {
     _ensureDefaultMemoizer();
@@ -87703,8 +87741,8 @@ function nonoptional(innerType, params) {
         ...normalizeParams(params),
     });
 }
-const ZodSuccess = /*@__PURE__*/ (/* unused pure expression or super */ null && (core.$constructor("ZodSuccess", (inst, def) => {
-    core.$ZodSuccess.init(inst, def);
+const ZodSuccess = /*@__PURE__*/ (/* unused pure expression or super */ null && (classic_schemas_core.$constructor("ZodSuccess", (inst, def) => {
+    classic_schemas_core.$ZodSuccess.init(inst, def);
     ZodType.init(inst, def);
     inst._zod.processJSONSchema = (ctx, json, params) => processors.successProcessor(inst, ctx, json, params);
     inst.unwrap = () => inst._zod.def.innerType;
@@ -87730,13 +87768,13 @@ function schemas_catch(innerType, catchValue) {
     });
 }
 
-const ZodNaN = /*@__PURE__*/ (/* unused pure expression or super */ null && (core.$constructor("ZodNaN", (inst, def) => {
-    core.$ZodNaN.init(inst, def);
+const ZodNaN = /*@__PURE__*/ (/* unused pure expression or super */ null && (classic_schemas_core.$constructor("ZodNaN", (inst, def) => {
+    classic_schemas_core.$ZodNaN.init(inst, def);
     ZodType.init(inst, def);
     inst._zod.processJSONSchema = (ctx, json, params) => processors.nanProcessor(inst, ctx, json, params);
 })));
 function nan(params) {
-    return core._nan(ZodNaN, params);
+    return classic_schemas_core._nan(ZodNaN, params);
 }
 const ZodPipe = /*@__PURE__*/ $constructor("ZodPipe", (inst, def) => {
     $ZodPipe.init(inst, def);
@@ -87753,9 +87791,9 @@ function pipe(in_, out) {
         // ...util.normalizeParams(params),
     });
 }
-const ZodCodec = /*@__PURE__*/ (/* unused pure expression or super */ null && (core.$constructor("ZodCodec", (inst, def) => {
+const ZodCodec = /*@__PURE__*/ (/* unused pure expression or super */ null && (classic_schemas_core.$constructor("ZodCodec", (inst, def) => {
     ZodPipe.init(inst, def);
-    core.$ZodCodec.init(inst, def);
+    classic_schemas_core.$ZodCodec.init(inst, def);
 })));
 function codec(in_, out, params) {
     return new ZodCodec({
@@ -87792,8 +87830,8 @@ function readonly(innerType) {
         innerType: innerType,
     });
 }
-const ZodTemplateLiteral = /*@__PURE__*/ (/* unused pure expression or super */ null && (core.$constructor("ZodTemplateLiteral", (inst, def) => {
-    core.$ZodTemplateLiteral.init(inst, def);
+const ZodTemplateLiteral = /*@__PURE__*/ (/* unused pure expression or super */ null && (classic_schemas_core.$constructor("ZodTemplateLiteral", (inst, def) => {
+    classic_schemas_core.$ZodTemplateLiteral.init(inst, def);
     ZodType.init(inst, def);
     inst._zod.processJSONSchema = (ctx, json, params) => processors.templateLiteralProcessor(inst, ctx, json, params);
 })));
@@ -87801,11 +87839,11 @@ function templateLiteral(parts, params) {
     return new ZodTemplateLiteral({
         type: "template_literal",
         parts,
-        ...util.normalizeParams(params),
+        ...classic_schemas_util.normalizeParams(params),
     });
 }
-const ZodLazy = /*@__PURE__*/ (/* unused pure expression or super */ null && (core.$constructor("ZodLazy", (inst, def) => {
-    core.$ZodLazy.init(inst, def);
+const ZodLazy = /*@__PURE__*/ (/* unused pure expression or super */ null && (classic_schemas_core.$constructor("ZodLazy", (inst, def) => {
+    classic_schemas_core.$ZodLazy.init(inst, def);
     ZodType.init(inst, def);
     inst._zod.processJSONSchema = (ctx, json, params) => processors.lazyProcessor(inst, ctx, json, params);
     inst.unwrap = () => inst._zod.def.getter();
@@ -87816,8 +87854,8 @@ function lazy(getter) {
         getter: getter,
     });
 }
-const ZodPromise = /*@__PURE__*/ (/* unused pure expression or super */ null && (core.$constructor("ZodPromise", (inst, def) => {
-    core.$ZodPromise.init(inst, def);
+const ZodPromise = /*@__PURE__*/ (/* unused pure expression or super */ null && (classic_schemas_core.$constructor("ZodPromise", (inst, def) => {
+    classic_schemas_core.$ZodPromise.init(inst, def);
     ZodType.init(inst, def);
     inst._zod.processJSONSchema = (ctx, json, params) => processors.promiseProcessor(inst, ctx, json, params);
     inst.unwrap = () => inst._zod.def.innerType;
@@ -87828,8 +87866,8 @@ function schemas_promise(innerType) {
         innerType: innerType,
     });
 }
-const ZodFunction = /*@__PURE__*/ (/* unused pure expression or super */ null && (core.$constructor("ZodFunction", (inst, def) => {
-    core.$ZodFunction.init(inst, def);
+const ZodFunction = /*@__PURE__*/ (/* unused pure expression or super */ null && (classic_schemas_core.$constructor("ZodFunction", (inst, def) => {
+    classic_schemas_core.$ZodFunction.init(inst, def);
     ZodType.init(inst, def);
     inst._zod.processJSONSchema = (ctx, json, params) => processors.functionProcessor(inst, ctx, json, params);
 })));
@@ -87848,7 +87886,7 @@ const ZodCustom = /*@__PURE__*/ $constructor("ZodCustom", (inst, def) => {
 });
 // custom checks
 function check(fn) {
-    const ch = new core.$ZodCheck({
+    const ch = new classic_schemas_core.$ZodCheck({
         check: "custom",
         // ...util.normalizeParams(params),
     });
@@ -87856,7 +87894,7 @@ function check(fn) {
     return ch;
 }
 function custom(fn, _params) {
-    return core._custom(ZodCustom, fn ?? (() => true), _params);
+    return classic_schemas_core._custom(ZodCustom, fn ?? (() => true), _params);
 }
 function refine(fn, _params = {}) {
     return _refine(ZodCustom, fn, _params);
@@ -87868,21 +87906,21 @@ function superRefine(fn, params) {
 // Re-export describe and meta from core
 const schemas_describe = describe;
 const schemas_meta = meta;
-const ZodInstanceOf = /*@__PURE__*/ $constructor("ZodInstanceOf", (inst, def) => {
+const ZodInstanceOf = /*@__PURE__*/ (/* unused pure expression or super */ null && (classic_schemas_core.$constructor("ZodInstanceOf", (inst, def) => {
     ZodCustom.init(inst, def);
 }, {
     properties(shape, params) {
         // asserts in place, so the narrowed output type is truthful without a wrapper
-        return this.check(_properties(shape, params));
+        return this.check(classic_schemas_core._properties(shape, params));
     },
-});
+})));
 function _instanceof(cls, params = {}) {
     const inst = new ZodInstanceOf({
         type: "custom",
         check: "custom",
         fn: (data) => data instanceof cls,
         abort: true,
-        ...util.normalizeParams(params),
+        ...classic_schemas_util.normalizeParams(params),
     });
     inst._zod.bag.Class = cls;
     // Override check to emit invalid_type instead of custom
@@ -87901,7 +87939,7 @@ function _instanceof(cls, params = {}) {
 }
 
 // stringbool
-const stringbool = (...args) => core._stringbool({
+const stringbool = (...args) => classic_schemas_core._stringbool({
     Codec: ZodCodec,
     Boolean: ZodBoolean,
     String: ZodString,
@@ -87921,7 +87959,8 @@ function preprocess(fn, schema) {
     });
 }
 
-;// CONCATENATED MODULE: ../../node_modules/zod/v4/classic/compat.js
+;// ../../node_modules/zod/v4/classic/compat.js
+/* unused harmony import specifier */ var compat_core;
 // Zod 3 compat layer
 
 /** @deprecated Use the raw string literal codes instead, e.g. "invalid_type". */
@@ -87941,20 +87980,20 @@ const ZodIssueCode = {
 
 /** @deprecated Use `z.config(params)` instead. */
 function setErrorMap(map) {
-    core.config({
+    compat_core.config({
         customError: map,
     });
 }
 /** @deprecated Use `z.config()` instead. */
 function getErrorMap() {
-    return core.config().customError;
+    return compat_core.config().customError;
 }
 /** @deprecated Do not use. Stub definition, only included for zod-to-json-schema compatibility. */
 var ZodFirstPartyTypeKind;
 (function (ZodFirstPartyTypeKind) {
 })(ZodFirstPartyTypeKind || (ZodFirstPartyTypeKind = {}));
 
-;// CONCATENATED MODULE: ../pipeline-runtime/dist/capped-array.js
+;// ../pipeline-runtime/dist/capped-array.js
 /**
  * A zod array schema that cannot be turned into a memory bomb.
  *
@@ -87992,7 +88031,7 @@ function cappedArray(element, max) {
     }, array(element));
 }
 
-;// CONCATENATED MODULE: ../pipeline-runtime/dist/testing/spec-parser.js
+;// ../pipeline-runtime/dist/testing/spec-parser.js
 /**
  * M9 — YAML test spec parser (TestSpec + Assertion DSL types).
  *
@@ -88065,7 +88104,7 @@ function loadTestSpecFile(content, sourcePath) {
 var external_node_fs_ = __nccwpck_require__(24);
 // EXTERNAL MODULE: external "node:path"
 var external_node_path_ = __nccwpck_require__(760);
-;// CONCATENATED MODULE: ../pipeline-runtime/dist/testing/assertions.js
+;// ../pipeline-runtime/dist/testing/assertions.js
 /**
  * M9 — 8 assertion types for pipeline test specs.
  *
@@ -88216,7 +88255,7 @@ function runAssertion(output, assertion, ctx = {}) {
     }
 }
 
-;// CONCATENATED MODULE: ../pipeline-runtime/dist/testing/mock-fields.js
+;// ../pipeline-runtime/dist/testing/mock-fields.js
 /**
  * M9 — the values the mock knows by field name.
  *
@@ -88243,7 +88282,7 @@ function mockValueForField(field) {
     return field in KNOWN_FIELDS ? KNOWN_FIELDS[field] : `mock-${field}`;
 }
 
-;// CONCATENATED MODULE: ../pipeline-runtime/dist/testing/mock-schema.js
+;// ../pipeline-runtime/dist/testing/mock-schema.js
 /**
  * M9 — a mock answer that satisfies a JSON Schema.
  *
@@ -88358,7 +88397,7 @@ function mockString(schema) {
     return value;
 }
 
-;// CONCATENATED MODULE: ../pipeline-runtime/dist/testing/stage-extractor.js
+;// ../pipeline-runtime/dist/testing/stage-extractor.js
 /**
  * M9 — extract a single stage from a pipeline YAML for stage tests.
  */
@@ -88385,7 +88424,7 @@ function extractStage(pipelineYamlText, stageId) {
     };
 }
 
-;// CONCATENATED MODULE: ../pipeline-runtime/dist/testing/runner.js
+;// ../pipeline-runtime/dist/testing/runner.js
 /**
  * M9 — test runner: execute a TestSpec in mock mode via runPipelineV2.
  */
@@ -88616,7 +88655,7 @@ async function runTestSuite(specs, opts = {}) {
     return results;
 }
 
-;// CONCATENATED MODULE: ../pipeline-runtime/dist/testing/mock-answer.js
+;// ../pipeline-runtime/dist/testing/mock-answer.js
 /**
  * One mock answer for the runner paths — the CLI and the Action.
  *
@@ -88738,7 +88777,7 @@ function mockStageAnswer(opts) {
     return undefined;
 }
 
-;// CONCATENATED MODULE: ../pipeline-runtime/dist/testing/reporters/text.js
+;// ../pipeline-runtime/dist/testing/reporters/text.js
 function colorize(s, code) {
     if (process.env.NO_COLOR === '1')
         return s;
@@ -88776,7 +88815,7 @@ function renderText(results) {
     return lines.join('\n');
 }
 
-;// CONCATENATED MODULE: ../pipeline-runtime/dist/testing/reporters/json.js
+;// ../pipeline-runtime/dist/testing/reporters/json.js
 function renderJson(results) {
     let passed = 0;
     let failed = 0;
@@ -88801,7 +88840,7 @@ function renderJson(results) {
     return JSON.stringify({ passed, failed, skipped, duration_ms, tests }, null, 2);
 }
 
-;// CONCATENATED MODULE: ../pipeline-runtime/dist/testing/reporters/junit.js
+;// ../pipeline-runtime/dist/testing/reporters/junit.js
 function junit_esc(s) {
     return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&apos;');
 }
@@ -88834,7 +88873,7 @@ function renderJunit(results) {
     return lines.join('\n');
 }
 
-;// CONCATENATED MODULE: ../pipeline-runtime/dist/testing/coverage.js
+;// ../pipeline-runtime/dist/testing/coverage.js
 /**
  * M9 — stage coverage report: which stages were exercised by a test suite.
  */
@@ -88871,7 +88910,7 @@ function loadCoverageForPipeline(pipelinePath, results) {
     return computeCoverage(raw, results, pipelinePath);
 }
 
-;// CONCATENATED MODULE: ../pipeline-runtime/dist/testing/conformance.js
+;// ../pipeline-runtime/dist/testing/conformance.js
 /**
  * M9 — conformance test runner (thin wrapper over runTestSuite).
  */
@@ -88901,7 +88940,7 @@ async function runConformanceDir(dir, opts = {}) {
     return runTestSuite(specs.map((s) => s.spec), { ...opts, baseDir: opts.baseDir ?? dir });
 }
 
-;// CONCATENATED MODULE: ../pipeline-runtime/dist/testing/index.js
+;// ../pipeline-runtime/dist/testing/index.js
 
 
 
@@ -88914,7 +88953,7 @@ async function runConformanceDir(dir, opts = {}) {
 
 
 
-;// CONCATENATED MODULE: ../../node_modules/ethers/lib.esm/constants/strings.js
+;// ../../node_modules/ethers/lib.esm/constants/strings.js
 // NFKC (composed)             // (decomposed)
 /**
  *  A constant for the ether symbol (normalized using NFKC).
@@ -88929,7 +88968,7 @@ const EtherSymbol = "\u039e"; // "\uD835\uDF63";
  */
 const MessagePrefix = "\x19Ethereum Signed Message:\n";
 //# sourceMappingURL=strings.js.map
-;// CONCATENATED MODULE: ../../node_modules/ethers/lib.esm/address/address.js
+;// ../../node_modules/ethers/lib.esm/address/address.js
 
 
 const BN_0 = BigInt(0);
@@ -89086,7 +89125,7 @@ function getIcapAddress(address) {
     return "XE" + ibanChecksum("XE00" + base36) + base36;
 }
 //# sourceMappingURL=address.js.map
-;// CONCATENATED MODULE: ../../node_modules/@noble/hashes/esm/_sha2.js
+;// ../../node_modules/@noble/hashes/esm/_sha2.js
 
 
 // Polyfill for Safari 14
@@ -89201,7 +89240,8 @@ class SHA2 extends Hash {
     }
 }
 //# sourceMappingURL=_sha2.js.map
-;// CONCATENATED MODULE: ../../node_modules/@noble/hashes/esm/sha256.js
+;// ../../node_modules/@noble/hashes/esm/sha256.js
+/* unused harmony import specifier */ var sha256_wrapConstructor;
 
 
 // SHA2-256 need to try 2^128 hashes to execute birthday attack.
@@ -89325,10 +89365,10 @@ class SHA224 extends SHA256 {
  * SHA2-256 hash function
  * @param message - data that would be hashed
  */
-const sha256_sha256 = /* @__PURE__ */ utils_wrapConstructor(() => new SHA256());
-const sha224 = /* @__PURE__ */ (/* unused pure expression or super */ null && (wrapConstructor(() => new SHA224())));
+const sha256_sha256 = /* @__PURE__ */ wrapConstructor(() => new SHA256());
+const sha224 = /* @__PURE__ */ (/* unused pure expression or super */ null && (sha256_wrapConstructor(() => new SHA224())));
 //# sourceMappingURL=sha256.js.map
-;// CONCATENATED MODULE: ../../node_modules/@noble/curves/esm/abstract/utils.js
+;// ../../node_modules/@noble/curves/esm/abstract/utils.js
 /*! noble-curves - MIT License (c) 2022 Paul Miller (paulmillr.com) */
 // 100 lines of code in the file are duplicated from noble-hashes (utils).
 // This is OK: `abstract` directory does not use noble-hashes.
@@ -89383,19 +89423,19 @@ function utils_hexToBytes(hex) {
     return array;
 }
 // BE: Big Endian, LE: Little Endian
-function utils_bytesToNumberBE(bytes) {
+function bytesToNumberBE(bytes) {
     return hexToNumber(utils_bytesToHex(bytes));
 }
-function utils_bytesToNumberLE(bytes) {
+function bytesToNumberLE(bytes) {
     if (!utils_u8a(bytes))
         throw new Error('Uint8Array expected');
     return hexToNumber(utils_bytesToHex(Uint8Array.from(bytes).reverse()));
 }
-function utils_numberToBytesBE(n, len) {
+function numberToBytesBE(n, len) {
     return utils_hexToBytes(n.toString(16).padStart(len * 2, '0'));
 }
 function numberToBytesLE(n, len) {
-    return utils_numberToBytesBE(n, len).reverse();
+    return numberToBytesBE(n, len).reverse();
 }
 // Unpadded, rarely used
 function numberToVarBytesBE(n) {
@@ -89410,7 +89450,7 @@ function numberToVarBytesBE(n) {
  * @param expectedLength optional, will compare to result array's length
  * @returns
  */
-function utils_ensureBytes(title, hex, expectedLength) {
+function ensureBytes(title, hex, expectedLength) {
     let res;
     if (typeof hex === 'string') {
         try {
@@ -89595,7 +89635,10 @@ function validateObject(object, validators, optValidators = {}) {
 // const z3 = validateObject(o, { test: 'boolean', z: 'bug' });
 // const z4 = validateObject(o, { a: 'boolean', z: 'bug' });
 //# sourceMappingURL=utils.js.map
-;// CONCATENATED MODULE: ../../node_modules/@noble/curves/esm/abstract/modular.js
+;// ../../node_modules/@noble/curves/esm/abstract/modular.js
+/* unused harmony import specifier */ var modular_ensureBytes;
+/* unused harmony import specifier */ var modular_bytesToNumberLE;
+/* unused harmony import specifier */ var modular_bytesToNumberBE;
 /*! noble-curves - MIT License (c) 2022 Paul Miller (paulmillr.com) */
 // Utilities for modular arithmetics and finite fields
 
@@ -89606,7 +89649,7 @@ const _4n = BigInt(4), _5n = BigInt(5), _8n = BigInt(8);
 // prettier-ignore
 const _9n = BigInt(9), _16n = BigInt(16);
 // Calculates a modulo b
-function modular_mod(a, b) {
+function mod(a, b) {
     const result = a % b;
     return result >= modular_0n ? result : b + result;
 }
@@ -89647,7 +89690,7 @@ function invert(number, modulo) {
     }
     // Euclidean GCD https://brilliant.org/wiki/extended-euclidean-algorithm/
     // Fermat's little theorem "CT-like" version inv(n) = n^(m-2) mod m is 30x slower.
-    let a = modular_mod(number, modulo);
+    let a = mod(number, modulo);
     let b = modulo;
     // prettier-ignore
     let x = modular_0n, y = modular_1n, u = modular_1n, v = modular_0n;
@@ -89663,7 +89706,7 @@ function invert(number, modulo) {
     const gcd = b;
     if (gcd !== modular_1n)
         throw new Error('invert: does not exist');
-    return modular_mod(x, modulo);
+    return mod(x, modulo);
 }
 /**
  * Tonelli-Shanks square root search algorithm.
@@ -89788,7 +89831,7 @@ function FpSqrt(P) {
     return tonelliShanks(P);
 }
 // Little-endian check for first LE bit (last BE bit);
-const isNegativeLE = (num, modulo) => (modular_mod(num, modulo) & modular_1n) === modular_1n;
+const isNegativeLE = (num, modulo) => (mod(num, modulo) & modular_1n) === modular_1n;
 // prettier-ignore
 const FIELD_FIELDS = [
     'create', 'isValid', 'is0', 'neg', 'inv', 'sqrt', 'sqr',
@@ -89900,7 +89943,7 @@ function Field(ORDER, bitLen, isLE = false, redef = {}) {
         MASK: bitMask(BITS),
         ZERO: modular_0n,
         ONE: modular_1n,
-        create: (num) => modular_mod(num, ORDER),
+        create: (num) => mod(num, ORDER),
         isValid: (num) => {
             if (typeof num !== 'bigint')
                 throw new Error(`Invalid field element: expected bigint, got ${typeof num}`);
@@ -89908,14 +89951,14 @@ function Field(ORDER, bitLen, isLE = false, redef = {}) {
         },
         is0: (num) => num === modular_0n,
         isOdd: (num) => (num & modular_1n) === modular_1n,
-        neg: (num) => modular_mod(-num, ORDER),
+        neg: (num) => mod(-num, ORDER),
         eql: (lhs, rhs) => lhs === rhs,
-        sqr: (num) => modular_mod(num * num, ORDER),
-        add: (lhs, rhs) => modular_mod(lhs + rhs, ORDER),
-        sub: (lhs, rhs) => modular_mod(lhs - rhs, ORDER),
-        mul: (lhs, rhs) => modular_mod(lhs * rhs, ORDER),
+        sqr: (num) => mod(num * num, ORDER),
+        add: (lhs, rhs) => mod(lhs + rhs, ORDER),
+        sub: (lhs, rhs) => mod(lhs - rhs, ORDER),
+        mul: (lhs, rhs) => mod(lhs * rhs, ORDER),
         pow: (num, power) => FpPow(f, num, power),
-        div: (lhs, rhs) => modular_mod(lhs * invert(rhs, ORDER), ORDER),
+        div: (lhs, rhs) => mod(lhs * invert(rhs, ORDER), ORDER),
         // Same as above, but doesn't normalize
         sqrN: (num) => num * num,
         addN: (lhs, rhs) => lhs + rhs,
@@ -89927,11 +89970,11 @@ function Field(ORDER, bitLen, isLE = false, redef = {}) {
         // TODO: do we really need constant cmov?
         // We don't have const-time bigints anyway, so probably will be not very useful
         cmov: (a, b, c) => (c ? b : a),
-        toBytes: (num) => (isLE ? numberToBytesLE(num, BYTES) : utils_numberToBytesBE(num, BYTES)),
+        toBytes: (num) => (isLE ? numberToBytesLE(num, BYTES) : numberToBytesBE(num, BYTES)),
         fromBytes: (bytes) => {
             if (bytes.length !== BYTES)
                 throw new Error(`Fp.fromBytes: expected ${BYTES}, got ${bytes.length}`);
-            return isLE ? utils_bytesToNumberLE(bytes) : utils_bytesToNumberBE(bytes);
+            return isLE ? bytesToNumberLE(bytes) : bytesToNumberBE(bytes);
         },
     });
     return Object.freeze(f);
@@ -89955,13 +89998,13 @@ function FpSqrtEven(Fp, elm) {
  * @deprecated use mapKeyToField instead
  */
 function hashToPrivateScalar(hash, groupOrder, isLE = false) {
-    hash = ensureBytes('privateHash', hash);
+    hash = modular_ensureBytes('privateHash', hash);
     const hashLen = hash.length;
     const minLen = nLength(groupOrder).nByteLength + 8;
     if (minLen < 24 || hashLen < minLen || hashLen > 1024)
         throw new Error(`hashToPrivateScalar: expected ${minLen}-1024 bytes of input, got ${hashLen}`);
-    const num = isLE ? bytesToNumberLE(hash) : bytesToNumberBE(hash);
-    return modular_mod(num, groupOrder - modular_1n) + modular_1n;
+    const num = isLE ? modular_bytesToNumberLE(hash) : modular_bytesToNumberBE(hash);
+    return mod(num, groupOrder - modular_1n) + modular_1n;
 }
 /**
  * Returns total number of bytes consumed by the field element.
@@ -90006,13 +90049,13 @@ function mapHashToField(key, fieldOrder, isLE = false) {
     // No small numbers: need to understand bias story. No huge numbers: easier to detect JS timings.
     if (len < 16 || len < minLen || len > 1024)
         throw new Error(`expected ${minLen}-1024 bytes of input, got ${len}`);
-    const num = isLE ? utils_bytesToNumberBE(key) : utils_bytesToNumberLE(key);
+    const num = isLE ? bytesToNumberBE(key) : bytesToNumberLE(key);
     // `mod(x, 11)` can sometimes produce 0. `mod(x, 10) + 1` is the same, but no 0
-    const reduced = modular_mod(num, fieldOrder - modular_1n) + modular_1n;
-    return isLE ? numberToBytesLE(reduced, fieldLen) : utils_numberToBytesBE(reduced, fieldLen);
+    const reduced = mod(num, fieldOrder - modular_1n) + modular_1n;
+    return isLE ? numberToBytesLE(reduced, fieldLen) : numberToBytesBE(reduced, fieldLen);
 }
 //# sourceMappingURL=modular.js.map
-;// CONCATENATED MODULE: ../../node_modules/@noble/hashes/esm/hmac.js
+;// ../../node_modules/@noble/hashes/esm/hmac.js
 
 
 // HMAC (RFC 2104)
@@ -90090,7 +90133,7 @@ class HMAC extends Hash {
 const hmac = (hash, key, message) => new HMAC(hash, key).update(message).digest();
 hmac.create = (hash, key) => new HMAC(hash, key);
 //# sourceMappingURL=hmac.js.map
-;// CONCATENATED MODULE: ../../node_modules/@noble/curves/esm/abstract/curve.js
+;// ../../node_modules/@noble/curves/esm/abstract/curve.js
 /*! noble-curves - MIT License (c) 2022 Paul Miller (paulmillr.com) */
 // Abelian group utilities
 
@@ -90247,7 +90290,8 @@ function validateBasic(curve) {
     });
 }
 //# sourceMappingURL=curve.js.map
-;// CONCATENATED MODULE: ../../node_modules/@noble/curves/esm/abstract/weierstrass.js
+;// ../../node_modules/@noble/curves/esm/abstract/weierstrass.js
+/* unused harmony import specifier */ var weierstrass_mod;
 /*! noble-curves - MIT License (c) 2022 Paul Miller (paulmillr.com) */
 // Short Weierstrass curve. The formula is: y² = x³ + ax + b
 
@@ -90402,13 +90446,13 @@ function weierstrassPoints(opts) {
             num =
                 typeof key === 'bigint'
                     ? key
-                    : utils_bytesToNumberBE(utils_ensureBytes('private key', key, nByteLength));
+                    : bytesToNumberBE(ensureBytes('private key', key, nByteLength));
         }
         catch (error) {
             throw new Error(`private key must be ${nByteLength} bytes, hex or bigint, not ${typeof key}`);
         }
         if (wrapPrivateKey)
-            num = modular_mod(num, n); // disabled by default, enabled for BLS
+            num = mod(num, n); // disabled by default, enabled for BLS
         assertGE(num); // num in range [1..N-1]
         return num;
     }
@@ -90469,7 +90513,7 @@ function weierstrassPoints(opts) {
          * @param hex short/long ECDSA hex
          */
         static fromHex(hex) {
-            const P = Point.fromAffine(fromBytes(utils_ensureBytes('pointHex', hex)));
+            const P = Point.fromAffine(fromBytes(ensureBytes('pointHex', hex)));
             P.assertValidity();
             return P;
         }
@@ -90793,7 +90837,7 @@ function weierstrass(curveDef) {
         return weierstrass_0n < num && num < Fp.ORDER; // 0 is banned since it's not invertible FE
     }
     function modN(a) {
-        return modular_mod(a, CURVE_ORDER);
+        return mod(a, CURVE_ORDER);
     }
     function invN(a) {
         return invert(a, CURVE_ORDER);
@@ -90817,7 +90861,7 @@ function weierstrass(curveDef) {
             const tail = bytes.subarray(1);
             // this.assertValidity() is done inside of fromHex
             if (len === compressedLen && (head === 0x02 || head === 0x03)) {
-                const x = utils_bytesToNumberBE(tail);
+                const x = bytesToNumberBE(tail);
                 if (!isValidFieldElement(x))
                     throw new Error('Point is not on curve');
                 const y2 = weierstrassEquation(x); // y² = x³ + ax + b
@@ -90839,7 +90883,7 @@ function weierstrass(curveDef) {
             }
         },
     });
-    const numToNByteStr = (num) => utils_bytesToHex(utils_numberToBytesBE(num, CURVE.nByteLength));
+    const numToNByteStr = (num) => utils_bytesToHex(numberToBytesBE(num, CURVE.nByteLength));
     function isBiggerThanHalfOrder(number) {
         const HALF = CURVE_ORDER >> weierstrass_1n;
         return number > HALF;
@@ -90848,7 +90892,7 @@ function weierstrass(curveDef) {
         return isBiggerThanHalfOrder(s) ? modN(-s) : s;
     }
     // slice bytes num
-    const slcNum = (b, from, to) => utils_bytesToNumberBE(b.slice(from, to));
+    const slcNum = (b, from, to) => bytesToNumberBE(b.slice(from, to));
     /**
      * ECDSA signature with its (r, s) properties. Supports DER & compact representations.
      */
@@ -90862,13 +90906,13 @@ function weierstrass(curveDef) {
         // pair (bytes of r, bytes of s)
         static fromCompact(hex) {
             const l = CURVE.nByteLength;
-            hex = utils_ensureBytes('compactSignature', hex, l * 2);
+            hex = ensureBytes('compactSignature', hex, l * 2);
             return new Signature(slcNum(hex, 0, l), slcNum(hex, l, 2 * l));
         }
         // DER encoded ECDSA signature
         // https://bitcoin.stackexchange.com/questions/57644/what-are-the-parts-of-a-bitcoin-transaction-input-script
         static fromDER(hex) {
-            const { r, s } = DER.toSig(utils_ensureBytes('DER', hex));
+            const { r, s } = DER.toSig(ensureBytes('DER', hex));
             return new Signature(r, s);
         }
         assertValidity() {
@@ -90883,7 +90927,7 @@ function weierstrass(curveDef) {
         }
         recoverPublicKey(msgHash) {
             const { r, s, recovery: rec } = this;
-            const h = bits2int_modN(utils_ensureBytes('msgHash', msgHash)); // Truncate hash
+            const h = bits2int_modN(ensureBytes('msgHash', msgHash)); // Truncate hash
             if (rec == null || ![0, 1, 2, 3].includes(rec))
                 throw new Error('recovery id invalid');
             const radj = rec === 2 || rec === 3 ? r + CURVE.n : r;
@@ -91005,7 +91049,7 @@ function weierstrass(curveDef) {
         function (bytes) {
             // For curves with nBitLength % 8 !== 0: bits2octets(bits2octets(m)) !== bits2octets(m)
             // for some cases, since bytes.length * 8 is not actual bitLength.
-            const num = utils_bytesToNumberBE(bytes); // check for == u8 done here
+            const num = bytesToNumberBE(bytes); // check for == u8 done here
             const delta = bytes.length * 8 - CURVE.nBitLength; // truncate to nBitLength leftmost bits
             return delta > 0 ? num >> BigInt(delta) : num;
         };
@@ -91024,7 +91068,7 @@ function weierstrass(curveDef) {
         if (!(weierstrass_0n <= num && num < ORDER_MASK))
             throw new Error(`bigint expected < 2^${CURVE.nBitLength}`);
         // works with order, can have different size than numToField!
-        return utils_numberToBytesBE(num, CURVE.nByteLength);
+        return numberToBytesBE(num, CURVE.nByteLength);
     }
     // Steps A, D of RFC6979 3.2
     // Creates RFC6979 seed; converts msg/privKey to numbers.
@@ -91038,9 +91082,9 @@ function weierstrass(curveDef) {
         let { lowS, prehash, extraEntropy: ent } = opts; // generates low-s sigs by default
         if (lowS == null)
             lowS = true; // RFC6979 3.2: we skip step A, because we already provide hash
-        msgHash = utils_ensureBytes('msgHash', msgHash);
+        msgHash = ensureBytes('msgHash', msgHash);
         if (prehash)
-            msgHash = utils_ensureBytes('prehashed msgHash', hash(msgHash));
+            msgHash = ensureBytes('prehashed msgHash', hash(msgHash));
         // We can't later call bits2octets, since nested bits2int is broken for curves
         // with nBitLength % 8 !== 0. Because of that, we unwrap it here as int2octets call.
         // const bits2octets = (bits) => int2octets(bits2int_modN(bits))
@@ -91051,7 +91095,7 @@ function weierstrass(curveDef) {
         if (ent != null) {
             // K = HMAC_K(V || 0x00 || int2octets(x) || bits2octets(h1) || k')
             const e = ent === true ? randomBytes(Fp.BYTES) : ent; // generate random bytes OR pass as-is
-            seedArgs.push(utils_ensureBytes('extraEntropy', e)); // check for being bytes
+            seedArgs.push(ensureBytes('extraEntropy', e)); // check for being bytes
         }
         const seed = abstract_utils_concatBytes(...seedArgs); // Step D of RFC6979 3.2
         const m = h1int; // NOTE: no need to call bits2int second time here, it is inside truncateHash!
@@ -91121,8 +91165,8 @@ function weierstrass(curveDef) {
      */
     function verify(signature, msgHash, publicKey, opts = defaultVerOpts) {
         const sg = signature;
-        msgHash = utils_ensureBytes('msgHash', msgHash);
-        publicKey = utils_ensureBytes('publicKey', publicKey);
+        msgHash = ensureBytes('msgHash', msgHash);
+        publicKey = ensureBytes('publicKey', publicKey);
         if ('strict' in opts)
             throw new Error('options.strict was renamed to lowS');
         const { lowS, prehash } = opts;
@@ -91263,8 +91307,8 @@ function SWUFpSqrtRatio(Fp, Z) {
  * Simplified Shallue-van de Woestijne-Ulas Method
  * https://www.rfc-editor.org/rfc/rfc9380#section-6.6.2
  */
-function weierstrass_mapToCurveSimpleSWU(Fp, opts) {
-    mod.validateField(Fp);
+function mapToCurveSimpleSWU(Fp, opts) {
+    weierstrass_mod.validateField(Fp);
     if (!Fp.isValid(opts.A) || !Fp.isValid(opts.B) || !Fp.isValid(opts.Z))
         throw new Error('mapToCurveSimpleSWU: invalid opts');
     const sqrtRatio = SWUFpSqrtRatio(Fp, opts.Z);
@@ -91304,7 +91348,7 @@ function weierstrass_mapToCurveSimpleSWU(Fp, opts) {
     };
 }
 //# sourceMappingURL=weierstrass.js.map
-;// CONCATENATED MODULE: ../../node_modules/@noble/curves/esm/_shortw_utils.js
+;// ../../node_modules/@noble/curves/esm/_shortw_utils.js
 /*! noble-curves - MIT License (c) 2022 Paul Miller (paulmillr.com) */
 
 
@@ -91314,7 +91358,7 @@ function getHash(hash) {
     return {
         hash,
         hmac: (key, ...msgs) => hmac(hash, key, utils_concatBytes(...msgs)),
-        randomBytes: utils_randomBytes,
+        randomBytes: randomBytes,
     };
 }
 function createCurve(curveDef, defHash) {
@@ -91322,7 +91366,17 @@ function createCurve(curveDef, defHash) {
     return Object.freeze({ ...create(defHash), create });
 }
 //# sourceMappingURL=_shortw_utils.js.map
-;// CONCATENATED MODULE: ../../node_modules/@noble/curves/esm/secp256k1.js
+;// ../../node_modules/@noble/curves/esm/secp256k1.js
+/* unused harmony import specifier */ var secp256k1_sha256;
+/* unused harmony import specifier */ var secp256k1_randomBytes;
+/* unused harmony import specifier */ var secp256k1_mod;
+/* unused harmony import specifier */ var secp256k1_mapToCurveSimpleSWU;
+/* unused harmony import specifier */ var secp256k1_concatBytes;
+/* unused harmony import specifier */ var secp256k1_numberToBytesBE;
+/* unused harmony import specifier */ var secp256k1_bytesToNumberBE;
+/* unused harmony import specifier */ var secp256k1_ensureBytes;
+/* unused harmony import specifier */ var isogenyMap;
+/* unused harmony import specifier */ var createHasher;
 /*! noble-curves - MIT License (c) 2022 Paul Miller (paulmillr.com) */
 
 
@@ -91392,8 +91446,8 @@ const secp256k1 = createCurve({
             const POW_2_128 = BigInt('0x100000000000000000000000000000000'); // (2n**128n).toString(16)
             const c1 = divNearest(b2 * k, n);
             const c2 = divNearest(-b1 * k, n);
-            let k1 = modular_mod(k - c1 * a1 - c2 * a2, n);
-            let k2 = modular_mod(-c1 * b1 - c2 * b2, n);
+            let k1 = mod(k - c1 * a1 - c2 * a2, n);
+            let k2 = mod(-c1 * b1 - c2 * b2, n);
             const k1neg = k1 > POW_2_128;
             const k2neg = k2 > POW_2_128;
             if (k1neg)
@@ -91413,21 +91467,21 @@ const secp256k1_0n = BigInt(0);
 const fe = (x) => typeof x === 'bigint' && secp256k1_0n < x && x < secp256k1P;
 const ge = (x) => typeof x === 'bigint' && secp256k1_0n < x && x < secp256k1N;
 /** An object mapping tags to their tagged hash prefix of [SHA256(tag) | SHA256(tag)] */
-const TAGGED_HASH_PREFIXES = {};
+const TAGGED_HASH_PREFIXES = (/* unused pure expression or super */ null && ({}));
 function taggedHash(tag, ...messages) {
     let tagP = TAGGED_HASH_PREFIXES[tag];
     if (tagP === undefined) {
-        const tagH = sha256(Uint8Array.from(tag, (c) => c.charCodeAt(0)));
-        tagP = concatBytes(tagH, tagH);
+        const tagH = secp256k1_sha256(Uint8Array.from(tag, (c) => c.charCodeAt(0)));
+        tagP = secp256k1_concatBytes(tagH, tagH);
         TAGGED_HASH_PREFIXES[tag] = tagP;
     }
-    return sha256(concatBytes(tagP, ...messages));
+    return secp256k1_sha256(secp256k1_concatBytes(tagP, ...messages));
 }
 // ECDSA compact points are 33-byte. Schnorr is 32: we strip first byte 0x02 or 0x03
 const pointToBytes = (point) => point.toRawBytes(true).slice(1);
-const numTo32b = (n) => numberToBytesBE(n, 32);
-const modP = (x) => mod(x, secp256k1P);
-const modN = (x) => mod(x, secp256k1N);
+const numTo32b = (n) => secp256k1_numberToBytesBE(n, 32);
+const modP = (x) => secp256k1_mod(x, secp256k1P);
+const modN = (x) => secp256k1_mod(x, secp256k1N);
 const Point = secp256k1.ProjectivePoint;
 const GmulAdd = (Q, a, b) => Point.BASE.multiplyAndAddUnsafe(Q, a, b);
 // Calculate point, scalar and bytes
@@ -91457,7 +91511,7 @@ function lift_x(x) {
  * Create tagged hash, convert it to bigint, reduce modulo-n.
  */
 function challenge(...args) {
-    return modN(bytesToNumberBE(taggedHash('BIP0340/challenge', ...args)));
+    return modN(secp256k1_bytesToNumberBE(taggedHash('BIP0340/challenge', ...args)));
 }
 /**
  * Schnorr public key is just `x` coordinate of Point as per BIP340.
@@ -91469,13 +91523,13 @@ function schnorrGetPublicKey(privateKey) {
  * Creates Schnorr signature as per BIP340. Verifies itself before returning anything.
  * auxRand is optional and is not the sole source of k generation: bad CSPRNG won't be dangerous.
  */
-function schnorrSign(message, privateKey, auxRand = randomBytes(32)) {
-    const m = ensureBytes('message', message);
+function schnorrSign(message, privateKey, auxRand = secp256k1_randomBytes(32)) {
+    const m = secp256k1_ensureBytes('message', message);
     const { bytes: px, scalar: d } = schnorrGetExtPubKey(privateKey); // checks for isWithinCurveOrder
-    const a = ensureBytes('auxRand', auxRand, 32); // Auxiliary random data a: a 32-byte array
-    const t = numTo32b(d ^ bytesToNumberBE(taggedHash('BIP0340/aux', a))); // Let t be the byte-wise xor of bytes(d) and hash/aux(a)
+    const a = secp256k1_ensureBytes('auxRand', auxRand, 32); // Auxiliary random data a: a 32-byte array
+    const t = numTo32b(d ^ secp256k1_bytesToNumberBE(taggedHash('BIP0340/aux', a))); // Let t be the byte-wise xor of bytes(d) and hash/aux(a)
     const rand = taggedHash('BIP0340/nonce', t, px, m); // Let rand = hash/nonce(t || bytes(P) || m)
-    const k_ = modN(bytesToNumberBE(rand)); // Let k' = int(rand) mod n
+    const k_ = modN(secp256k1_bytesToNumberBE(rand)); // Let k' = int(rand) mod n
     if (k_ === secp256k1_0n)
         throw new Error('sign failed: k is zero'); // Fail if k' = 0.
     const { bytes: rx, scalar: k } = schnorrGetExtPubKey(k_); // Let R = k'⋅G.
@@ -91493,15 +91547,15 @@ function schnorrSign(message, privateKey, auxRand = randomBytes(32)) {
  * Will swallow errors & return false except for initial type validation of arguments.
  */
 function schnorrVerify(signature, message, publicKey) {
-    const sig = ensureBytes('signature', signature, 64);
-    const m = ensureBytes('message', message);
-    const pub = ensureBytes('publicKey', publicKey, 32);
+    const sig = secp256k1_ensureBytes('signature', signature, 64);
+    const m = secp256k1_ensureBytes('message', message);
+    const pub = secp256k1_ensureBytes('publicKey', publicKey, 32);
     try {
-        const P = lift_x(bytesToNumberBE(pub)); // P = lift_x(int(pk)); fail if that fails
-        const r = bytesToNumberBE(sig.subarray(0, 32)); // Let r = int(sig[0:32]); fail if r ≥ p.
+        const P = lift_x(secp256k1_bytesToNumberBE(pub)); // P = lift_x(int(pk)); fail if that fails
+        const r = secp256k1_bytesToNumberBE(sig.subarray(0, 32)); // Let r = int(sig[0:32]); fail if r ≥ p.
         if (!fe(r))
             return false;
-        const s = bytesToNumberBE(sig.subarray(32, 64)); // Let s = int(sig[32:64]); fail if s ≥ n.
+        const s = secp256k1_bytesToNumberBE(sig.subarray(32, 64)); // Let s = int(sig[32:64]); fail if s ≥ n.
         if (!ge(s))
             return false;
         const e = challenge(numTo32b(r), pointToBytes(P), m); // int(challenge(bytes(r)||bytes(P)||m))%n
@@ -91522,10 +91576,10 @@ const schnorr = /* @__PURE__ */ (/* unused pure expression or super */ null && (
         randomPrivateKey: secp256k1.utils.randomPrivateKey,
         lift_x,
         pointToBytes,
-        numberToBytesBE,
-        bytesToNumberBE,
+        numberToBytesBE: secp256k1_numberToBytesBE,
+        bytesToNumberBE: secp256k1_bytesToNumberBE,
         taggedHash,
-        mod,
+        mod: secp256k1_mod,
     },
 }))()));
 const isoMap = /* @__PURE__ */ (/* unused pure expression or super */ null && ((() => isogenyMap(Fp, [
@@ -91557,7 +91611,7 @@ const isoMap = /* @__PURE__ */ (/* unused pure expression or super */ null && ((
         '0x0000000000000000000000000000000000000000000000000000000000000001', // LAST 1
     ],
 ].map((i) => i.map((j) => BigInt(j)))))()));
-const mapSWU = /* @__PURE__ */ (/* unused pure expression or super */ null && ((() => mapToCurveSimpleSWU(Fp, {
+const mapSWU = /* @__PURE__ */ (/* unused pure expression or super */ null && ((() => secp256k1_mapToCurveSimpleSWU(Fp, {
     A: BigInt('0x3f8731abdd661adca08a5558f0f5d272e953d363cb6f0e5d405447c01a444533'),
     B: BigInt('1771'),
     Z: Fp.create(BigInt('-11')),
@@ -91572,12 +91626,15 @@ const htf = /* @__PURE__ */ (/* unused pure expression or super */ null && ((() 
     m: 1,
     k: 128,
     expand: 'xmd',
-    hash: sha256,
+    hash: secp256k1_sha256,
 }))()));
 const hashToCurve = /* @__PURE__ */ (/* unused pure expression or super */ null && ((() => htf.hashToCurve)()));
 const encodeToCurve = /* @__PURE__ */ (/* unused pure expression or super */ null && ((() => htf.encodeToCurve)()));
 //# sourceMappingURL=secp256k1.js.map
-;// CONCATENATED MODULE: ../../node_modules/ethers/lib.esm/utils/maths.js
+;// ../../node_modules/ethers/lib.esm/utils/maths.js
+/* unused harmony import specifier */ var maths_hexlify;
+/* unused harmony import specifier */ var maths_isBytesLike;
+/* unused harmony import specifier */ var maths_assert;
 /**
  *  Some mathematic operations.
  *
@@ -91599,7 +91656,7 @@ const maxValue = 0x1fffffffffffff;
 function fromTwos(_value, _width) {
     const value = getUint(_value, "value");
     const width = BigInt(getNumber(_width, "width"));
-    assert((value >> width) === maths_BN_0, "overflow", "NUMERIC_FAULT", {
+    maths_assert((value >> width) === maths_BN_0, "overflow", "NUMERIC_FAULT", {
         operation: "fromTwos", fault: "overflow", value: _value
     });
     // Top bit set; treat as a negative value
@@ -91621,14 +91678,14 @@ function toTwos(_value, _width) {
     const limit = (BN_1 << (width - BN_1));
     if (value < maths_BN_0) {
         value = -value;
-        assert(value <= limit, "too low", "NUMERIC_FAULT", {
+        maths_assert(value <= limit, "too low", "NUMERIC_FAULT", {
             operation: "toTwos", fault: "overflow", value: _value
         });
         const mask = (BN_1 << width) - BN_1;
         return ((~value) & mask) + BN_1;
     }
     else {
-        assert(value < limit, "too high", "NUMERIC_FAULT", {
+        maths_assert(value < limit, "too high", "NUMERIC_FAULT", {
             operation: "toTwos", fault: "overflow", value: _value
         });
     }
@@ -91799,7 +91856,7 @@ function toBeArray(_value, _width) {
  *  numeric values.
  */
 function toQuantity(value) {
-    let result = hexlify(isBytesLike(value) ? value : toBeArray(value)).substring(2);
+    let result = maths_hexlify(maths_isBytesLike(value) ? value : toBeArray(value)).substring(2);
     while (result.startsWith("0")) {
         result = result.substring(1);
     }
@@ -91809,7 +91866,7 @@ function toQuantity(value) {
     return "0x" + result;
 }
 //# sourceMappingURL=maths.js.map
-;// CONCATENATED MODULE: ../../node_modules/ethers/lib.esm/constants/hashes.js
+;// ../../node_modules/ethers/lib.esm/constants/hashes.js
 /**
  *  A constant for the zero hash.
  *
@@ -91817,7 +91874,7 @@ function toQuantity(value) {
  */
 const ZeroHash = "0x0000000000000000000000000000000000000000000000000000000000000000";
 //# sourceMappingURL=hashes.js.map
-;// CONCATENATED MODULE: ../../node_modules/ethers/lib.esm/crypto/signature.js
+;// ../../node_modules/ethers/lib.esm/crypto/signature.js
 
 
 // Constants
@@ -91854,7 +91911,7 @@ class Signature {
     get r() { return this.#r; }
     set r(value) {
         assertArgument(dataLength(value) === 32, "invalid r", "value", value);
-        this.#r = data_hexlify(value);
+        this.#r = hexlify(value);
     }
     /**
      *  The ``s`` value for a signature.
@@ -91865,7 +91922,7 @@ class Signature {
     }
     set s(_value) {
         assertArgument(dataLength(_value) === 32, "invalid s", "value", _value);
-        this.#s = data_hexlify(_value);
+        this.#s = hexlify(_value);
     }
     /**
      *  Return the s value, unchecked for EIP-2 compliance.
@@ -91933,7 +91990,7 @@ class Signature {
         if (this.yParity) {
             yParityAndS[0] |= 0x80;
         }
-        return data_hexlify(yParityAndS);
+        return hexlify(yParityAndS);
     }
     /**
      *  The [[link-eip-2098]] compact representation.
@@ -92097,15 +92154,15 @@ class Signature {
         if (typeof (sig) === "string") {
             const bytes = data_getBytes(sig, "signature");
             if (bytes.length === 64) {
-                const r = data_hexlify(bytes.slice(0, 32));
+                const r = hexlify(bytes.slice(0, 32));
                 const s = bytes.slice(32, 64);
                 const v = (s[0] & 0x80) ? 28 : 27;
                 s[0] &= 0x7f;
-                return new Signature(_guard, r, data_hexlify(s), v);
+                return new Signature(_guard, r, hexlify(s), v);
             }
             if (bytes.length === 65) {
-                const r = data_hexlify(bytes.slice(0, 32));
-                const s = data_hexlify(bytes.slice(32, 64));
+                const r = hexlify(bytes.slice(0, 32));
+                const s = hexlify(bytes.slice(32, 64));
                 const v = Signature.getNormalizedV(bytes[64]);
                 return new Signature(_guard, r, s, v);
             }
@@ -92127,7 +92184,7 @@ class Signature {
                 assertError(isHexString(yParityAndS, 32), "invalid yParityAndS");
                 const bytes = data_getBytes(yParityAndS);
                 bytes[0] &= 0x7f;
-                return data_hexlify(bytes);
+                return hexlify(bytes);
             }
             assertError(false, "missing s");
         })(sig.s, sig.yParityAndS);
@@ -92164,7 +92221,7 @@ class Signature {
     }
 }
 //# sourceMappingURL=signature.js.map
-;// CONCATENATED MODULE: ../../node_modules/ethers/lib.esm/crypto/signing-key.js
+;// ../../node_modules/ethers/lib.esm/crypto/signing-key.js
 /**
  *  Add details about signing here.
  *
@@ -92184,7 +92241,7 @@ class SigningKey {
      */
     constructor(privateKey) {
         assertArgument(dataLength(privateKey) === 32, "invalid private key", "privateKey", "[REDACTED]");
-        this.#privateKey = data_hexlify(privateKey);
+        this.#privateKey = hexlify(privateKey);
     }
     /**
      *  The private key.
@@ -92243,7 +92300,7 @@ class SigningKey {
      */
     computeSharedSecret(other) {
         const pubKey = SigningKey.computePublicKey(other);
-        return data_hexlify(secp256k1.getSharedSecret(getBytesCopy(this.#privateKey), data_getBytes(pubKey), false));
+        return hexlify(secp256k1.getSharedSecret(getBytesCopy(this.#privateKey), data_getBytes(pubKey), false));
     }
     /**
      *  Compute the public key for %%key%%, optionally %%compressed%%.
@@ -92275,7 +92332,7 @@ class SigningKey {
         // private key
         if (bytes.length === 32) {
             const pubKey = secp256k1.getPublicKey(bytes, !!compressed);
-            return data_hexlify(pubKey);
+            return hexlify(pubKey);
         }
         // raw public key; use uncompressed key with 0x04 prefix
         if (bytes.length === 64) {
@@ -92285,7 +92342,7 @@ class SigningKey {
             bytes = pub;
         }
         const point = secp256k1.ProjectivePoint.fromHex(bytes);
-        return data_hexlify(point.toRawBytes(compressed));
+        return hexlify(point.toRawBytes(compressed));
     }
     /**
      *  Returns the public key for the private key which produced the
@@ -92331,7 +92388,7 @@ class SigningKey {
     }
 }
 //# sourceMappingURL=signing-key.js.map
-;// CONCATENATED MODULE: ../../node_modules/ethers/lib.esm/transaction/address.js
+;// ../../node_modules/ethers/lib.esm/transaction/address.js
 
 
 /**
@@ -92357,7 +92414,7 @@ function recoverAddress(digest, signature) {
     return computeAddress(SigningKey.recoverPublicKey(digest, signature));
 }
 //# sourceMappingURL=address.js.map
-;// CONCATENATED MODULE: ../../node_modules/ethers/lib.esm/hash/message.js
+;// ../../node_modules/ethers/lib.esm/hash/message.js
 
 
 
@@ -92409,7 +92466,7 @@ function verifyMessage(message, sig) {
     return recoverAddress(digest, sig);
 }
 //# sourceMappingURL=message.js.map
-;// CONCATENATED MODULE: ../pipeline-runtime/dist/improvement-receipt.js
+;// ../pipeline-runtime/dist/improvement-receipt.js
 /**
  * The improvement receipt — what a version must carry when it claims to be
  * better than the one it replaces (issue #474).
@@ -92549,7 +92606,7 @@ async function verifyImprovementReceipt(claim, expected) {
     return { ok: true, problems: [], signer };
 }
 
-;// CONCATENATED MODULE: ../pipeline-runtime/dist/index.js
+;// ../pipeline-runtime/dist/index.js
 /**
  * @agentsmarket/pipeline-runtime — multi-stage AI workflow executor.
  *
@@ -92648,15 +92705,15 @@ async function runPipeline(spec, inputs, opts) {
 
 
 
-/***/ }),
+/***/ },
 
-/***/ 330:
-/***/ ((module) => {
+/***/ 330
+(module) {
 
 "use strict";
-module.exports = /*#__PURE__*/JSON.parse('{"name":"@agentsmarket/pipeline-action","version":"0.6.60","description":"GitHub Action that runs an agentsmarket pipeline.yaml inside a step. Streams stage outputs as GH log groups, sets action outputs on success.","license":"MIT","main":"./dist/index.js","repository":{"type":"git","url":"git+https://github.com/agents-market/pipeline-action.git"},"homepage":"https://github.com/agents-market/pipeline-action#readme","files":["dist","src","action.yml","README.md","examples"],"scripts":{"build":"rm -rf dist && ncc build -t src/index.ts -o dist","build:check":"tsc --noEmit","test":"vitest run","lint":"tsc --noEmit","dev":"tsx src/run.ts","typecheck":"tsc --noEmit -p tsconfig.json"},"dependencies":{"@agentsmarket/pipeline-runtime":"workspace:^"},"devDependencies":{"@types/node":"^22.20.7","@vercel/ncc":"^0.45.0","tsx":"^4.23.15","typescript":"^5.6.0","vitest":"^4.1.12"},"engines":{"node":">=20"}}');
+module.exports = /*#__PURE__*/JSON.parse('{"name":"@agentsmarket/pipeline-action","version":"0.6.61","description":"GitHub Action that runs an agentsmarket pipeline.yaml inside a step. Streams stage outputs as GH log groups, sets action outputs on success.","license":"MIT","main":"./dist/index.js","repository":{"type":"git","url":"git+https://github.com/agents-market/pipeline-action.git"},"homepage":"https://github.com/agents-market/pipeline-action#readme","files":["dist","src","action.yml","README.md","examples"],"scripts":{"build":"rm -rf dist && ncc build -t src/index.ts -o dist","build:check":"tsc --noEmit","test":"vitest run","lint":"tsc --noEmit","dev":"tsx src/run.ts","typecheck":"tsc --noEmit -p tsconfig.json"},"dependencies":{"@agentsmarket/pipeline-runtime":"workspace:^"},"devDependencies":{"@types/node":"^22.20.7","@vercel/ncc":"^0.45.1","tsx":"^4.23.15","typescript":"^5.6.0","vitest":"^4.1.12"},"engines":{"node":">=20"}}');
 
-/***/ })
+/***/ }
 
 /******/ 	});
 /************************************************************************/
@@ -92721,7 +92778,7 @@ module.exports = /*#__PURE__*/JSON.parse('{"name":"@agentsmarket/pipeline-action
 /******/ 			__nccwpck_require__.r(ns);
 /******/ 			var def = {};
 /******/ 			leafPrototypes = leafPrototypes || [null, getProto({}), getProto([]), getProto(getProto)];
-/******/ 			for(var current = mode & 2 && value; typeof current == 'object' && !~leafPrototypes.indexOf(current); current = getProto(current)) {
+/******/ 			for(var current = mode & 2 && value; (typeof current == 'object' || typeof current == 'function') && !~leafPrototypes.indexOf(current); current = getProto(current)) {
 /******/ 				Object.getOwnPropertyNames(current).forEach((key) => (def[key] = () => (value[key])));
 /******/ 			}
 /******/ 			def['default'] = () => (value);
@@ -92824,7 +92881,10 @@ module.exports = /*#__PURE__*/JSON.parse('{"name":"@agentsmarket/pipeline-action
 /******/ 			// "1" is the signal for "already loaded"
 /******/ 			if(!installedChunks[chunkId]) {
 /******/ 				if(true) { // all chunks have JS
-/******/ 					installChunk(require("./" + __nccwpck_require__.u(chunkId)));
+/******/ 					var installedChunk = require("./" + __nccwpck_require__.u(chunkId));
+/******/ 					if (!installedChunks[chunkId]) {
+/******/ 						installChunk(installedChunk);
+/******/ 					}
 /******/ 				} else installedChunks[chunkId] = 1;
 /******/ 			}
 /******/ 		};
@@ -92838,7 +92898,7 @@ module.exports = /*#__PURE__*/JSON.parse('{"name":"@agentsmarket/pipeline-action
 /******/ 	
 /************************************************************************/
 var __webpack_exports__ = {};
-// This entry need to be wrapped in an IIFE because it need to be in strict mode.
+// This entry needs to be wrapped in an IIFE because it needs to be in strict mode.
 (() => {
 "use strict";
 var exports = __webpack_exports__;
