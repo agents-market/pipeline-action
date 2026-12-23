@@ -167,8 +167,8 @@ Each run appends a step-summary report (`$GITHUB_STEP_SUMMARY`) with pipeline na
 |------|-------------|
 | `result_json` | JSON-stringified record of `stage_id -> output_text` |
 | `total_ms` | Wall-clock pipeline duration |
-| `total_cost_usdc` | Estimated cost with 6 decimals (e.g. `"0.001234"`). v0.3.0+. |
-| `cost_usdc` | (v0.3.2+) Machine-readable USDC cost (same value as `total_cost_usdc`; the new name standardizes on the convention used by the MiniMax x402 micropayment pipeline). For dashboards / billing / runaway-PR detection. |
+| `total_cost_usdc` | Priced cost with 6 decimals (e.g. `"0.001234"`): `cost_primary_usdc + cost_fallback_usdc`. Excludes the modelled `cost_fallback_estimated_usdc`. v0.3.0+. |
+| `cost_usdc` | (v0.3.2+) Machine-readable priced USDC cost (same value as `total_cost_usdc`; the new name standardizes on the convention used by the MiniMax x402 micropayment pipeline). For dashboards / billing / runaway-PR detection. Excludes `cost_fallback_estimated_usdc`. |
 | `timing_json` | (v0.3.2+) Per-stage wall-clock as JSON: `{"validate_ms":12,"fetch_source_ms":89,"run_pipeline_ms":1240,"format_output_ms":23}`. Stages never measured default to 0 ms. |
 | `stage_count` | Number of stages reported by the run: provenance stages, or output keys when provenance is absent |
 | `stage_<id>_ms` | Per-stage wall-clock; requires provenance (local runs and current marketplace servers) |
@@ -182,8 +182,9 @@ Each run appends a step-summary report (`$GITHUB_STEP_SUMMARY`) with pipeline na
 | `max_severity` | (PR-review only) highest severity seen (`'critical' \| 'high' \| 'medium' \| 'low'`) or empty string when no findings. |
 | `provider_used` | (v0.4.0+) `'primary' \| 'fallback' \| 'marketplace'` — which provider actually served the last LLM call. `'marketplace'` in server mode (the marketplace ran and billed the pipeline; no local provider was called). Always `'primary'` on local runs when fallback is disabled (no API key configured for the fallback provider). |
 | `cost_primary_usdc` | (v0.4.0+) USDC attributable to primary-provider calls (sum across all stages), or the marketplace charge in server mode. When fallback is disabled or server mode this equals `total_cost_usdc`. |
-| `cost_fallback_usdc` | (v0.4.0+) USDC attributable to fallback-provider calls priced from the fallback provider's catalogue. Always `0.000000` when fallback never fired. Estimates for unpriced fallback calls are reported separately in `cost_fallback_estimated_usdc`. |
-| `cost_fallback_estimated_usdc` | (v0.6.57+) USDC estimated for fallback calls whose billed model could not be priced, calculated at the stage's resolved model rate. Included in `total_cost_usdc` but not `cost_fallback_usdc`, so `cost_primary_usdc + cost_fallback_usdc + cost_fallback_estimated_usdc == total_cost_usdc`. |
+| `cost_fallback_usdc` | (v0.4.0+) Priced USDC attributable to fallback-provider calls from the fallback provider's catalogue. Always `0.000000` when fallback never fired. Estimates for unpriced fallback calls are reported separately in `cost_fallback_estimated_usdc`. |
+| `cost_fallback_estimated_usdc` | (v0.6.57+) Modelled USDC estimate for unpriced fallback calls whose billed model could not be priced, calculated at the stage's resolved model rate (the notice names both the billed model and the rate model). Not a provider charge: excluded from `total_cost_usdc` and `cost_fallback_usdc`, so `cost_primary_usdc + cost_fallback_usdc == total_cost_usdc` (#943). |
+| `cost_fallback_unpriced_calls` | (v0.6.58+) Integer count of unpriced fallback calls whose cost estimate also resolved to zero, so their spend is not represented in `cost_fallback_usdc`, `cost_fallback_estimated_usdc` or `total_cost_usdc`. Always `0` when no fallback call stayed unresolved (#941). |
 | `provider_primary_error` | (v0.4.0+) Message of the most recent primary-provider error that triggered a fallback attempt. Empty string when fallback never fired or fallback is disabled. |
 | `webhook_status` | (v0.3.4+) Outcome of the optional webhook notification: `sent` (2xx response), `skipped` (`webhook_url` empty — the default), or `failed` (non-2xx / timeout / network error). Non-fatal — pipeline exit code is unaffected. |
 
@@ -410,7 +411,7 @@ The fallback provider may be **10–30% pricier** than the primary per call. Doc
 | MiniMax-M3 | Anthropic claude-3-haiku | Similar to OpenAI — fallback is a cost-premium safety net, not a free upgrade |
 | OpenAI gpt-4-turbo | Anthropic claude-3-sonnet | Comparable pricing — fallback is roughly cost-neutral |
 
-When fallback fires, the action exposes the split via `cost_primary_usdc` (0 when the primary call failed), `cost_fallback_usdc` (fallback calls priced from the fallback provider's catalogue), and `cost_fallback_estimated_usdc` (the estimate for unpriced fallback calls, priced at the stage's resolved model rate). `total_cost_usdc` is their sum — priced spend plus the flagged estimate.
+When fallback fires, the action exposes the priced split via `cost_primary_usdc` (0 when the primary call failed) and `cost_fallback_usdc` (fallback calls priced from the fallback provider's catalogue). `total_cost_usdc` is their sum — priced spend only. Unpriced fallback calls stay visible through `cost_fallback_estimated_usdc` (a modelled estimate at the stage's resolved model rate, excluded from `total_cost_usdc`) and `cost_fallback_unpriced_calls` (calls with no price and no estimate).
 
 ### Behaviour matrix
 
