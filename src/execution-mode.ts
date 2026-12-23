@@ -157,7 +157,7 @@ export function resolveExecutionMode(
  *
  * Returns the reason when the run may not proceed. Silently skipping the
  * stage instead would leave the pipeline reporting success on work it never
- * did, so both refusals are hard errors naming the stage and the command.
+ * did, so both refusals are hard errors naming every shell stage and command.
  */
 type ConsentStage = { id?: string; shell?: unknown; uses?: unknown; loop?: { body?: unknown } };
 type ShellRequirement = { id?: string; shell?: unknown; toolSkill?: string };
@@ -215,49 +215,38 @@ export function checkShellConsent(input: {
     return shellStages;
   };
 
-  const first = collectShellStages(input.stages)[0];
+  const requirements = collectShellStages(input.stages);
+  const first = requirements[0];
   if (!first) return { ok: true };
 
-  const stageId = first.id ?? '<no-id>';
-  if (first.toolSkill !== undefined) {
-    const skill = `\`tool:${first.toolSkill}\``;
-    if (input.mode === 'server') {
-      return {
-        error:
-          `pipeline "${input.pipelineName}" asks to use tool skill ${skill} (stage "${stageId}"), ` +
-          'which drives the shell, but the server does not run commands. Run it locally instead: drop ' +
-          'AGENTSMARKET_PRIVATE_KEY so the pipeline executes on your own runner.',
-      };
+  const descriptions = requirements.map((requirement) => {
+    const stageId = requirement.id ?? '<no-id>';
+    if (requirement.toolSkill !== undefined) {
+      return `tool skill \`tool:${requirement.toolSkill}\` (stage "${stageId}")`;
     }
-    if (!input.allowShell) {
-      return {
-        error:
-          `pipeline "${input.pipelineName}" asks to use tool skill ${skill} (stage "${stageId}"), ` +
-          'which runs commands on this runner. Set allow_shell: true if you trust the author — ' +
-          'the command runs on this runner with its tokens, secrets and network.',
-      };
-    }
-    return { ok: true };
-  }
-  const spec = input.normalizeShell(first.shell);
-  const command = spec
-    ? [spec.cmd, ...(spec.args ?? [])].join(' ')
-    : String(first.shell).trim();
+    const spec = input.normalizeShell(requirement.shell);
+    const command = spec
+      ? [spec.cmd, ...(spec.args ?? [])].join(' ')
+      : String(requirement.shell).trim();
+    return `\`${command}\` (stage "${stageId}")`;
+  });
+  const request =
+    requirements.length === 1
+      ? `asks to ${first.toolSkill !== undefined ? 'use' : 'run'} ${descriptions[0]}`
+      : `asks for shell access in ${requirements.length} stages: ${descriptions.join('; ')}`;
 
   if (input.mode === 'server') {
     return {
       error:
-        `pipeline "${input.pipelineName}" asks to run \`${command}\` (stage "${stageId}"), ` +
-        'but the server does not run commands. Run it locally instead: drop ' +
-        'AGENTSMARKET_PRIVATE_KEY so the pipeline executes on your own runner.',
+        `pipeline "${input.pipelineName}" ${request}, but the server does not run commands. ` +
+        'Run it locally instead: drop AGENTSMARKET_PRIVATE_KEY so the pipeline executes on your own runner.',
     };
   }
   if (!input.allowShell) {
     return {
       error:
-        `pipeline "${input.pipelineName}" asks to run \`${command}\` (stage "${stageId}"). ` +
-        'Set allow_shell: true if you trust the author — the command runs on this runner ' +
-        'with its tokens, secrets and network.',
+        `pipeline "${input.pipelineName}" ${request}. Set allow_shell: true if you trust the author — ` +
+        'shell commands run on this runner with its tokens, secrets and network.',
     };
   }
   return { ok: true };
