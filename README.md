@@ -17,7 +17,7 @@ GitHub Action that runs an agentsmarket `pipeline.yaml` inside a step. Streams e
 Pin the full commit SHA of the release you tested:
 
 ```yaml
-- uses: agents-market/pipeline-action@b5de6104e7c55d6fcf339c1e8056356818cdf75b # v0.6.58
+- uses: agents-market/pipeline-action@553c2eb5be588f0b963e6fcc6de7973e531be8f4 # v0.6.58
 ```
 
 A SHA is the only ref that cannot change under you, and this repository has
@@ -44,7 +44,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: agents-market/pipeline-action@b5de6104e7c55d6fcf339c1e8056356818cdf75b # v0.6.58
+      - uses: agents-market/pipeline-action@553c2eb5be588f0b963e6fcc6de7973e531be8f4 # v0.6.58
         with:
           api_key: ${{ secrets.MINIMAX_API_KEY }}
           pipeline_yaml: |
@@ -92,7 +92,7 @@ keys already say, and it would eventually disagree with them.
 **Neither set → the action stops and tells you** which keys to pass.
 
 ```yaml
-- uses: agents-market/pipeline-action@b5de6104e7c55d6fcf339c1e8056356818cdf75b # v0.6.58
+- uses: agents-market/pipeline-action@553c2eb5be588f0b963e6fcc6de7973e531be8f4 # v0.6.58
   with:
     pipeline_file: .agentsmarket/pipelines/code-review@1.0.1/pipeline.yaml
     pipeline: code-review          # optional; defaults to the spec's `name:`
@@ -145,7 +145,7 @@ The API key resolves from the `api_key` input first, then from the provider-spec
 | `openrouter` | `OPENROUTER_API_KEY` | `openai/gpt-4o`, `anthropic/claude-3.5-sonnet`, … |
 
 ```yaml
-- uses: agents-market/pipeline-action@b5de6104e7c55d6fcf339c1e8056356818cdf75b # v0.6.58
+- uses: agents-market/pipeline-action@553c2eb5be588f0b963e6fcc6de7973e531be8f4 # v0.6.58
   with:
     provider: openai
     model: gpt-4-turbo
@@ -159,7 +159,7 @@ The API key resolves from the `api_key` input first, then from the provider-spec
 
 A mismatched key fails fast with a debuggable message, e.g. `provider: openai` with only `MINIMAX_API_KEY` set errors naming the missing `OPENAI_API_KEY` secret. Every error names the provider + model in context.
 
-Each run appends a step-summary report (`$GITHUB_STEP_SUMMARY`) with pipeline name, provider, model, total cost, duration and stage count.
+Each run appends a step-summary report (`$GITHUB_STEP_SUMMARY`) with pipeline name, provider, model, priced cost, duration and stage count. When unpriced fallback calls produced a modelled estimate, a separate `Modelled fallback estimate` row shows it at the stage rate.
 
 ## Outputs
 
@@ -167,8 +167,8 @@ Each run appends a step-summary report (`$GITHUB_STEP_SUMMARY`) with pipeline na
 |------|-------------|
 | `result_json` | JSON-stringified record of `stage_id -> output_text` |
 | `total_ms` | Wall-clock pipeline duration |
-| `total_cost_usdc` | Priced cost with 6 decimals (e.g. `"0.001234"`): `cost_primary_usdc + cost_fallback_usdc`. Excludes the modelled `cost_fallback_estimated_usdc`. v0.3.0+. |
-| `cost_usdc` | (v0.3.2+) Machine-readable priced USDC cost (same value as `total_cost_usdc`; the new name standardizes on the convention used by the MiniMax x402 micropayment pipeline). For dashboards / billing / runaway-PR detection. Excludes `cost_fallback_estimated_usdc`. |
+| `total_cost_usdc` | Priced cost with 6 decimals (e.g. `"0.001234"`): `cost_primary_usdc + cost_fallback_usdc`. Excludes the modelled `cost_fallback_estimated_at_stage_rate_usdc` (alias `cost_fallback_estimated_usdc`). v0.3.0+. |
+| `cost_usdc` | (v0.3.2+) Machine-readable priced USDC cost (same value as `total_cost_usdc`; the new name standardizes on the convention used by the MiniMax x402 micropayment pipeline). For dashboards / billing / runaway-PR detection. Excludes `cost_fallback_estimated_at_stage_rate_usdc` (alias `cost_fallback_estimated_usdc`). |
 | `timing_json` | (v0.3.2+) Per-stage wall-clock as JSON: `{"validate_ms":12,"fetch_source_ms":89,"run_pipeline_ms":1240,"format_output_ms":23}`. Stages never measured default to 0 ms. |
 | `stage_count` | Number of stages reported by the run: provenance stages, or output keys when provenance is absent |
 | `stage_<id>_ms` | Per-stage wall-clock; requires provenance (local runs and current marketplace servers) |
@@ -182,9 +182,11 @@ Each run appends a step-summary report (`$GITHUB_STEP_SUMMARY`) with pipeline na
 | `max_severity` | (PR-review only) highest severity seen (`'critical' \| 'high' \| 'medium' \| 'low'`) or empty string when no findings. |
 | `provider_used` | (v0.4.0+) `'primary' \| 'fallback' \| 'marketplace'` — which provider actually served the last LLM call. `'marketplace'` in server mode (the marketplace ran and billed the pipeline; no local provider was called). Always `'primary'` on local runs when fallback is disabled (no API key configured for the fallback provider). |
 | `cost_primary_usdc` | (v0.4.0+) USDC attributable to primary-provider calls (sum across all stages), or the marketplace charge in server mode. When fallback is disabled or server mode this equals `total_cost_usdc`. |
-| `cost_fallback_usdc` | (v0.4.0+) Priced USDC attributable to fallback-provider calls from the fallback provider's catalogue. Always `0.000000` when fallback never fired. Estimates for unpriced fallback calls are reported separately in `cost_fallback_estimated_usdc`. |
-| `cost_fallback_estimated_usdc` | (v0.6.57+) Modelled USDC estimate for unpriced fallback calls whose billed model could not be priced, calculated at the stage's resolved model rate (the notice names both the billed model and the rate model). Not a provider charge: excluded from `total_cost_usdc` and `cost_fallback_usdc`, so `cost_primary_usdc + cost_fallback_usdc == total_cost_usdc` (#943). |
-| `cost_fallback_unpriced_calls` | (v0.6.58+) Integer count of unpriced fallback calls whose cost estimate also resolved to zero, so their spend is not represented in `cost_fallback_usdc`, `cost_fallback_estimated_usdc` or `total_cost_usdc`. Always `0` when no fallback call stayed unresolved (#941). |
+| `cost_fallback_usdc` | (v0.4.0+) Priced USDC attributable to fallback-provider calls from the fallback provider's catalogue. Always `0.000000` when fallback never fired. Estimates for unpriced fallback calls are reported separately in `cost_fallback_estimated_at_stage_rate_usdc`. |
+| `cost_fallback_estimated_at_stage_rate_usdc` | (v0.6.59+) Modelled USDC estimate for unpriced fallback calls whose billed model could not be priced, computed at the stage's resolved model rate through the primary price view to match runtime accounting (runtime parity; the notice names both the billed model and the rate model). Not a provider charge: excluded from `total_cost_usdc` and `cost_fallback_usdc`, so `cost_primary_usdc + cost_fallback_usdc == total_cost_usdc` (#943, #949). |
+| `cost_fallback_estimated_usdc` | (v0.6.57+) Back-compat alias of `cost_fallback_estimated_at_stage_rate_usdc` — same value; the explicit name was added in v0.6.59 so the stage-rate basis is in the field name (#949). |
+| `cost_fallback_unpriced_calls` | (v0.6.58+) Integer count of fallback calls whose billed model the fallback provider's catalogue could not price, covering both calls with a modelled estimate and unresolved calls. Always `0` when every fallback call was priced or fallback never fired (#947). |
+| `cost_fallback_unresolved_calls` | (v0.6.59+) Integer count of unpriced fallback calls whose stage-rate estimate also resolved to zero, so their spend is not represented in `cost_fallback_usdc`, `cost_fallback_estimated_at_stage_rate_usdc` or `total_cost_usdc`. Always `0` when no fallback call stayed unresolved (#947). |
 | `provider_primary_error` | (v0.4.0+) Message of the most recent primary-provider error that triggered a fallback attempt. Empty string when fallback never fired or fallback is disabled. |
 | `webhook_status` | (v0.3.4+) Outcome of the optional webhook notification: `sent` (2xx response), `skipped` (`webhook_url` empty — the default), or `failed` (non-2xx / timeout / network error). Non-fatal — pipeline exit code is unaffected. |
 
@@ -230,7 +232,7 @@ Webhooks are self-authenticated: Slack/Discord/Teams embed the signing token in 
 3. Wire it into the step:
 
 ```yaml
-- uses: agents-market/pipeline-action@b5de6104e7c55d6fcf339c1e8056356818cdf75b # v0.6.58
+- uses: agents-market/pipeline-action@553c2eb5be588f0b963e6fcc6de7973e531be8f4 # v0.6.58
   with:
     pipeline_file: .github/pipelines/ai-review.yaml
     webhook_url: ${{ secrets.SLACK_WEBHOOK_URL }}
@@ -256,7 +258,7 @@ PR: <https://github.com/acme/widget/pull/7|acme/widget#7>
 3. Wire it into the step:
 
 ```yaml
-- uses: agents-market/pipeline-action@b5de6104e7c55d6fcf339c1e8056356818cdf75b # v0.6.58
+- uses: agents-market/pipeline-action@553c2eb5be588f0b963e6fcc6de7973e531be8f4 # v0.6.58
   with:
     pipeline_file: .github/pipelines/ai-review.yaml
     webhook_url: ${{ secrets.DISCORD_WEBHOOK_URL }}
@@ -272,7 +274,7 @@ The channel receives a Discord embed with a red side bar (critical findings) and
 3. Wire it into the step:
 
 ```yaml
-- uses: agents-market/pipeline-action@b5de6104e7c55d6fcf339c1e8056356818cdf75b # v0.6.58
+- uses: agents-market/pipeline-action@553c2eb5be588f0b963e6fcc6de7973e531be8f4 # v0.6.58
   with:
     pipeline_file: .github/pipelines/ai-review.yaml
     webhook_url: ${{ secrets.TEAMS_WEBHOOK_URL }}
@@ -291,7 +293,7 @@ Use `webhook_status` in a downstream step if you want to branch on the outcome (
 
 ```yaml
 - id: notify
-  uses: agents-market/pipeline-action@b5de6104e7c55d6fcf339c1e8056356818cdf75b # v0.6.58
+  uses: agents-market/pipeline-action@553c2eb5be588f0b963e6fcc6de7973e531be8f4 # v0.6.58
   with:
     webhook_url: ${{ secrets.SLACK_WEBHOOK_URL }}
 
@@ -386,7 +388,7 @@ LLM providers occasionally have outages, rate-limit spikes, or capacity issues. 
 ### Example: primary MiniMax + fallback OpenAI
 
 ```yaml
-- uses: agents-market/pipeline-action@b5de6104e7c55d6fcf339c1e8056356818cdf75b # v0.6.58
+- uses: agents-market/pipeline-action@553c2eb5be588f0b963e6fcc6de7973e531be8f4 # v0.6.58
   with:
     provider: minimax                          # primary
     primary_model: MiniMax-M3
@@ -411,7 +413,7 @@ The fallback provider may be **10–30% pricier** than the primary per call. Doc
 | MiniMax-M3 | Anthropic claude-3-haiku | Similar to OpenAI — fallback is a cost-premium safety net, not a free upgrade |
 | OpenAI gpt-4-turbo | Anthropic claude-3-sonnet | Comparable pricing — fallback is roughly cost-neutral |
 
-When fallback fires, the action exposes the priced split via `cost_primary_usdc` (0 when the primary call failed) and `cost_fallback_usdc` (fallback calls priced from the fallback provider's catalogue). `total_cost_usdc` is their sum — priced spend only. Unpriced fallback calls stay visible through `cost_fallback_estimated_usdc` (a modelled estimate at the stage's resolved model rate, excluded from `total_cost_usdc`) and `cost_fallback_unpriced_calls` (calls with no price and no estimate).
+When fallback fires, the action exposes the priced split via `cost_primary_usdc` (0 when the primary call failed) and `cost_fallback_usdc` (fallback calls priced from the fallback provider's catalogue). `total_cost_usdc` is their sum — priced spend only. Unpriced fallback calls stay visible through `cost_fallback_estimated_at_stage_rate_usdc` (alias `cost_fallback_estimated_usdc`; a modelled estimate at the stage's resolved model rate for runtime parity, excluded from `total_cost_usdc`), `cost_fallback_unpriced_calls` (all calls the fallback catalogue could not price) and `cost_fallback_unresolved_calls` (calls with no price and no estimate). The estimate also appears in the step summary, the final notice and the webhook summary when non-zero (#948).
 
 ### Behaviour matrix
 
@@ -585,7 +587,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: agents-market/pipeline-action@b5de6104e7c55d6fcf339c1e8056356818cdf75b # v0.6.58
+      - uses: agents-market/pipeline-action@553c2eb5be588f0b963e6fcc6de7973e531be8f4 # v0.6.58
         id: review
         with:
           api_key: ${{ secrets.MINIMAX_API_KEY }}
@@ -617,7 +619,7 @@ Declares how much code context the LLM sees beyond the PR diff. Default `diff`.
 The runtime does not fetch that context yet, and the action no longer prices the declaration: `cost_usdc` reports the tokens the run actually spent. Earlier versions multiplied it 3x (`imports`), 10x (`related`) or 100x (`full`) for context nothing fetched — a 10 KB review reported $0.146 against $0.051 for the same tokens (audit #326).
 
 ```yaml
-- uses: agents-market/pipeline-action@b5de6104e7c55d6fcf339c1e8056356818cdf75b # v0.6.58
+- uses: agents-market/pipeline-action@553c2eb5be588f0b963e6fcc6de7973e531be8f4 # v0.6.58
   with:
     provider: openai
     model: gpt-4-turbo

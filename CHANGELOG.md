@@ -1,5 +1,12 @@
 # Changelog — `@agentsmarket/pipeline-action`
 
+## [0.6.59](https://github.com/agents-market/main/compare/pipeline-action-v0.6.58...pipeline-action-v0.6.59) (2026-12-23)
+
+
+### Bug Fixes
+
+* **pipeline-action:** export both fallback counts, surface modelled estimate and name stage-rate output ([#947](https://github.com/agents-market/main/issues/947)-[#949](https://github.com/agents-market/main/issues/949)) ([3749d38](https://github.com/agents-market/main/commit/3749d384cd7ec929e3d13c33680c22124065eb8e))
+
 ## [0.6.58](https://github.com/agents-market/main/compare/pipeline-action-v0.6.57...pipeline-action-v0.6.58) (2026-12-23)
 
 
