@@ -1175,9 +1175,13 @@ function buildRuntimePricing(provider, apiKey, openrouterApiKey) {
         zeroPricing,
     ]);
 }
-function asMicroPricer(resolver, provider) {
+function asMicroPricer(resolver, defaultProvider) {
     return {
-        resolveCostMicroUsdc: (model, usage) => resolver.resolveCostMicroUsdc(provider ? pricingModel(provider, model) : model, usage),
+        // The wrapper passes the owning provider per call so one shared resolver
+        // can price both roles without baking either role's id mapping into the
+        // view (#954). `defaultProvider` keeps direct two-argument callers on the
+        // role the view was built for.
+        resolveCostMicroUsdc: (model, usage, provider = defaultProvider) => resolver.resolveCostMicroUsdc(provider ? pricingModel(provider, model) : model, usage),
     };
 }
 /**
@@ -1282,10 +1286,10 @@ async function buildExecutorDeps(params) {
             effectiveProvider = new fallback_js_1.FallbackProvider(primary, fallbackProvider, {
                 hasFallback: true,
                 fallbackOnError: params.inputs.fallback_on_error,
+                // Both views share the one resolver above so the price catalogues are
+                // fetched once (#821). The wrapper passes each call's owning provider
+                // to the view, so primary and fallback ids never cross mappings (#954).
                 pricing: asMicroPricer(runtimePricing, primaryProviderName),
-                // The fallback's tokens are billed by the fallback's provider, so its
-                // calls get that provider's model-id mapping. Both roles share the
-                // single resolver above so the price catalogues are fetched once (#821).
                 fallbackPricing: asMicroPricer(runtimePricing, fallbackName),
                 // The validated model is what an automatic retry sends; the stage's
                 // model is the primary's and can 404 on a gateway that claims every
@@ -1418,8 +1422,9 @@ async function buildExecutorDeps(params) {
  *     The fallback prices the model it actually ran through its own price
  *     view first (#855, #859, #865). If that resolves zero, the wrapper
  *     estimates the call at the stage's resolved model (`opts.model`) through
- *     the primary price view — the same lookup the runtime prices the stage
- *     with (#918) — and records the billed and rate models together in
+ *     the price view of the provider that owns that model id (#918, #955) —
+ *     so a fallback-side id is mapped with the fallback's rules instead of the
+ *     primary's — and records the billed and rate models together in
  *     `fallbackEstimateBases` so the notice names both when they differ
  *     (#929). If that lookup is also zero the call stays unpriceable instead
  *     of borrowing another model's or vendor's rate (#931). `run.ts` keeps
@@ -1444,6 +1449,14 @@ exports.FALLBACK_ON_ERROR_MODES = [
     'any',
 ];
 exports.DEFAULT_FALLBACK_ON_ERROR = 'any';
+function hasRateLimitStatus(message) {
+    // Bare 429 digits only mean an HTTP status when they stand alone and the
+    // message has status context; "gpt-429" or a request id "4291" are not
+    // rate limits (#902, #953).
+    return ((/(?:^|[^\w-])429(?![\w-])/.test(message) &&
+        /\b(?:http|upstream|status|rate|limit|response|got|back|error|provider)\b/.test(message)) ||
+        /\btoo many requests?\b/.test(message));
+}
 function classifyError(e) {
     if (e === null || e === undefined)
         return 'non_retryable';
@@ -1473,9 +1486,9 @@ function classifyError(e) {
     }
     if (name.includes('server') || code.startsWith('5'))
         return 'server_error';
-    if (message.includes('429') ||
-        message.includes('rate limit') ||
-        message.includes('token plan usage limit reached')) {
+    if (message.includes('rate limit') ||
+        message.includes('token plan usage limit reached') ||
+        hasRateLimitStatus(message)) {
         return 'rate_limit';
     }
     if (message.includes('timeout') || message.includes('timed out') || message.includes('etimedout')) {
@@ -1690,7 +1703,7 @@ class FallbackProvider {
         const modelForCost = this.modelForCost(opts);
         try {
             const result = await this.primary.generateText(prompt, opts);
-            const micro = await this.pricing.resolveCostMicroUsdc(modelForCost, result.usage);
+            const micro = await this.pricing.resolveCostMicroUsdc(modelForCost, result.usage, this.primary.name);
             this.cost_primary_micro_usdc += micro;
             this._lastResult = result;
             this._lastProviderUsed = 'primary';
@@ -1717,7 +1730,7 @@ class FallbackProvider {
         const model = this.modelForFallback(opts, fallback, primaryError === undefined);
         try {
             const result = await fallback.generateText(prompt, { ...opts, model });
-            const micro = await this.fallbackPricing.resolveCostMicroUsdc(model, result.usage);
+            const micro = await this.fallbackPricing.resolveCostMicroUsdc(model, result.usage, fallback.name);
             if (micro === 0) {
                 // The fallback model is missing from its price list (or the catalogue
                 // fetch failed). Estimate its tokens in a separate accumulator so the
@@ -1726,16 +1739,17 @@ class FallbackProvider {
                 // #930, #943).
                 // `model` — what the fallback actually ran — was just priced through
                 // `fallbackPricing` and resolved zero, so it is unpriceable. Estimate
-                // at the stage's resolved model through the primary price view: that
-                // is the same model and lookup the runtime prices the stage with, so
-                // the figure matches runtime accounting (#846, #918). No other rung
-                // borrows a rate from a model the fallback did not serve or from the
-                // primary vendor's catalogue (#929, #931); a still-zero lookup stays
-                // unresolved. Record the billed/rate pair so the notice names both
-                // when they differ (#929).
+                // at the stage's resolved model with the provider that owns that id
+                // (#846, #918, #955): a fallback-side model maps with the fallback's
+                // rules, a stage that inherited the primary's model maps with the
+                // primary's. No other rung borrows a rate from a model the fallback
+                // did not serve or from the primary vendor's catalogue (#929, #931);
+                // a still-zero lookup stays unresolved. Record the billed/rate pair so
+                // the notice names both when they differ (#929).
                 this.fallbackUnpricedCalls += 1;
                 const estimateModel = this.primaryEstimateModel(opts);
-                const estimate = await this.pricing.resolveCostMicroUsdc(estimateModel, result.usage);
+                const estimateProvider = this.estimateProvider(estimateModel, fallback, primaryError === undefined);
+                const estimate = await this.pricing.resolveCostMicroUsdc(estimateModel, result.usage, estimateProvider);
                 if (estimate === 0) {
                     this.fallbackUnresolvedEstimateCalls += 1;
                 }
@@ -1772,14 +1786,35 @@ class FallbackProvider {
         return opts.complexity === 'complex' ? this.primary.complexModel : this.primary.simpleModel;
     }
     /**
-     * The model whose primary rate estimates an unpriced fallback call.
+     * The provider whose model-id rules own the stage-rate estimate.
      *
-     * The runtime prices every stage at its resolved model (`opts.model`),
-     * whether the stage ran on the primary or named the fallback provider, so
-     * the estimate uses that same id and catalogue lookup (#918). Direct wrapper
-     * callers without a model fall back to the configured agent default or the
-     * primary provider's own default. A zero lookup stays unresolved rather than
-     * borrowing another model's or vendor's rate (#931).
+     * A stage can name the fallback provider, so its resolved model belongs to
+     * the fallback side; an automatic retry normally estimates from the
+     * primary's stage model. An inherited primary model (configured
+     * `primary_model` or the primary's defaults) stays primary-mapped even when
+     * a gateway fallback ran its configured model instead (#929, #955).
+     */
+    estimateProvider(estimateModel, fallback, stageNamedFallback) {
+        const inherited = estimateModel === this.primaryModel ||
+            estimateModel === this.primary.simpleModel ||
+            estimateModel === this.primary.complexModel;
+        if (inherited)
+            return this.primary.name;
+        if (fallback.supports(estimateModel) &&
+            (!this.primary.supports(estimateModel) || stageNamedFallback)) {
+            return fallback.name;
+        }
+        return this.primary.name;
+    }
+    /**
+     * The model whose rate estimates an unpriced fallback call.
+     *
+     * The runtime prices every stage at its resolved model (`opts.model`), so
+     * the estimate uses that same id (#918); `estimateProvider` chooses the
+     * provider whose id rules map it (#955). Direct wrapper callers without a
+     * model fall back to the configured agent default or the primary provider's
+     * own default. A zero lookup stays unresolved rather than borrowing another
+     * model's or vendor's rate (#931).
      */
     primaryEstimateModel(opts) {
         if (typeof opts.model === 'string' && opts.model.length > 0)
