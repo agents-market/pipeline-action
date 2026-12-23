@@ -1,5 +1,12 @@
 # Changelog — `@agentsmarket/pipeline-action`
 
+## [0.6.57](https://github.com/agents-market/main/compare/pipeline-action-v0.6.56...pipeline-action-v0.6.57) (2026-12-23)
+
+
+### Bug Fixes
+
+* **pipeline-action:** separate fallback estimates and drop cross-model rates ([#929](https://github.com/agents-market/main/issues/929)-[#931](https://github.com/agents-market/main/issues/931)) ([#938](https://github.com/agents-market/main/issues/938)) ([8faf26f](https://github.com/agents-market/main/commit/8faf26fb7b2a5a2c9f9ce47bc1555183a84e0e97))
+
 ## [0.6.56](https://github.com/agents-market/main/compare/pipeline-action-v0.6.55...pipeline-action-v0.6.56) (2026-12-21)
 
 
