@@ -1407,12 +1407,14 @@ async function buildExecutorDeps(params) {
  *     `cost_fallback_estimated_micro_usdc` accumulator (incrementing
  *     `fallbackUnresolvedEstimateCalls` when that estimate is also zero), so
  *     `cost_fallback_micro_usdc` stays the real priced sum. The estimate is a
- *     modelled figure priced at the stage's resolved model rate, reported in
- *     its own output and never added to `total_cost_usdc` (#930, #943); the
- *     unresolved count is emitted as its own output too (#941). The runtime
- *     sees `deps.pricing` for its own `totalCostMicroUsdc` accounting, which
- *     may be inaccurate when fallback fires (it prices against the stage's
- *     declared model, not the fallback's actual model).
+ *     modelled figure priced at the stage's resolved model rate for runtime
+ *     parity, reported in `cost_fallback_estimated_at_stage_rate_usdc` (alias
+ *     `cost_fallback_estimated_usdc`) and never added to `total_cost_usdc`
+ *     (#930, #943, #949); both unpriced and unresolved counts are emitted as
+ *     outputs too (#941, #947). The runtime sees `deps.pricing` for its own
+ *     `totalCostMicroUsdc` accounting, which may be inaccurate when fallback
+ *     fires (it prices against the stage's declared model, not the fallback's
+ *     actual model).
  *     The fallback prices the model it actually ran through its own price
  *     view first (#855, #859, #865). If that resolves zero, the wrapper
  *     estimates the call at the stage's resolved model (`opts.model`) through
@@ -1422,7 +1424,7 @@ async function buildExecutorDeps(params) {
  *     (#929). If that lookup is also zero the call stays unpriceable instead
  *     of borrowing another model's or vendor's rate (#931). `run.ts` keeps
  *     the wrapper's priced accumulators as the total and writes the estimate
- *     to its own cost output (#930, #943).
+ *     to its own stage-rate cost output (#930, #943, #949).
  *
  *   - When both providers fail, {@link BothProvidersFailedError} carries the
  *     primary error as `cause` and the fallback error as `fallbackCause` so
@@ -1556,26 +1558,29 @@ class FallbackProvider {
     cost_fallback_micro_usdc = 0;
     /**
      * Estimated spend for fallback calls whose own price list resolved zero,
-     * priced at the stage's resolved model through the primary price view
-     * (#822, #829, #834, #918). A modelled figure, not a provider charge:
-     * reported separately from `cost_fallback_micro_usdc` (#930) and never
-     * added to `total_cost_usdc` (#943); a zero lookup leaves the call
-     * unresolved instead of borrowing another model's or vendor's rate (#931)
-     * and is counted in `cost_fallback_unpriced_calls` (#941).
+     * priced at the stage's resolved model through the primary price view for
+     * runtime parity (#822, #829, #834, #918, #949). A modelled figure, not a
+     * provider charge: reported separately from `cost_fallback_micro_usdc`
+     * under `cost_fallback_estimated_at_stage_rate_usdc` (alias
+     * `cost_fallback_estimated_usdc`; #930, #949) and never added to
+     * `total_cost_usdc` (#943); a zero lookup leaves the call unresolved
+     * instead of borrowing another model's or vendor's rate (#931) and is
+     * counted in `cost_fallback_unresolved_calls` (#941, #947).
      */
     cost_fallback_estimated_micro_usdc = 0;
     callCount = 0;
     fallbackCallCount = 0;
     /**
      * Fallback calls whose own price list resolved zero (#822, #834); `run.ts`
-     * reports the count in its notice. `fallbackUnresolvedEstimateCalls` is the
-     * subset whose estimate also resolved zero.
+     * reports the count in its notice and as `cost_fallback_unpriced_calls`
+     * (#947). `fallbackUnresolvedEstimateCalls` is the subset whose estimate
+     * also resolved zero.
      */
     fallbackUnpricedCalls = 0;
     /**
      * Unpriced fallback calls whose estimate also resolved zero (#835, #839,
      * #840); `run.ts` reports them as unpriceable in its notice (#847) and as
-     * the `cost_fallback_unpriced_calls` output (#941).
+     * the `cost_fallback_unresolved_calls` output (#941, #947).
      */
     fallbackUnresolvedEstimateCalls = 0;
     /**
@@ -2496,6 +2501,11 @@ function detectFormatFromUrl(url) {
     }
     return 'custom';
 }
+function fallbackEstimateSuffix(summary) {
+    return summary.fallback_estimated_cost_usdc
+        ? ` + ~$${summary.fallback_estimated_cost_usdc} USDC modelled fallback estimate (stage rate)`
+        : '';
+}
 /** Map of severity → Discord embed color (decimal RGB). */
 const DISCORD_COLORS = {
     critical: 0xdc3545, // red
@@ -2536,7 +2546,7 @@ function buildSlackPayload(findings, summary, prContext) {
     const totalCount = summary.counts.critical + summary.counts.high +
         summary.counts.medium + summary.counts.low;
     const statusEmoji = summary.status === 'passed' ? ':white_check_mark:' : ':x:';
-    const headerText = `${statusEmoji} pipeline *${summary.status}* — ${totalCount} finding${totalCount === 1 ? '' : 's'} (${summary.total_ms}ms, ~$${summary.total_cost_usdc} USDC)`;
+    const headerText = `${statusEmoji} pipeline *${summary.status}* — ${totalCount} finding${totalCount === 1 ? '' : 's'} (${summary.total_ms}ms, ~$${summary.total_cost_usdc} USDC${fallbackEstimateSuffix(summary)})`;
     const blocks = [
         {
             type: 'header',
@@ -2597,7 +2607,7 @@ function buildDiscordPayload(findings, summary, prContext) {
     const color = dominant ? DISCORD_COLORS[dominant] : 0x2eb88a; // green = clean
     const title = `pipeline-action — ${summary.status}`;
     const descriptionLines = [
-        `**${totalCount}** finding${totalCount === 1 ? '' : 's'} in ${summary.total_ms}ms (~$${summary.total_cost_usdc} USDC)`,
+        `**${totalCount}** finding${totalCount === 1 ? '' : 's'} in ${summary.total_ms}ms (~$${summary.total_cost_usdc} USDC${fallbackEstimateSuffix(summary)})`,
     ];
     if (prContext.url && prContext.pull_number > 0) {
         descriptionLines.push(`PR: [${prContext.owner}/${prContext.repo}#${prContext.pull_number}](${prContext.url})`);
@@ -2646,6 +2656,14 @@ function buildTeamsPayload(findings, summary, prContext) {
                 { name: 'Max severity', value: summary.max_severity ?? 'none' },
                 { name: 'Duration', value: `${summary.total_ms} ms` },
                 { name: 'Cost', value: `~$${summary.total_cost_usdc} USDC` },
+                ...(summary.fallback_estimated_cost_usdc
+                    ? [
+                        {
+                            name: 'Modelled fallback estimate',
+                            value: `~$${summary.fallback_estimated_cost_usdc} USDC (stage rate)`,
+                        },
+                    ]
+                    : []),
                 ...(prContext.pull_number > 0
                     ? [{ name: 'PR', value: `${prContext.owner}/${prContext.repo}#${prContext.pull_number}` }]
                     : []),
@@ -3914,8 +3932,8 @@ function describeRunCost(fallback, totalMicroUsdc, mode = 'local') {
     // Read the wrapper's own accumulators instead of deriving an estimate from
     // the total: any excess of a caller-supplied total over priced spend is not
     // a model-priced figure (#942). The estimate stays out of total_cost_usdc
-    // because it is priced at the stage's model rate, not a charge the fallback
-    // provider billed (#943).
+    // because it is modelled at the stage's resolved model rate for runtime
+    // parity, not a charge the fallback provider billed (#943, #949).
     return {
         // provider_used names who served the last call, not how the cost split
         // turned out (#670, #827); a cheap or unpriced fallback is still fallback.
@@ -4173,6 +4191,7 @@ async function run(args) {
     // fetched (audit #326); the input is still accepted and carried to the deps,
     // and a runtime that fetches that context can price it from real tokens.
     const totalCostUsdc = (0, cost_js_1.computeCostInUsdc)(effectiveTotalMicroUsdc);
+    const costFallbackEstimatedUsdc = costFallbackEstimatedMicroUsdc / 1_000_000;
     // ---- Stage 4/4: format_output ----
     timings.start('format_output');
     const { findings, stats: formatStats } = (0, output_formatter_js_1.formatFindingsWithStats)(result.outputs);
@@ -4210,6 +4229,7 @@ async function run(args) {
         stageCount,
         totalMs,
         totalCostUsdc,
+        fallbackEstimatedCostUsdc: costFallbackEstimatedUsdc,
         outputs: result.outputs,
         findingsCount,
         filteredFindings,
@@ -4231,14 +4251,17 @@ async function run(args) {
     (0, streaming_js_1.writeOutput)('provider_used', providerUsed);
     (0, streaming_js_1.writeOutput)('cost_primary_usdc', (costPrimaryMicroUsdc / 1_000_000).toFixed(6));
     (0, streaming_js_1.writeOutput)('cost_fallback_usdc', (costFallbackMicroUsdc / 1_000_000).toFixed(6));
-    // Estimated fallback spend gets its own key so billing consumers can tell a
-    // modelled figure from priced fallback spend (#930), and stays out of the
-    // priced total (#943).
-    (0, streaming_js_1.writeOutput)('cost_fallback_estimated_usdc', (costFallbackEstimatedMicroUsdc / 1_000_000).toFixed(6));
-    // An unpriceable fallback call whose estimate is also zero leaves no money
-    // in the cost outputs; report its count so the missing spend is visible
-    // (#941).
-    (0, streaming_js_1.writeOutput)('cost_fallback_unpriced_calls', String(fallback?.fallbackUnresolvedEstimateCalls ?? 0));
+    // Modelled fallback spend gets its own stage-rate name so a consumer can
+    // tell a runtime-parity estimate from priced fallback spend (#930, #943,
+    // #949). The old name remains as an alias for v0.6.57/v0.6.58 consumers.
+    (0, streaming_js_1.writeOutput)('cost_fallback_estimated_at_stage_rate_usdc', costFallbackEstimatedUsdc.toFixed(6));
+    (0, streaming_js_1.writeOutput)('cost_fallback_estimated_usdc', costFallbackEstimatedUsdc.toFixed(6));
+    // Every fallback call whose billed model the fallback catalogue could not
+    // price: both modelled estimates and unresolved calls (#941, #947).
+    (0, streaming_js_1.writeOutput)('cost_fallback_unpriced_calls', String(fallback?.fallbackUnpricedCalls ?? 0));
+    // The unpriced subset whose stage-rate estimate also resolved to zero:
+    // its spend appears in no cost output (#941, #947).
+    (0, streaming_js_1.writeOutput)('cost_fallback_unresolved_calls', String(fallback?.fallbackUnresolvedEstimateCalls ?? 0));
     (0, streaming_js_1.writeOutput)('provider_primary_error', primaryErrorMessage);
     if (fallback && fallback.fallbackCallCount > 0) {
         // fallbackCallCount counts every call the fallback served, including a
@@ -4254,13 +4277,14 @@ async function run(args) {
             const resolved = fallback.fallbackUnpricedCalls - unresolved;
             const bases = fallback.fallbackEstimateBases;
             const rateLabels = bases.map(({ billedModel, rateModel }) => billedModel === rateModel
-                ? `the '${rateModel}' rate`
-                : `the '${rateModel}' rate for '${billedModel}'`);
+                ? `the '${rateModel}' stage rate`
+                : `the '${rateModel}' stage rate for billed '${billedModel}'`);
+            const modelled = `${resolved} modelled at ${rateLabels.join(', ')} (runtime parity, not a provider charge)`;
             const estimateNote = resolved === fallback.fallbackUnpricedCalls
-                ? ` — cost estimated at ${rateLabels.join(', ')}`
+                ? ` — ${modelled}`
                 : bases.length === 0
                     ? ` — ${unresolved} without any price estimate`
-                    : ` — ${resolved} estimated at ${rateLabels.join(', ')}, ${unresolved} without any price estimate`;
+                    : ` — ${modelled}, ${unresolved} without any price estimate`;
             (0, streaming_js_1.notice)(`↻ provider fallback: ${fallback.fallbackUnpricedCalls} unpriced fallback call(s)` +
                 estimateNote);
         }
@@ -4282,6 +4306,9 @@ async function run(args) {
             max_severity: statusResult.max_severity ?? null,
             total_ms: totalMs,
             total_cost_usdc: totalCostUsdc.toFixed(6),
+            ...(costFallbackEstimatedUsdc > 0
+                ? { fallback_estimated_cost_usdc: costFallbackEstimatedUsdc.toFixed(6) }
+                : {}),
         },
         prContext,
     });
@@ -4295,7 +4322,10 @@ async function run(args) {
     else if (webhookResult.status === 'sent') {
         (0, streaming_js_1.notice)(`✓ webhook notification sent (HTTP ${webhookResult.http_status ?? '?'})`);
     }
-    (0, streaming_js_1.notice)(`✓ pipeline complete: ${stageCount} stages, ${totalMs}ms, ~$${totalCostUsdc.toFixed(6)} USDC`);
+    (0, streaming_js_1.notice)(`✓ pipeline complete: ${stageCount} stages, ${totalMs}ms, ~$${totalCostUsdc.toFixed(6)} USDC` +
+        (costFallbackEstimatedUsdc > 0
+            ? ` (plus ~$${costFallbackEstimatedUsdc.toFixed(6)} USDC modelled fallback estimate at stage rate, not a provider charge)`
+            : ''));
     return 0;
 }
 /**
@@ -4841,8 +4871,13 @@ function writeActionSummary(summary) {
         `| Model | \`${summary.model}\` |`,
         `| Stages | ${summary.stageCount} |`,
         `| Wall-clock | ${summary.totalMs}ms |`,
-        `| Est. cost | ~$${summary.totalCostUsdc.toFixed(6)} USDC |`,
+        `| Est. cost (priced) | ~$${summary.totalCostUsdc.toFixed(6)} USDC |`,
     ];
+    // The modelled estimate is reported apart from the priced total; show it
+    // whenever fallback pricing produced one (#948).
+    if (summary.fallbackEstimatedCostUsdc !== undefined && summary.fallbackEstimatedCostUsdc > 0) {
+        lines.push(`| Modelled fallback estimate | ~$${summary.fallbackEstimatedCostUsdc.toFixed(6)} USDC (stage rate, not a provider charge) |`);
+    }
     // v0.3.0 ADDITIVE: status badge row (when caller computed one).
     if (summary.status !== undefined) {
         const badge = summary.status.status === 'passed' ? '✅ passed' : '❌ failed';

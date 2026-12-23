@@ -147,8 +147,8 @@ export function describeRunCost(
   // Read the wrapper's own accumulators instead of deriving an estimate from
   // the total: any excess of a caller-supplied total over priced spend is not
   // a model-priced figure (#942). The estimate stays out of total_cost_usdc
-  // because it is priced at the stage's model rate, not a charge the fallback
-  // provider billed (#943).
+  // because it is modelled at the stage's resolved model rate for runtime
+  // parity, not a charge the fallback provider billed (#943, #949).
   return {
     // provider_used names who served the last call, not how the cost split
     // turned out (#670, #827); a cheap or unpriced fallback is still fallback.
@@ -429,6 +429,7 @@ export async function run(args: {
   // fetched (audit #326); the input is still accepted and carried to the deps,
   // and a runtime that fetches that context can price it from real tokens.
   const totalCostUsdc = computeCostInUsdc(effectiveTotalMicroUsdc);
+  const costFallbackEstimatedUsdc = costFallbackEstimatedMicroUsdc / 1_000_000;
   // ---- Stage 4/4: format_output ----
   timings.start('format_output');
   const { findings, stats: formatStats } = formatFindingsWithStats(result.outputs);
@@ -471,6 +472,7 @@ export async function run(args: {
     stageCount,
     totalMs,
     totalCostUsdc,
+    fallbackEstimatedCostUsdc: costFallbackEstimatedUsdc,
     outputs: result.outputs,
     findingsCount,
     filteredFindings,
@@ -495,18 +497,24 @@ export async function run(args: {
   writeOutput('provider_used', providerUsed);
   writeOutput('cost_primary_usdc', (costPrimaryMicroUsdc / 1_000_000).toFixed(6));
   writeOutput('cost_fallback_usdc', (costFallbackMicroUsdc / 1_000_000).toFixed(6));
-  // Estimated fallback spend gets its own key so billing consumers can tell a
-  // modelled figure from priced fallback spend (#930), and stays out of the
-  // priced total (#943).
+  // Modelled fallback spend gets its own stage-rate name so a consumer can
+  // tell a runtime-parity estimate from priced fallback spend (#930, #943,
+  // #949). The old name remains as an alias for v0.6.57/v0.6.58 consumers.
   writeOutput(
-    'cost_fallback_estimated_usdc',
-    (costFallbackEstimatedMicroUsdc / 1_000_000).toFixed(6),
+    'cost_fallback_estimated_at_stage_rate_usdc',
+    costFallbackEstimatedUsdc.toFixed(6),
   );
-  // An unpriceable fallback call whose estimate is also zero leaves no money
-  // in the cost outputs; report its count so the missing spend is visible
-  // (#941).
+  writeOutput('cost_fallback_estimated_usdc', costFallbackEstimatedUsdc.toFixed(6));
+  // Every fallback call whose billed model the fallback catalogue could not
+  // price: both modelled estimates and unresolved calls (#941, #947).
   writeOutput(
     'cost_fallback_unpriced_calls',
+    String(fallback?.fallbackUnpricedCalls ?? 0),
+  );
+  // The unpriced subset whose stage-rate estimate also resolved to zero:
+  // its spend appears in no cost output (#941, #947).
+  writeOutput(
+    'cost_fallback_unresolved_calls',
     String(fallback?.fallbackUnresolvedEstimateCalls ?? 0),
   );
   writeOutput('provider_primary_error', primaryErrorMessage);
@@ -527,15 +535,16 @@ export async function run(args: {
       const bases = fallback.fallbackEstimateBases;
       const rateLabels = bases.map(({ billedModel, rateModel }) =>
         billedModel === rateModel
-          ? `the '${rateModel}' rate`
-          : `the '${rateModel}' rate for '${billedModel}'`,
+          ? `the '${rateModel}' stage rate`
+          : `the '${rateModel}' stage rate for billed '${billedModel}'`,
       );
+      const modelled = `${resolved} modelled at ${rateLabels.join(', ')} (runtime parity, not a provider charge)`;
       const estimateNote =
         resolved === fallback.fallbackUnpricedCalls
-          ? ` — cost estimated at ${rateLabels.join(', ')}`
+          ? ` — ${modelled}`
           : bases.length === 0
             ? ` — ${unresolved} without any price estimate`
-            : ` — ${resolved} estimated at ${rateLabels.join(', ')}, ${unresolved} without any price estimate`;
+            : ` — ${modelled}, ${unresolved} without any price estimate`;
       notice(
         `↻ provider fallback: ${fallback.fallbackUnpricedCalls} unpriced fallback call(s)` +
           estimateNote,
@@ -560,6 +569,9 @@ export async function run(args: {
       max_severity: statusResult.max_severity ?? null,
       total_ms: totalMs,
       total_cost_usdc: totalCostUsdc.toFixed(6),
+      ...(costFallbackEstimatedUsdc > 0
+        ? { fallback_estimated_cost_usdc: costFallbackEstimatedUsdc.toFixed(6) }
+        : {}),
     },
     prContext,
   });
@@ -573,7 +585,12 @@ export async function run(args: {
     notice(`✓ webhook notification sent (HTTP ${webhookResult.http_status ?? '?'})`);
   }
 
-  notice(`✓ pipeline complete: ${stageCount} stages, ${totalMs}ms, ~$${totalCostUsdc.toFixed(6)} USDC`);
+  notice(
+    `✓ pipeline complete: ${stageCount} stages, ${totalMs}ms, ~$${totalCostUsdc.toFixed(6)} USDC` +
+      (costFallbackEstimatedUsdc > 0
+        ? ` (plus ~$${costFallbackEstimatedUsdc.toFixed(6)} USDC modelled fallback estimate at stage rate, not a provider charge)`
+        : ''),
+  );
   return 0;
 }
 

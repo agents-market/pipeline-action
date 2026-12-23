@@ -40,6 +40,11 @@ export interface RunSummary {
   total_ms: number;
   /** Estimated API cost in USDC with 6 decimals (string, e.g. `"0.001234"`). */
   total_cost_usdc: string;
+  /**
+   * Modelled fallback estimate in USDC with 6 decimals, present only when
+   * non-zero; kept separate from the priced `total_cost_usdc` (#948).
+   */
+  fallback_estimated_cost_usdc?: string;
 }
 
 /** Pull-request context embedded in every webhook payload (if available). */
@@ -93,6 +98,12 @@ export function detectFormatFromUrl(url: string): WebhookFormat {
   return 'custom';
 }
 
+function fallbackEstimateSuffix(summary: RunSummary): string {
+  return summary.fallback_estimated_cost_usdc
+    ? ` + ~$${summary.fallback_estimated_cost_usdc} USDC modelled fallback estimate (stage rate)`
+    : '';
+}
+
 /** Map of severity → Discord embed color (decimal RGB). */
 const DISCORD_COLORS: Record<ReviewFinding['severity'], number> = {
   critical: 0xdc3545, // red
@@ -140,7 +151,7 @@ export function buildSlackPayload(
   const totalCount = summary.counts.critical + summary.counts.high +
     summary.counts.medium + summary.counts.low;
   const statusEmoji = summary.status === 'passed' ? ':white_check_mark:' : ':x:';
-  const headerText = `${statusEmoji} pipeline *${summary.status}* — ${totalCount} finding${totalCount === 1 ? '' : 's'} (${summary.total_ms}ms, ~$${summary.total_cost_usdc} USDC)`;
+  const headerText = `${statusEmoji} pipeline *${summary.status}* — ${totalCount} finding${totalCount === 1 ? '' : 's'} (${summary.total_ms}ms, ~$${summary.total_cost_usdc} USDC${fallbackEstimateSuffix(summary)})`;
 
   const blocks: Array<Record<string, unknown>> = [
     {
@@ -212,7 +223,7 @@ export function buildDiscordPayload(
 
   const title = `pipeline-action — ${summary.status}`;
   const descriptionLines: string[] = [
-    `**${totalCount}** finding${totalCount === 1 ? '' : 's'} in ${summary.total_ms}ms (~$${summary.total_cost_usdc} USDC)`,
+    `**${totalCount}** finding${totalCount === 1 ? '' : 's'} in ${summary.total_ms}ms (~$${summary.total_cost_usdc} USDC${fallbackEstimateSuffix(summary)})`,
   ];
   if (prContext.url && prContext.pull_number > 0) {
     descriptionLines.push(
@@ -271,6 +282,14 @@ export function buildTeamsPayload(
         { name: 'Max severity', value: summary.max_severity ?? 'none' },
         { name: 'Duration', value: `${summary.total_ms} ms` },
         { name: 'Cost', value: `~$${summary.total_cost_usdc} USDC` },
+        ...(summary.fallback_estimated_cost_usdc
+          ? [
+              {
+                name: 'Modelled fallback estimate',
+                value: `~$${summary.fallback_estimated_cost_usdc} USDC (stage rate)`,
+              },
+            ]
+          : []),
         ...(prContext.pull_number > 0
           ? [{ name: 'PR', value: `${prContext.owner}/${prContext.repo}#${prContext.pull_number}` }]
           : []),
